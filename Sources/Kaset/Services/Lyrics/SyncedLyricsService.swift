@@ -1,9 +1,31 @@
 import Foundation
 import Observation
 
+// MARK: - LyricsOfflineCacheProviding
+
+/// Abstraction over offline `.lrc` sidecar storage for `SyncedLyricsService`.
+@MainActor
+protocol LyricsOfflineCacheProviding: AnyObject {
+    func cachedLyrics(for videoId: String) -> LyricResult?
+    func isDownloaded(videoId: String) -> Bool
+    func saveLyrics(_ lyrics: LyricResult, for videoId: String)
+}
+
+// MARK: - DownloadManager + LyricsOfflineCacheProviding
+
+extension DownloadManager: LyricsOfflineCacheProviding {}
+
+// MARK: - SyncedLyricsService
+
 @MainActor
 @Observable
 final class SyncedLyricsService {
+    private struct CacheEntry {
+        let result: LyricResult
+        let insertedAt: Date
+        var lastAccessedSequence: UInt64
+    }
+
     private struct ResolvedLyrics {
         let result: LyricResult
         let activeProvider: String?
@@ -30,8 +52,18 @@ final class SyncedLyricsService {
     /// Romanization service for transliterating non-Latin lyrics.
     private let romanizationService = RomanizationService()
 
-    /// In-memory cache keyed by videoId.
-    private var cache: [String: LyricResult] = [:]
+    /// In-memory LRU + TTL cache keyed by videoId.
+    private var cache: [String: CacheEntry] = [:]
+    private var cacheAccessSequence: UInt64 = 0
+    private let maxCacheSize: Int
+    private let cacheTTL: TimeInterval
+    private let now: () -> Date
+
+    /// Number of entries currently in the in-memory cache (for diagnostics and tests).
+    var cacheCount: Int {
+        self.pruneExpiredCacheEntries()
+        return self.cache.count
+    }
 
     /// Base synced lyrics before romanization is applied for display.
     private var currentBaseSyncedLyrics: SyncedLyrics?
@@ -45,14 +77,25 @@ final class SyncedLyricsService {
     /// Whether to read/write `.lrc` sidecar files for downloaded tracks.
     private let usesOfflineSidecarCache: Bool
 
+    /// Offline sidecar cache provider (defaults to `DownloadManager.shared`).
+    private let downloadManager: any LyricsOfflineCacheProviding
+
     init(
         providers: [LyricsProvider] = [LRCLibProvider()],
         plainFallbackProviders: [LyricsProvider] = [],
-        usesOfflineSidecarCache: Bool = false
+        usesOfflineSidecarCache: Bool = false,
+        downloadManager: any LyricsOfflineCacheProviding = DownloadManager.shared,
+        maxCacheSize: Int = 100,
+        cacheTTL: TimeInterval = 3600,
+        now: @escaping () -> Date = Date.init
     ) {
         self.providers = providers
         self.plainFallbackProviders = plainFallbackProviders
         self.usesOfflineSidecarCache = usesOfflineSidecarCache
+        self.downloadManager = downloadManager
+        self.maxCacheSize = max(0, maxCacheSize)
+        self.cacheTTL = max(0, cacheTTL)
+        self.now = now
         self.observeRomanizationSetting()
     }
 
@@ -62,13 +105,13 @@ final class SyncedLyricsService {
 
         // Offline sidecar first: zero-latency, works without network.
         if self.usesOfflineSidecarCache,
-           self.cache[info.videoId] == nil,
-           let sidecar = DownloadManager.shared.cachedLyrics(for: info.videoId)
+           self.cachedResult(for: info.videoId) == nil,
+           let sidecar = self.downloadManager.cachedLyrics(for: info.videoId)
         {
-            self.cache[info.videoId] = sidecar
+            self.storeInCache(sidecar, for: info.videoId)
         }
 
-        let cached = self.cache[info.videoId]
+        let cached = self.cachedResult(for: info.videoId)
 
         if let cached, case .synced = cached {
             self.applyResolvedLyrics(
@@ -161,7 +204,7 @@ final class SyncedLyricsService {
     /// Writes a `.lrc` sidecar next to downloaded tracks so lyrics work offline.
     private func persistSidecarIfNeeded(_ result: LyricResult, videoId: String) {
         guard self.usesOfflineSidecarCache,
-              DownloadManager.shared.isDownloaded(videoId: videoId)
+              self.downloadManager.isDownloaded(videoId: videoId)
         else { return }
         switch result {
         case let .synced(lyrics) where lyrics.source == "Offline Cache":
@@ -171,7 +214,7 @@ final class SyncedLyricsService {
         case .unavailable:
             return
         default:
-            DownloadManager.shared.saveLyrics(result, for: videoId)
+            self.downloadManager.saveLyrics(result, for: videoId)
         }
     }
 
@@ -187,11 +230,11 @@ final class SyncedLyricsService {
         if lyrics.isAvailable {
             self.currentLyrics = .plain(lyrics)
             self.activeProvider = lyrics.source
-            self.cache[videoId] = .plain(lyrics)
+            self.storeInCache(.plain(lyrics), for: videoId)
         } else {
             self.currentLyrics = .unavailable
             self.activeProvider = nil
-            self.cache[videoId] = .unavailable
+            self.storeInCache(.unavailable, for: videoId)
         }
     }
 
@@ -268,14 +311,14 @@ final class SyncedLyricsService {
         if let best {
             switch best.result {
             case .synced:
-                self.cache[videoId] = best.result
+                self.storeInCache(best.result, for: videoId)
                 return .init(result: best.result, activeProvider: best.provider)
             case .plain:
                 if case let .plain(cachedPlain)? = cached {
                     return .init(result: .plain(cachedPlain), activeProvider: cachedPlain.source)
                 }
 
-                self.cache[videoId] = best.result
+                self.storeInCache(best.result, for: videoId)
                 return .init(result: best.result, activeProvider: best.provider)
             case .unavailable:
                 break
@@ -286,8 +329,45 @@ final class SyncedLyricsService {
             return .init(result: .plain(cachedPlain), activeProvider: cachedPlain.source)
         }
 
-        self.cache[videoId] = .unavailable
+        self.storeInCache(.unavailable, for: videoId)
         return .init(result: .unavailable, activeProvider: nil)
+    }
+
+    // MARK: - LRU + TTL Cache
+
+    private func cachedResult(for videoId: String) -> LyricResult? {
+        self.pruneExpiredCacheEntries()
+        guard var entry = self.cache[videoId] else {
+            return nil
+        }
+        self.cacheAccessSequence &+= 1
+        entry.lastAccessedSequence = self.cacheAccessSequence
+        self.cache[videoId] = entry
+        return entry.result
+    }
+
+    private func storeInCache(_ result: LyricResult, for videoId: String) {
+        guard self.maxCacheSize > 0 else { return }
+        self.pruneExpiredCacheEntries()
+        self.cacheAccessSequence &+= 1
+        self.cache[videoId] = CacheEntry(
+            result: result,
+            insertedAt: self.now(),
+            lastAccessedSequence: self.cacheAccessSequence
+        )
+        while self.cache.count > self.maxCacheSize {
+            guard let lruKey = self.cache.min(by: { $0.value.lastAccessedSequence < $1.value.lastAccessedSequence })?.key else {
+                break
+            }
+            self.cache.removeValue(forKey: lruKey)
+        }
+    }
+
+    private func pruneExpiredCacheEntries() {
+        let currentNow = self.now()
+        self.cache = self.cache.filter { _, entry in
+            currentNow.timeIntervalSince(entry.insertedAt) < self.cacheTTL
+        }
     }
 
     private func applyResolvedLyrics(_ resolved: ResolvedLyrics, requestID: Int) {

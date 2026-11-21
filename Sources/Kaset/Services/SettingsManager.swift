@@ -5,6 +5,20 @@ import SwiftUI
 
 extension Notification.Name {
     static let forceOriginalAudioLanguageEnabled = Notification.Name("com.sertacozercan.kaset.forceOriginalAudioLanguageEnabled")
+    static let globalHotKeySettingsDidChange = Notification.Name("com.sertacozercan.kaset.globalHotKeySettingsDidChange")
+    static let iCloudSyncSettingsDidChange = Notification.Name("com.sertacozercan.kaset.iCloudSyncSettingsDidChange")
+}
+
+// MARK: - TranslationLanguageOption
+
+/// A target language option for lyrics translation.
+struct TranslationLanguageOption: Identifiable, Hashable, Sendable {
+    let code: String
+    let displayName: String
+
+    var id: String {
+        self.code
+    }
 }
 
 // MARK: - SettingsManager
@@ -69,6 +83,13 @@ final class SettingsManager {
         static let maxConcurrentDownloads = "settings.maxConcurrentDownloads"
         static let isOfflineModeEnabled = "isOfflineModeEnabled"
         static let isFastNativeStreamingEnabled = "settings.isFastNativeStreamingEnabled"
+        static let crossfadeEnabled = "settings.crossfadeEnabled"
+        static let crossfadeDuration = "settings.crossfadeDuration"
+        static let loudnessNormalizationEnabled = "settings.loudnessNormalizationEnabled"
+        static let lyricsTranslationLanguage = "settings.lyricsTranslationLanguage"
+        static let iCloudSyncEnabled = "settings.iCloudSyncEnabled"
+        static let globalHotKeysEnabled = "settings.globalHotKeysEnabled"
+        static let globalHotKeyBindings = "settings.globalHotKeyBindings"
         #if DEBUG
             static let useLegacyMacOS15UI = "settings.debug.useLegacyMacOS15UI"
         #endif
@@ -296,7 +317,7 @@ final class SettingsManager {
     /// Valid range for how many suggestions to keep queued ahead.
     static let smartShuffleSuggestionsAheadRange = 5 ... 100
 
-    private static func clamp(_ value: Int, to range: ClosedRange<Int>) -> Int {
+    private static func clamp<T: Comparable>(_ value: T, to range: ClosedRange<T>) -> T {
         min(max(value, range.lowerBound), range.upperBound)
     }
 
@@ -584,6 +605,105 @@ final class SettingsManager {
         }
     }
 
+    // MARK: - Audio & Crossfade Defaults
+
+    /// Default crossfade duration in seconds.
+    static let crossfadeDurationDefault: Double = 4.0
+    /// Valid crossfade duration range in seconds (1...12).
+    static let crossfadeDurationRange: ClosedRange<Double> = 1.0 ... 12.0
+
+    /// Curated target languages for lyrics translation.
+    static let supportedTranslationLanguages: [TranslationLanguageOption] = [
+        TranslationLanguageOption(code: "en", displayName: "English"),
+        TranslationLanguageOption(code: "es", displayName: "Español"),
+        TranslationLanguageOption(code: "fr", displayName: "Français"),
+        TranslationLanguageOption(code: "de", displayName: "Deutsch"),
+        TranslationLanguageOption(code: "it", displayName: "Italiano"),
+        TranslationLanguageOption(code: "pt", displayName: "Português"),
+        TranslationLanguageOption(code: "ja", displayName: "日本語"),
+        TranslationLanguageOption(code: "ko", displayName: "한국어"),
+        TranslationLanguageOption(code: "zh-Hans", displayName: "简体中文"),
+        TranslationLanguageOption(code: "zh-Hant", displayName: "繁體中文"),
+        TranslationLanguageOption(code: "ar", displayName: "العربية"),
+        TranslationLanguageOption(code: "ru", displayName: "Русский"),
+        TranslationLanguageOption(code: "hi", displayName: "हिन्दी"),
+        TranslationLanguageOption(code: "tr", displayName: "Türkçe"),
+        TranslationLanguageOption(code: "nl", displayName: "Nederlands"),
+        TranslationLanguageOption(code: "pl", displayName: "Polski"),
+        TranslationLanguageOption(code: "sv", displayName: "Svenska"),
+        TranslationLanguageOption(code: "uk", displayName: "Українська"),
+        TranslationLanguageOption(code: "id", displayName: "Bahasa Indonesia"),
+    ]
+
+    /// Whether audio crossfade between tracks is enabled.
+    var crossfadeEnabled: Bool {
+        didSet {
+            self.defaults.set(self.crossfadeEnabled, forKey: Keys.crossfadeEnabled)
+        }
+    }
+
+    /// Duration of the crossfade transition in seconds (clamped to 1...12).
+    var crossfadeDuration: Double {
+        didSet {
+            let clamped = Self.clamp(self.crossfadeDuration, to: Self.crossfadeDurationRange)
+            if clamped != self.crossfadeDuration {
+                self.crossfadeDuration = clamped
+            }
+            self.defaults.set(clamped, forKey: Keys.crossfadeDuration)
+        }
+    }
+
+    /// Whether loudness normalization is enabled during playback.
+    var loudnessNormalizationEnabled: Bool {
+        didSet {
+            self.defaults.set(self.loudnessNormalizationEnabled, forKey: Keys.loudnessNormalizationEnabled)
+        }
+    }
+
+    /// BCP-47 language code for lyrics translation (default `"en"`).
+    var lyricsTranslationLanguage: String {
+        didSet {
+            let trimmed = self.lyricsTranslationLanguage.trimmingCharacters(in: .whitespacesAndNewlines)
+            let resolved = trimmed.isEmpty ? "en" : trimmed
+            if resolved != self.lyricsTranslationLanguage {
+                self.lyricsTranslationLanguage = resolved
+            }
+            self.defaults.set(resolved, forKey: Keys.lyricsTranslationLanguage)
+        }
+    }
+
+    /// Whether iCloud sync via `NSUbiquitousKeyValueStore` is enabled.
+    var iCloudSyncEnabled: Bool {
+        didSet {
+            self.defaults.set(self.iCloudSyncEnabled, forKey: Keys.iCloudSyncEnabled)
+            if self.iCloudSyncEnabled != oldValue {
+                NotificationCenter.default.post(name: .iCloudSyncSettingsDidChange, object: nil)
+            }
+        }
+    }
+
+    /// Whether system-wide global keyboard shortcuts are enabled.
+    var globalHotKeysEnabled: Bool {
+        didSet {
+            self.defaults.set(self.globalHotKeysEnabled, forKey: Keys.globalHotKeysEnabled)
+            if self.globalHotKeysEnabled != oldValue {
+                NotificationCenter.default.post(name: .globalHotKeySettingsDidChange, object: nil)
+            }
+        }
+    }
+
+    /// Custom global hotkey bindings keyed by `GlobalHotKeyAction.rawValue`.
+    var globalHotKeyBindings: [String: GlobalHotKeyBinding] {
+        didSet {
+            if let data = try? JSONEncoder().encode(self.globalHotKeyBindings) {
+                self.defaults.set(data, forKey: Keys.globalHotKeyBindings)
+            }
+            if self.globalHotKeyBindings != oldValue {
+                NotificationCenter.default.post(name: .globalHotKeySettingsDidChange, object: nil)
+            }
+        }
+    }
+
     // MARK: - Initialization
 
     init(defaults: UserDefaults = .standard) {
@@ -592,6 +712,16 @@ final class SettingsManager {
         self.showNowPlayingNotifications = defaults.object(forKey: Keys.showNowPlayingNotifications) as? Bool ?? true
         self.isOfflineModeEnabled = defaults.object(forKey: Keys.isOfflineModeEnabled) as? Bool ?? false
         self.isFastNativeStreamingEnabled = defaults.object(forKey: Keys.isFastNativeStreamingEnabled) as? Bool ?? false
+        self.crossfadeEnabled = defaults.object(forKey: Keys.crossfadeEnabled) as? Bool ?? false
+        self.crossfadeDuration = Self.clamp(
+            defaults.object(forKey: Keys.crossfadeDuration) as? Double ?? Self.crossfadeDurationDefault,
+            to: Self.crossfadeDurationRange
+        )
+        self.loudnessNormalizationEnabled = defaults.object(forKey: Keys.loudnessNormalizationEnabled) as? Bool ?? false
+        self.lyricsTranslationLanguage = Self.nonEmptyString(from: defaults, key: Keys.lyricsTranslationLanguage, default: "en")
+        self.iCloudSyncEnabled = defaults.object(forKey: Keys.iCloudSyncEnabled) as? Bool ?? true
+        self.globalHotKeysEnabled = defaults.object(forKey: Keys.globalHotKeysEnabled) as? Bool ?? false
+        self.globalHotKeyBindings = Self.decodeHotKeyBindings(from: defaults)
         if let rawValue = defaults.string(forKey: Keys.lastUsedPage),
            let page = LaunchPage(rawValue: rawValue)
         {
@@ -604,14 +734,7 @@ final class SettingsManager {
         self.rememberPlaybackSettings = defaults.object(forKey: Keys.rememberPlaybackSettings) as? Bool ?? false
 
         // Load per-service enabled flags, migrating from legacy lastFMEnabled if needed
-        if let stored = defaults.dictionary(forKey: Keys.enabledServices) as? [String: Bool] {
-            self.enabledServices = stored
-        } else if let legacyEnabled = defaults.object(forKey: Keys.lastFMEnabled) as? Bool {
-            // Migrate from single-service flag to dictionary
-            self.enabledServices = ["Last.fm": legacyEnabled]
-        } else {
-            self.enabledServices = [:]
-        }
+        self.enabledServices = Self.loadEnabledServices(from: defaults)
         self.scrobblePercentThreshold = defaults.object(forKey: Keys.scrobblePercentThreshold) as? Double ?? 0.5
         self.scrobbleMinSeconds = defaults.object(forKey: Keys.scrobbleMinSeconds) as? Double ?? 240
         self.syncedLyricsEnabled = defaults.object(forKey: Keys.syncedLyricsEnabled) as? Bool ?? true
@@ -702,6 +825,28 @@ final class SettingsManager {
     }
 
     // MARK: - Helpers
+
+    private static func loadEnabledServices(from defaults: UserDefaults) -> [String: Bool] {
+        if let stored = defaults.dictionary(forKey: Keys.enabledServices) as? [String: Bool] {
+            return stored
+        }
+        if let legacyEnabled = defaults.object(forKey: Keys.lastFMEnabled) as? Bool {
+            return ["Last.fm": legacyEnabled]
+        }
+        return [:]
+    }
+
+    private static func nonEmptyString(from defaults: UserDefaults, key: String, default defaultValue: String) -> String {
+        let value = defaults.string(forKey: key)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return value.isEmpty ? defaultValue : value
+    }
+
+    private static func decodeHotKeyBindings(from defaults: UserDefaults) -> [String: GlobalHotKeyBinding] {
+        guard let data = defaults.data(forKey: Keys.globalHotKeyBindings),
+              let decoded = try? JSONDecoder().decode([String: GlobalHotKeyBinding].self, from: data)
+        else { return [:] }
+        return decoded
+    }
 
     private static func enumSetting<T: RawRepresentable>(
         from defaults: UserDefaults,

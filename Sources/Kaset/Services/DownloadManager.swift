@@ -59,9 +59,16 @@ final class DownloadManager {
         let duration: TimeInterval?
         let thumbnailURL: URL?
         let mediaType: MediaType
+        let playlistId: String?
+        let playlistTitle: String?
         let song: Song?
 
-        init(song: Song, mediaType: MediaType = .audio) {
+        init(
+            song: Song,
+            mediaType: MediaType = .audio,
+            playlistId: String? = nil,
+            playlistTitle: String? = nil
+        ) {
             self.videoId = song.videoId
             self.title = song.title
             self.artistsDisplay = song.artistsDisplay
@@ -69,6 +76,8 @@ final class DownloadManager {
             self.duration = song.duration
             self.thumbnailURL = song.thumbnailURL
             self.mediaType = mediaType
+            self.playlistId = playlistId
+            self.playlistTitle = playlistTitle
             self.song = song
         }
 
@@ -79,7 +88,9 @@ final class DownloadManager {
             albumTitle: String? = nil,
             duration: TimeInterval? = nil,
             thumbnailURL: URL? = nil,
-            mediaType: MediaType
+            mediaType: MediaType,
+            playlistId: String? = nil,
+            playlistTitle: String? = nil
         ) {
             self.videoId = videoId
             self.title = title
@@ -88,6 +99,8 @@ final class DownloadManager {
             self.duration = duration
             self.thumbnailURL = thumbnailURL
             self.mediaType = mediaType
+            self.playlistId = playlistId
+            self.playlistTitle = playlistTitle
             self.song = nil
         }
     }
@@ -322,10 +335,42 @@ final class DownloadManager {
 
     // MARK: - Queue Actions
 
-    /// Enqueues a song for download (default audio).
-    func download(song: Song, mediaType: MediaType = .audio) {
-        let item = DownloadItem(song: song, mediaType: mediaType)
+    /// Enqueues a song for download (default audio), optionally associating playlist metadata.
+    func download(
+        song: Song,
+        mediaType: MediaType = .audio,
+        playlistId: String? = nil,
+        playlistTitle: String? = nil
+    ) {
+        let item = DownloadItem(
+            song: song,
+            mediaType: mediaType,
+            playlistId: playlistId,
+            playlistTitle: playlistTitle
+        )
         self.enqueue(item: item)
+    }
+
+    /// Enqueues all tracks in a playlist for offline download, tagging each with the playlist's metadata.
+    /// Already-downloaded tracks missing playlist metadata are updated in place.
+    func downloadPlaylist(id playlistId: String, title: String, songs: [Song]) {
+        var didUpdateMetadata = false
+        for song in songs {
+            if let existingIndex = self.downloadedSongs.firstIndex(where: { $0.videoId == song.videoId }),
+               self.isDownloaded(videoId: song.videoId)
+            {
+                if self.downloadedSongs[existingIndex].playlistId == nil {
+                    self.downloadedSongs[existingIndex].playlistId = playlistId
+                    self.downloadedSongs[existingIndex].playlistTitle = title
+                    didUpdateMetadata = true
+                }
+                continue
+            }
+            self.download(song: song, mediaType: .audio, playlistId: playlistId, playlistTitle: title)
+        }
+        if didUpdateMetadata {
+            self.saveIndex()
+        }
     }
 
     /// Enqueues a video for download.
@@ -592,7 +637,9 @@ final class DownloadManager {
                 downloadDate: Date(),
                 audioFormat: fileExtension,
                 likeStatus: currentLikeStatus,
-                mediaType: item.mediaType
+                mediaType: item.mediaType,
+                playlistId: item.playlistId,
+                playlistTitle: item.playlistTitle
             )
 
             self.downloadedSongs.removeAll { $0.videoId == item.videoId }
@@ -798,7 +845,9 @@ extension DownloadManager {
                         downloadDate: song.downloadDate,
                         audioFormat: song.audioFormat,
                         likeStatus: song.likeStatus,
-                        mediaType: song.mediaType
+                        mediaType: song.mediaType,
+                        playlistId: song.playlistId,
+                        playlistTitle: song.playlistTitle
                     )
                 }
             }
@@ -892,7 +941,9 @@ extension DownloadManager {
                 downloadDate: song.downloadDate,
                 audioFormat: song.audioFormat,
                 likeStatus: song.likeStatus,
-                mediaType: song.mediaType
+                mediaType: song.mediaType,
+                playlistId: song.playlistId,
+                playlistTitle: song.playlistTitle
             )
         }
         if didUpdateIndex {

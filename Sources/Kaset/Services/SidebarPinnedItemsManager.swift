@@ -219,6 +219,14 @@ final class SidebarPinnedItemsManager {
         return LibraryContentIdentity.playlistKey(for: playlist.id) == playlistKey
     }
 
+    /// Replaces pinned items with a synced snapshot from iCloud and persists to disk.
+    func applySyncedItems(_ syncedItems: [SidebarPinnedItem]) {
+        guard syncedItems != self.items else { return }
+        self.items = syncedItems
+        self.save()
+        DiagnosticsLogger.ui.info("Applied \(syncedItems.count) iCloud-synced sidebar pinned items")
+    }
+
     private func recordCommittedRemoval(_ items: [SidebarPinnedItem]) {
         let contentIds = Set(items.map(\.contentId))
         guard !contentIds.isEmpty else { return }

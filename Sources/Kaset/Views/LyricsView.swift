@@ -1,6 +1,11 @@
 import FoundationModels
 import os
 import SwiftUI
+#if canImport(Translation)
+    import Translation
+#endif
+
+// MARK: - LyricsView
 
 /// Right sidebar panel displaying lyrics for the current track.
 @available(macOS 26.0, *)
@@ -21,6 +26,13 @@ struct LyricsView: View {
     @State private var isExplaining = false
     @State private var showExplanation = false
     @State private var explanationError: String?
+
+    // Translation state
+    @State private var translationService = LyricsTranslationService.shared
+    @State private var settings = SettingsManager.shared
+    #if canImport(Translation)
+        @State private var translationConfiguration: TranslationSession.Configuration?
+    #endif
 
     private let logger = DiagnosticsLogger.ai
 
@@ -47,11 +59,15 @@ struct LyricsView: View {
         .compatGlassTransition(.materialize)
         .onChange(of: self.playerService.currentTrack?.videoId) { _, newVideoId in
             if let videoId = newVideoId, videoId != lastLoadedVideoId {
-                // Reset explanation when track changes
+                // Reset explanation & translation state when track changes
                 self.lyricsSummary = nil
                 self.partialSummary = nil
                 self.showExplanation = false
                 self.explanationError = nil
+                self.translationService.resetForTrackChange()
+                #if canImport(Translation)
+                    self.translationConfiguration = nil
+                #endif
                 Task {
                     await self.loadLyrics(for: videoId)
                 }
@@ -74,6 +90,19 @@ struct LyricsView: View {
         .onAppear {
             self.updateLyricsPolling(for: self.syncedLyricsService.currentLyrics)
         }
+        #if canImport(Translation)
+        .translationTask(self.translationConfiguration) { session in
+            guard let videoId = self.playerService.currentTrack?.videoId else { return }
+            let lines = self.currentLyricLineTexts()
+            guard !lines.isEmpty else { return }
+            await self.translationService.translateLines(
+                lines,
+                videoId: videoId,
+                targetLanguage: self.settings.lyricsTranslationLanguage,
+                using: session
+            )
+        }
+        #endif
     }
 
     private func updateLyricsPolling(for result: LyricResult) {
@@ -94,6 +123,29 @@ struct LyricsView: View {
                 .font(.headline)
                 .foregroundStyle(.primary)
             Spacer()
+
+            // Translate button
+            if self.syncedLyricsService.currentLyrics.isAvailable {
+                Button {
+                    self.handleTranslateTap()
+                } label: {
+                    if self.translationService.isTranslating {
+                        ProgressView()
+                            .controlSize(.small)
+                            .scaleEffect(0.6)
+                            .frame(width: 12, height: 12)
+                    } else {
+                        Image(systemName: "translate")
+                    }
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(self.translationService.isTranslationVisible ? Color.accentColor : .secondary)
+                .help(String(localized: "Translate lyrics"))
+                .accessibilityLabel(self.translationService.isTranslationVisible
+                    ? String(localized: "Hide lyrics translation")
+                    : String(localized: "Translate lyrics"))
+                .disabled(self.translationService.isTranslating)
+            }
 
             // Explain button (AI-powered)
             if self.syncedLyricsService.currentLyrics.isAvailable {
@@ -179,6 +231,12 @@ struct LyricsView: View {
                 Divider().opacity(0.3)
             }
 
+            // Translation error banner
+            if let translationError = self.translationService.translationError {
+                self.errorSection(translationError)
+                Divider().opacity(0.3)
+            }
+
             let isOffline = self.playerService.isPlayingOfflineTrack
             let displayTimeMs = isOffline
                 ? self.playerService.currentTimeMs
@@ -191,6 +249,7 @@ struct LyricsView: View {
                 lyrics: synced,
                 currentLineIndex: currentLineIndex,
                 displayTimeMs: displayTimeMs,
+                translatedLines: self.currentTranslatedLines(count: synced.lines.count),
                 onSeek: { timeMs in
                     Task { await self.playerService.seek(to: Double(timeMs) / 1000.0) }
                 }
@@ -217,14 +276,43 @@ struct LyricsView: View {
                         .padding(.vertical, 12)
                 }
 
+                // Translation error banner
+                if let translationError = self.translationService.translationError {
+                    self.errorSection(translationError)
+                    Divider()
+                        .padding(.vertical, 12)
+                }
+
                 // Lyrics text
-                Text(lyrics.text)
-                    .font(.system(size: 15, weight: .medium))
-                    .lineSpacing(8)
-                    .foregroundStyle(.primary)
+                let plainLines = lyrics.text.components(separatedBy: .newlines)
+                let translatedLines = self.currentTranslatedLines(count: plainLines.count)
+                if self.translationService.isTranslationVisible, !translatedLines.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(plainLines.indices, id: \.self) { index in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(plainLines[index])
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(.primary)
+                                if let translated = translatedLines[index], !translated.isEmpty {
+                                    Text(translated)
+                                        .font(.system(size: 13, weight: .regular))
+                                        .foregroundStyle(Color.accentColor.opacity(0.9))
+                                }
+                            }
+                        }
+                    }
                     .textSelection(.enabled)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 20)
+                } else {
+                    Text(lyrics.text)
+                        .font(.system(size: 15, weight: .medium))
+                        .lineSpacing(8)
+                        .foregroundStyle(.primary)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 20)
+                }
 
                 // Source attribution
                 if let source = lyrics.source {
@@ -544,6 +632,63 @@ struct LyricsView: View {
 
         self.partialSummary = nil
         self.isExplaining = false
+    }
+
+    // MARK: - Translation Helpers
+
+    private func handleTranslateTap() {
+        if self.translationService.isTranslationVisible {
+            self.translationService.hideTranslation()
+            return
+        }
+
+        guard let videoId = self.playerService.currentTrack?.videoId else { return }
+        let targetLanguage = self.settings.lyricsTranslationLanguage
+        if self.translationService.hasCachedTranslation(for: videoId, targetLanguage: targetLanguage) {
+            self.translationService.translationError = nil
+            self.translationService.isTranslationVisible = true
+            return
+        }
+
+        #if canImport(Translation)
+            if self.translationConfiguration == nil {
+                self.translationConfiguration = LyricsTranslationService.makeConfiguration(targetLanguage: targetLanguage)
+            } else {
+                self.translationConfiguration?.invalidate()
+            }
+        #else
+            self.translationService.translationError = String(localized: "Translation is not supported on this system.")
+        #endif
+    }
+
+    private func currentLyricLineTexts() -> [String] {
+        switch self.syncedLyricsService.currentLyrics {
+        case let .synced(synced):
+            synced.lines.map(\.text)
+        case let .plain(plain):
+            plain.text.components(separatedBy: .newlines)
+        case .unavailable:
+            []
+        }
+    }
+
+    private func currentTranslatedLines(count: Int) -> [Int: String] {
+        guard self.translationService.isTranslationVisible,
+              let videoId = self.playerService.currentTrack?.videoId
+        else { return [:] }
+
+        let targetLanguage = self.settings.lyricsTranslationLanguage
+        var result: [Int: String] = [:]
+        for index in 0 ..< count {
+            if let translated = self.translationService.translatedLine(
+                for: videoId,
+                lineIndex: index,
+                targetLanguage: targetLanguage
+            ) {
+                result[index] = translated
+            }
+        }
+        return result
     }
 }
 
