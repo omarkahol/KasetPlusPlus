@@ -12,11 +12,10 @@ private let optimizedPromptIntegrationEnabled: Bool = {
 
 // MARK: - FoundationModelsOptimizedPromptIntegrationTests
 
-/// Integration tests that exercise the actual 26.4+ prompt library against the on-device model.
-///
-/// These tests focus on the optimized prompts Kaset ships, rather than generic schema-only prompts.
-/// They are intentionally narrow so we can validate the main 26.4 behavior changes with low flakiness.
-@available(macOS 26.0, *)
+// Integration tests that exercise the actual 26.4+ prompt library against the on-device model.
+//
+// These tests focus on the optimized prompts Kaset ships, rather than generic schema-only prompts.
+// They are intentionally narrow so we can validate the main 26.4 behavior changes with low flakiness.
 
 @Suite(
     .tags(.integration, .slow),
@@ -51,6 +50,7 @@ struct FoundationModelsOptimizedPromptIntegrationTests {
         throw lastError!
     }
 
+    @available(macOS 26.0, *)
     private func optimizedCommandIntent(for prompt: String) async throws -> CommandBarParseResult {
         let session = LanguageModelSession(
             instructions: FoundationModelsPromptLibrary.commandBarInstructions(
@@ -61,6 +61,7 @@ struct FoundationModelsOptimizedPromptIntegrationTests {
         return response.content
     }
 
+    @available(macOS 26.0, *)
     private func optimizedLyricsSummary(lyrics: String) async throws -> LyricsSummary {
         let instructions = FoundationModelsPromptLibrary.lyricsExplanationInstructions(
             version: .optimized26_4AndLater
@@ -77,6 +78,7 @@ struct FoundationModelsOptimizedPromptIntegrationTests {
         return response.content
     }
 
+    @available(macOS 26.0, *)
     private func optimizedPlaylistChanges(request: String, tracks: [Song]) async throws -> PlaylistChanges {
         let instructions = FoundationModelsPromptLibrary.playlistRefinementInstructions(
             version: .optimized26_4AndLater
@@ -95,6 +97,7 @@ struct FoundationModelsOptimizedPromptIntegrationTests {
         return response.content.normalized(forOriginalTrackIds: tracks.map(\.videoId))
     }
 
+    @available(macOS 26.0, *)
     private func optimizedQueueAnalysis(
         tracks: [Song],
         currentIndex: Int,
@@ -146,6 +149,8 @@ struct FoundationModelsOptimizedPromptIntegrationTests {
 
     @Test("26.4 command prompt handles explicit search requests")
     func optimizedCommandPromptHandlesExplicitSearchRequests() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.optimizedCommandIntent(for: "Search for Billie Eilish")
         } validate: { intent in
@@ -160,6 +165,8 @@ struct FoundationModelsOptimizedPromptIntegrationTests {
 
     @Test("26.4 command prompt uses the dedicated clear-queue action")
     func optimizedCommandPromptUsesDedicatedClearQueueAction() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.optimizedCommandIntent(for: "Clear queue")
         } validate: { intent in
@@ -169,6 +176,8 @@ struct FoundationModelsOptimizedPromptIntegrationTests {
 
     @Test("26.4 command prompt supports explicit queue inspection")
     func optimizedCommandPromptSupportsQueueInspection() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.optimizedCommandIntent(for: "What's in my queue?")
         } validate: { intent in
@@ -178,6 +187,8 @@ struct FoundationModelsOptimizedPromptIntegrationTests {
 
     @Test("26.4 lyrics prompt still decodes structured summaries")
     func optimizedLyricsPromptProducesStructuredSummary() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         let lyrics = """
         We drove until the streetlights blurred into the rain.
         You laughed and said tomorrow could start again.
@@ -196,6 +207,8 @@ struct FoundationModelsOptimizedPromptIntegrationTests {
 
     @Test("26.4 playlist prompt keeps reasoning in structured output")
     func optimizedPlaylistPromptKeepsReasoningInStructuredOutput() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.optimizedPlaylistChanges(
                 request: "Keep every track. Do not remove anything. Do not reorder the playlist.",
@@ -212,6 +225,8 @@ struct FoundationModelsOptimizedPromptIntegrationTests {
 
     @Test("26.4 queue prompt produces structured analysis")
     func optimizedQueuePromptProducesStructuredAnalysis() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.optimizedQueueAnalysis(
                 tracks: self.samplePlaylistTracks,

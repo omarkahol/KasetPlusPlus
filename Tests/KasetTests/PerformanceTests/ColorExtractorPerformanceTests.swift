@@ -1,35 +1,28 @@
 import AppKit
-import XCTest
+import Testing
 @testable import KasetPlus
 
 /// Performance tests for image color extraction paths used by accent backgrounds.
-final class ColorExtractorPerformanceTests: XCTestCase {
-    func testCachedPaletteRepeatAccessPerformance() throws {
+@Suite(.tags(.slow))
+struct ColorExtractorPerformanceTests {
+    @Test("Cached palette repeat access performance")
+    func cachedPaletteRepeatAccessPerformance() async throws {
         let url = try Self.writePNG(color: NSColor(calibratedRed: 0.72, green: 0.18, blue: 0.11, alpha: 1))
         defer { try? FileManager.default.removeItem(at: url) }
 
         // Warm the ImageCache + palette cache once; the measured path represents
         // repeated accent backgrounds for the same artwork during navigation.
-        self.waitForAsync { _ = await ColorExtractor.cachedPalette(for: url, targetSize: CGSize(width: 32, height: 32)) }
+        _ = await ColorExtractor.cachedPalette(for: url, targetSize: CGSize(width: 32, height: 32))
 
-        let options = XCTMeasureOptions()
-        options.iterationCount = 5
-        self.measure(metrics: [XCTClockMetric()], options: options) {
-            self.waitForAsync {
+        let clock = ContinuousClock()
+        for _ in 0 ..< 5 {
+            let elapsed = await clock.measure {
                 for _ in 0 ..< 2000 {
                     _ = await ColorExtractor.cachedPalette(for: url, targetSize: CGSize(width: 32, height: 32))
                 }
             }
+            #expect(elapsed < .seconds(5))
         }
-    }
-
-    private func waitForAsync(_ operation: @escaping @Sendable () async -> Void) {
-        let expectation = self.expectation(description: "async palette operation")
-        Task {
-            await operation()
-            expectation.fulfill()
-        }
-        self.wait(for: [expectation], timeout: 10)
     }
 
     private static func writePNG(color: NSColor) throws -> URL {

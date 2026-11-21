@@ -458,12 +458,9 @@ final class AccountSwitcherUITests: KasetUITestCase {
 
         secondAccountRow.click()
 
-        // Wait a moment for error handling to occur
-        Thread.sleep(forTimeInterval: 1)
-
-        // App should not crash - profile button should still be accessible
+        // App should not crash - profile button should still be accessible after error handling
         XCTAssertTrue(
-            profileButton.waitForExistence(timeout: 5),
+            self.waitForHittable(profileButton, timeout: 5),
             "Profile button should still exist after failed account switch"
         )
     }

@@ -1,28 +1,35 @@
 import Testing
 @testable import KasetPlus
 
-@available(macOS 26.0, *)
-
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct CommandIntentParserTests {
-    private let parser = CommandIntentParser()
+    @available(macOS 26.0, *) private var parser: CommandIntentParser {
+        CommandIntentParser()
+    }
 
-    @Test("Deterministic controls are parsed locally", arguments: [
-        ("pause", CommandExecutor.Request.pause),
-        ("resume", CommandExecutor.Request.resume),
-        ("skip this song", CommandExecutor.Request.skip),
-        ("previous track", CommandExecutor.Request.previous),
-        ("i like this", CommandExecutor.Request.like),
-        ("dislike this song", CommandExecutor.Request.dislike),
-        ("clear queue", CommandExecutor.Request.clearQueue),
-        ("shuffle my queue", CommandExecutor.Request.shuffleQueue),
-    ])
-    func deterministicParsing(query: String, expected: CommandExecutor.Request) {
-        #expect(self.parser.deterministicRequest(for: query) == expected)
+    @Test("Deterministic controls are parsed locally")
+    func deterministicParsing() {
+        guard #available(macOS 26.0, *) else { return }
+
+        let cases: [(String, CommandExecutor.Request)] = [
+            ("pause", .pause),
+            ("resume", .resume),
+            ("skip this song", .skip),
+            ("previous track", .previous),
+            ("i like this", .like),
+            ("dislike this song", .dislike),
+            ("clear queue", .clearQueue),
+            ("shuffle my queue", .shuffleQueue),
+        ]
+        for (query, expected) in cases {
+            #expect(self.parser.deterministicRequest(for: query) == expected)
+        }
     }
 
     @Test("Fallback parser extracts searchable playback queries")
     func fallbackPlaybackQueryExtraction() {
+        guard #available(macOS 26.0, *) else { return }
+
         #expect(
             self.parser.fallbackRequest(for: "Play something chill") ==
                 .playSearch(query: "chill music", description: "something chill")
@@ -31,6 +38,8 @@ struct CommandIntentParserTests {
 
     @Test("Fallback parser routes explicit searches without AI")
     func fallbackExplicitSearchExtraction() {
+        guard #available(macOS 26.0, *) else { return }
+
         #expect(
             self.parser.fallbackRequest(for: "Search for Billie Eilish") ==
                 .openSearch(query: "Billie Eilish")
@@ -39,6 +48,8 @@ struct CommandIntentParserTests {
 
     @Test("Fallback parser extracts queue additions")
     func fallbackQueueExtraction() {
+        guard #available(macOS 26.0, *) else { return }
+
         #expect(
             self.parser.fallbackRequest(for: "Add jazz to queue") ==
                 .queueSearch(query: "jazz", description: "jazz")
@@ -47,6 +58,8 @@ struct CommandIntentParserTests {
 
     @Test("Queue inspection phrases are detected without being treated as commands")
     func queueInspectionDetection() {
+        guard #available(macOS 26.0, *) else { return }
+
         #expect(self.parser.isQueueInspectionQuery("What's in my queue?"))
         #expect(self.parser.isQueueInspectionQuery("show my queue"))
         #expect(self.parser.isQueueInspectionQuery("What's playing next?"))

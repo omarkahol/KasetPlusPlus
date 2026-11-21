@@ -1,14 +1,16 @@
-import XCTest
+import Testing
 @testable import KasetPlus
 
 /// Performance coverage for YouTube Home cold-load topic rail fanout.
-final class YouTubeHomeFanoutPerformanceTests: XCTestCase {
-    func testColdLoadWithEightTopicChipsPerformance() {
-        let options = XCTMeasureOptions()
-        options.iterationCount = 5
+@Suite(.tags(.slow))
+@MainActor
+struct YouTubeHomeFanoutPerformanceTests {
+    @Test("Cold load with eight topic chips performance")
+    func coldLoadWithEightTopicChipsPerformance() async {
+        let clock = ContinuousClock()
 
-        self.measure(metrics: [XCTClockMetric()], options: options) {
-            self.waitForAsyncOnMainActor {
+        for _ in 0 ..< 5 {
+            let elapsed = await clock.measure {
                 let mockClient = MockYouTubeClient()
                 mockClient.homeFeed = YouTubeFeed(
                     videos: MockYouTubeClient.makeVideos(count: 12),
@@ -27,21 +29,13 @@ final class YouTubeHomeFanoutPerformanceTests: XCTestCase {
                 let sut = YouTubeHomeViewModel(client: mockClient)
                 await sut.load()
 
-                XCTAssertEqual(mockClient.homeFeedCallCount, 1)
-                XCTAssertEqual(mockClient.requestedTopicContinuations.count, 2)
-                XCTAssertEqual(Set(mockClient.requestedTopicContinuations), Set(["tok-0", "tok-1"]))
-                XCTAssertTrue(sut.hasMoreTopicRails)
-                XCTAssertFalse(sut.isLoadingTopicRails)
+                #expect(mockClient.homeFeedCallCount == 1)
+                #expect(mockClient.requestedTopicContinuations.count == 2)
+                #expect(Set(mockClient.requestedTopicContinuations) == Set(["tok-0", "tok-1"]))
+                #expect(sut.hasMoreTopicRails)
+                #expect(!sut.isLoadingTopicRails)
             }
+            #expect(elapsed < .seconds(5))
         }
-    }
-
-    private func waitForAsyncOnMainActor(_ operation: @escaping @MainActor () async -> Void) {
-        let expectation = self.expectation(description: "main actor async operation")
-        Task { @MainActor in
-            await operation()
-            expectation.fulfill()
-        }
-        self.wait(for: [expectation], timeout: 10)
     }
 }

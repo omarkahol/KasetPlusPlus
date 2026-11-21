@@ -24,6 +24,34 @@ def esc(s: str) -> str:
     return s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t")
 
 
+def unesc(s: str) -> str:
+    out: list[str] = []
+    i = 0
+    n = len(s)
+    while i < n:
+        if s[i] == "\\" and i + 1 < n:
+            nxt = s[i + 1]
+            if nxt == "\\":
+                out.append("\\")
+                i += 2
+                continue
+            if nxt == '"':
+                out.append('"')
+                i += 2
+                continue
+            if nxt == "n":
+                out.append("\n")
+                i += 2
+                continue
+            if nxt == "t":
+                out.append("\t")
+                i += 2
+                continue
+        out.append(s[i])
+        i += 1
+    return "".join(out)
+
+
 def value_for(entry: dict, lang: str):
     loc = (entry.get("localizations") or {}).get(lang)
     if not loc:
@@ -45,7 +73,7 @@ def parse_existing_keys(path: pathlib.Path) -> set[str]:
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if line.startswith('"') and '" = "' in line:
-            keys.add(line[1:].split('" = "', 1)[0])
+            keys.add(unesc(line[1:].split('" = "', 1)[0]))
     return keys
 
 
@@ -55,24 +83,29 @@ def main(argv: list[str]) -> int:
     # Skip "en": it's the source language (runtime falls back to the key text).
     langs = sorted(p.name[:-6] for p in RES.glob("*.lproj") if p.name != "en.lproj")
     grand = 0
+    drift = False
     for lang in langs:
         pairs = {k: v for k, e in strings.items() if (v := value_for(e, lang)) is not None}
         dest = RES / f"{lang}.lproj" / "Localizable.strings"
+        body = [HEADER, ""] + [f'"{esc(k)}" = "{esc(v)}";' for k, v in sorted(pairs.items())]
+        expected = "\n".join(body) + "\n"
         if check:
             old = parse_existing_keys(dest) if dest.exists() else set()
             new = set(pairs)
             removed, added = old - new, new - old
-            flag = f"  removed={len(removed)} added={len(added)}" if (removed or added) else ""
+            content_diff = not dest.exists() or dest.read_text(encoding="utf-8") != expected
+            if removed or added or content_diff:
+                drift = True
+            flag = f"  removed={len(removed)} added={len(added)}" if (removed or added) else ("  content-diff" if content_diff else "")
             print(f"  {lang}: {len(pairs)} strings{flag}")
             if removed:
                 print(f"      REMOVED e.g.: {sorted(removed)[:3]}")
         else:
-            body = [HEADER, ""] + [f'"{esc(k)}" = "{esc(v)}";' for k, v in sorted(pairs.items())]
-            dest.write_text("\n".join(body) + "\n", encoding="utf-8")
+            dest.write_text(expected, encoding="utf-8")
             print(f"  {lang}: {len(pairs)} strings")
         grand += len(pairs)
     print(f"total: {grand} across {len(langs)} languages")
-    return 0
+    return 1 if (check and drift) else 0
 
 
 if __name__ == "__main__":

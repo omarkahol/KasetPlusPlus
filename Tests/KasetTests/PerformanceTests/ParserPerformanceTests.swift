@@ -1,119 +1,125 @@
-import XCTest
+import Foundation
+import Testing
 @testable import KasetPlus
 
 /// Performance tests for API response parsers.
 ///
-/// These tests use `measure {}` blocks to track parsing performance.
-/// Run after modifying parsers to ensure no regressions:
-/// ```bash
-/// xcodebuild test -scheme Kaset -destination 'platform=macOS' \
-///   -only-testing:KasetTests/ParserPerformanceTests
-/// ```
-final class ParserPerformanceTests: XCTestCase {
+/// These tests use `ContinuousClock.measure` blocks to track parsing performance.
+@Suite(.tags(.slow))
+struct ParserPerformanceTests {
     // MARK: - HomeResponseParser Performance
 
-    func testHomeParsingPerformance() {
-        // Given: A realistic home response with multiple sections
+    @Test("Home response parsing performance")
+    func homeParsingPerformance() {
         let data = self.makeHomeResponseData(sectionCount: 10, itemsPerSection: 20)
+        let clock = ContinuousClock()
 
-        // When/Then: Measure parsing time
-        measure {
+        let elapsed = clock.measure {
             _ = HomeResponseParser.parse(data)
         }
+        #expect(elapsed < .seconds(5))
     }
 
-    func testHomeSectionParsingPerformance() {
-        // Given: A single complex section
+    @Test("Home section parsing performance")
+    func homeSectionParsingPerformance() {
         let sectionData = self.makeCarouselSectionData(itemCount: 50)
+        let clock = ContinuousClock()
 
-        // When/Then: Measure single section parsing
-        measure {
+        let elapsed = clock.measure {
             _ = HomeResponseParser.parseHomeSection(sectionData)
         }
+        #expect(elapsed < .seconds(5))
     }
 
     // MARK: - SearchResponseParser Performance
 
-    func testSearchParsingPerformance() {
-        // Given: A mixed search response
+    @Test("Search response parsing performance")
+    func searchParsingPerformance() {
         let data = self.makeSearchResponseData(songs: 20, albums: 10, artists: 10, playlists: 10)
+        let clock = ContinuousClock()
 
-        // When/Then: Measure parsing time
-        measure {
+        let elapsed = clock.measure {
             _ = SearchResponseParser.parse(data)
         }
+        #expect(elapsed < .seconds(5))
     }
 
-    func testSearchSongsOnlyPerformance() {
-        // Given: Search results with many songs
+    @Test("Search songs-only parsing performance")
+    func searchSongsOnlyPerformance() {
         let data = self.makeSearchResponseData(songs: 100, albums: 0, artists: 0, playlists: 0)
+        let clock = ContinuousClock()
 
-        // When/Then: Measure song-heavy parsing
-        measure {
+        let elapsed = clock.measure {
             _ = SearchResponseParser.parse(data)
         }
+        #expect(elapsed < .seconds(5))
     }
 
     // MARK: - PlaylistParser Performance
 
-    func testPlaylistDetailParsingPerformance() {
-        // Given: A playlist with many tracks
+    @Test("Playlist detail parsing performance")
+    func playlistDetailParsingPerformance() {
         let data = self.makePlaylistDetailData(trackCount: 100)
+        let clock = ContinuousClock()
 
-        // When/Then: Measure parsing time
-        measure {
+        let elapsed = clock.measure {
             _ = PlaylistParser.parsePlaylistDetail(data, playlistId: "VLTestPlaylist")
         }
+        #expect(elapsed < .seconds(5))
     }
 
-    func testLibraryPlaylistsParsingPerformance() {
-        // Given: Library with many playlists
+    @Test("Library playlists parsing performance")
+    func libraryPlaylistsParsingPerformance() {
         let data = self.makeLibraryResponseData(playlistCount: 50)
+        let clock = ContinuousClock()
 
-        // When/Then: Measure parsing time
-        measure {
+        let elapsed = clock.measure {
             _ = PlaylistParser.parseLibraryPlaylists(data)
         }
+        #expect(elapsed < .seconds(5))
     }
 
     // MARK: - ArtistParser Performance
 
-    func testArtistDetailParsingPerformance() {
-        // Given: An artist with many songs and albums
+    @Test("Artist detail parsing performance")
+    func artistDetailParsingPerformance() {
         let data = self.makeArtistDetailData(songCount: 50, albumCount: 20)
+        let clock = ContinuousClock()
 
-        // When/Then: Measure parsing time
-        measure {
+        let elapsed = clock.measure {
             _ = ArtistParser.parseArtistDetail(data, artistId: "UCTestArtist")
         }
+        #expect(elapsed < .seconds(5))
     }
 
     // MARK: - Regex-heavy Parser Performance
 
-    func testAccessibilityDurationFallbackPerformance() {
-        // Given: Rows that only expose duration in accessibility labels.
+    @Test("Accessibility duration fallback performance")
+    func accessibilityDurationFallbackPerformance() {
         let rows = self.makeAccessibilityDurationRows(count: 1000)
         _ = ParsingHelpers.extractDurationFromFlexColumns(rows[0])
+        let clock = ContinuousClock()
 
-        // When/Then: Measure duration extraction without network/UI work.
-        measure {
+        let elapsed = clock.measure {
             var total: TimeInterval = 0
             for row in rows {
                 total += ParsingHelpers.extractDurationFromFlexColumns(row) ?? 0
             }
-            XCTAssertGreaterThan(total, 0)
+            #expect(total > 0)
         }
+        #expect(elapsed < .seconds(5))
     }
 
-    func testLRCParsingPerformance() {
-        // Given: Mixed line-level and word-level synced lyric data.
+    @Test("LRC parsing performance")
+    func lrcParsingPerformance() {
         let raw = self.makeLRCData(lineCount: 600)
-        XCTAssertNotNil(LRCParser.parse(raw))
+        #expect(LRCParser.parse(raw) != nil)
+        let clock = ContinuousClock()
 
-        // When/Then: Measure LRC parsing throughput.
-        measure {
-            XCTAssertNotNil(LRCParser.parse(raw))
+        let elapsed = clock.measure {
+            #expect(LRCParser.parse(raw) != nil)
         }
+        #expect(elapsed < .seconds(5))
     }
 
     // MARK: - Helpers: Home Response

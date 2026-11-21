@@ -148,8 +148,7 @@ final class PlayerBarUITests: KasetUITestCase {
 
         lyricsButton.click()
 
-        Thread.sleep(forTimeInterval: 0.5)
-        XCTAssertEqual(lyricsButton.value as? String, "Showing")
+        XCTAssertTrue(self.waitForValue(lyricsButton, equals: "Showing"))
     }
 
     func testQueueButtonToggles() {
@@ -162,8 +161,7 @@ final class PlayerBarUITests: KasetUITestCase {
 
         queueButton.click()
 
-        Thread.sleep(forTimeInterval: 0.5)
-        XCTAssertEqual(queueButton.value as? String, "Showing")
+        XCTAssertTrue(self.waitForValue(queueButton, equals: "Showing"))
     }
 
     func testShuffleButtonToggles() {
@@ -176,8 +174,7 @@ final class PlayerBarUITests: KasetUITestCase {
 
         shuffleButton.click()
 
-        Thread.sleep(forTimeInterval: 0.5)
-        XCTAssertEqual(shuffleButton.value as? String, "On")
+        XCTAssertTrue(self.waitForValue(shuffleButton, equals: "On"))
     }
 
     func testRepeatButtonCycles() {
@@ -190,8 +187,7 @@ final class PlayerBarUITests: KasetUITestCase {
 
         repeatButton.click()
 
-        Thread.sleep(forTimeInterval: 0.5)
-        XCTAssertNotEqual(repeatButton.value as? String, "Off")
+        XCTAssertTrue(self.waitForValue(repeatButton, notEquals: "Off"))
     }
 
     func testFirstVolumeSliderInteractionChangesValue() throws {

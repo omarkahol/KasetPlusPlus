@@ -4,28 +4,29 @@ import Testing
 
 // MARK: - MusicSearchToolTests
 
-/// Tests for MusicSearchTool output formatting and behavior.
-@available(macOS 26.0, *)
+// Tests for MusicSearchTool output formatting and behavior.
 
 @Suite(.tags(.api), .serialized)
 @MainActor
 struct MusicSearchToolTests {
-    let mockClient: MockYTMusicClient
-    let tool: MusicSearchTool
+    let mockClient = MockYTMusicClient()
 
-    init() {
-        self.mockClient = MockYTMusicClient()
-        self.tool = MusicSearchTool(client: self.mockClient)
+    @available(macOS 26.0, *) private var tool: MusicSearchTool {
+        MusicSearchTool(client: self.mockClient)
     }
 
     @Test("Tool has correct name and description")
     func toolMetadata() {
+        guard #available(macOS 26.0, *) else { return }
+
         #expect(self.tool.name == "searchMusic")
         #expect(self.tool.description.contains("YouTube Music"))
     }
 
     @Test("Search returns formatted song results")
     func searchReturnsSongs() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         self.mockClient.searchResponse = TestFixtures.makeSearchResponse(
             songCount: 3, albumCount: 0, artistCount: 0, playlistCount: 0
         )
@@ -41,6 +42,8 @@ struct MusicSearchToolTests {
 
     @Test("Search returns formatted album results")
     func searchReturnsAlbums() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         self.mockClient.searchResponse = TestFixtures.makeSearchResponse(
             songCount: 0, albumCount: 2, artistCount: 0, playlistCount: 0
         )
@@ -54,6 +57,8 @@ struct MusicSearchToolTests {
 
     @Test("Search returns formatted artist results")
     func searchReturnsArtists() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         self.mockClient.searchResponse = TestFixtures.makeSearchResponse(
             songCount: 0, albumCount: 0, artistCount: 2, playlistCount: 0
         )
@@ -67,6 +72,8 @@ struct MusicSearchToolTests {
 
     @Test("Search returns formatted playlist results")
     func searchReturnsPlaylists() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         self.mockClient.searchResponse = TestFixtures.makeSearchResponse(
             songCount: 0, albumCount: 0, artistCount: 0, playlistCount: 2
         )
@@ -80,6 +87,8 @@ struct MusicSearchToolTests {
 
     @Test("Search with 'all' filter returns mixed results")
     func searchAllFilterReturnsMixed() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         self.mockClient.searchResponse = TestFixtures.makeSearchResponse(
             songCount: 2, albumCount: 1, artistCount: 1, playlistCount: 1
         )
@@ -95,6 +104,8 @@ struct MusicSearchToolTests {
 
     @Test("Search with empty filter returns all results")
     func searchEmptyFilterReturnsAll() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         self.mockClient.searchResponse = TestFixtures.makeSearchResponse(
             songCount: 2, albumCount: 1, artistCount: 1, playlistCount: 1
         )
@@ -108,6 +119,8 @@ struct MusicSearchToolTests {
 
     @Test("Search with no results returns appropriate message")
     func searchNoResults() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         self.mockClient.searchResponse = SearchResponse.empty
 
         let args = MusicSearchTool.Arguments(query: "xyznonexistent", filter: "all")
@@ -119,6 +132,8 @@ struct MusicSearchToolTests {
 
     @Test("Search propagates errors")
     func searchPropagatesErrors() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         self.mockClient.shouldThrowError = YTMusicError.networkError(
             underlying: URLError(.notConnectedToInternet)
         )
@@ -136,14 +151,15 @@ struct MusicSearchToolTests {
 
 // MARK: - QueueToolTests
 
-/// Tests for QueueTool output formatting and behavior.
-@available(macOS 26.0, *)
+// Tests for QueueTool output formatting and behavior.
 
 @Suite(.tags(.api))
 struct QueueToolTests {
     @Test("Tool has correct name and description")
     @MainActor
     func toolMetadata() {
+        guard #available(macOS 26.0, *) else { return }
+
         let playerService = PlayerService()
         let tool = QueueTool(playerService: playerService)
 
@@ -154,6 +170,8 @@ struct QueueToolTests {
     @Test("Empty queue returns appropriate message")
     @MainActor
     func emptyQueue() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         let playerService = PlayerService()
         let tool = QueueTool(playerService: playerService)
 

@@ -4,8 +4,7 @@ import Testing
 
 // MARK: - FoundationModelsServiceTests
 
-/// Tests for FoundationModelsService availability and session creation.
-@available(macOS 26.0, *)
+// Tests for FoundationModelsService availability and session creation.
 
 @Suite(.tags(.api), .serialized)
 @MainActor
@@ -14,6 +13,8 @@ struct FoundationModelsServiceTests {
 
     @Test("isAvailable returns false when disabled by user")
     func isAvailableFalseWhenDisabled() {
+        guard #available(macOS 26.0, *) else { return }
+
         let service = FoundationModelsService.shared
 
         // Save original state
@@ -29,6 +30,8 @@ struct FoundationModelsServiceTests {
 
     @Test("isDisabledByUser persists to UserDefaults")
     func isDisabledByUserPersists() {
+        guard #available(macOS 26.0, *) else { return }
+
         let service = FoundationModelsService.shared
         let key = "intelligence.disabled"
 
@@ -51,6 +54,8 @@ struct FoundationModelsServiceTests {
 
     @Test("isWarmedUp starts as false")
     func isWarmedUpInitiallyFalse() {
+        guard #available(macOS 26.0, *) else { return }
+
         // Note: This tests the initial state behavior
         // The shared instance may already be warmed up, so we just verify the property exists
         let service = FoundationModelsService.shared
@@ -62,6 +67,8 @@ struct FoundationModelsServiceTests {
 
     @Test("createCommandSession returns nil when unavailable")
     func createCommandSessionNilWhenUnavailable() {
+        guard #available(macOS 26.0, *) else { return }
+
         let service = FoundationModelsService.shared
 
         // Save original state
@@ -83,6 +90,8 @@ struct FoundationModelsServiceTests {
 
     @Test("createAnalysisSession returns nil when unavailable")
     func createAnalysisSessionNilWhenUnavailable() {
+        guard #available(macOS 26.0, *) else { return }
+
         let service = FoundationModelsService.shared
 
         // Save original state
@@ -101,6 +110,8 @@ struct FoundationModelsServiceTests {
 
     @Test("createConversationalSession returns nil when unavailable")
     func createConversationalSessionNilWhenUnavailable() {
+        guard #available(macOS 26.0, *) else { return }
+
         let service = FoundationModelsService.shared
 
         // Save original state
@@ -121,6 +132,8 @@ struct FoundationModelsServiceTests {
 
     @Test("refreshAvailability does not throw")
     func refreshAvailabilityDoesNotThrow() {
+        guard #available(macOS 26.0, *) else { return }
+
         let service = FoundationModelsService.shared
 
         // Should complete without error

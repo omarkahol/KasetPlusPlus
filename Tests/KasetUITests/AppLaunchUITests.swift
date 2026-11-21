@@ -98,10 +98,10 @@ final class AppLaunchUITests: KasetUITestCase {
 
         // Test Cmd+1 for Home (common macOS convention)
         app.typeKey("1", modifierFlags: .command)
-        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertTrue(self.waitForElement(app.scrollViews[TestAccessibilityID.Home.scrollView], timeout: 5))
 
         // Test Cmd+2 for Search
         app.typeKey("2", modifierFlags: .command)
-        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertTrue(self.waitForElement(app.textFields[TestAccessibilityID.Search.searchField], timeout: 5))
     }
 }
