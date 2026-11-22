@@ -351,4 +351,29 @@ struct FavoritesPersistenceStore {
         }
         return didCleanup
     }
+
+    /// Merges remote iCloud-synced favorite items with the local store for `scopeID`,
+    /// preserving unique items by `contentId` (keeping the newest `pinnedAt` when duplicates exist).
+    @discardableResult
+    func mergeSyncedItems(_ remoteItems: [FavoriteItem], for scopeID: String) -> [FavoriteItem] {
+        let localItems = (try? self.loadItems(for: scopeID)) ?? []
+        var mergedByContentId: [String: FavoriteItem] = [:]
+        var orderedContentIds: [String] = []
+
+        for item in localItems + remoteItems {
+            let key = item.contentId
+            if let existing = mergedByContentId[key] {
+                if item.pinnedAt > existing.pinnedAt {
+                    mergedByContentId[key] = item
+                }
+            } else {
+                mergedByContentId[key] = item
+                orderedContentIds.append(key)
+            }
+        }
+
+        let merged = orderedContentIds.compactMap { mergedByContentId[$0] }
+        self.write(merged, for: scopeID)
+        return merged
+    }
 }

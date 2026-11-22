@@ -300,7 +300,7 @@ struct MusicPlaybackBridgeGenerationTests {
         let source = try String(
             contentsOfFile: #filePath.replacingOccurrences(
                 of: "Tests/KasetTests/MusicPlaybackBridgeGenerationTests.swift",
-                with: "Sources/Kaset/Views/MiniPlayerWebView.swift"
+                with: "Sources/Kaset/Views/WebPlayer/SingletonPlayerWebView.swift"
             ),
             encoding: .utf8
         )
@@ -765,7 +765,7 @@ struct MusicPlaybackBridgeGenerationTests {
     func navigationFailurePauseClearsAutoplayRetryIntent() throws {
         let source = try String(contentsOfFile: #filePath.replacingOccurrences(
             of: "Tests/KasetTests/MusicPlaybackBridgeGenerationTests.swift",
-            with: "Sources/Kaset/Views/MiniPlayerWebView.swift"
+            with: "Sources/Kaset/Views/WebPlayer/SingletonPlayerWebView.swift"
         ))
 
         #expect(source.contains("window.__kasetAutoplayPending = false;"))
@@ -816,7 +816,7 @@ extension MusicPlaybackBridgeGenerationTests {
         let multiplexerSource = try String(
             contentsOfFile: #filePath.replacingOccurrences(
                 of: "Tests/KasetTests/MusicPlaybackBridgeGenerationTests.swift",
-                with: "Sources/Kaset/Views/MiniPlayerWebView.swift"
+                with: "Sources/Kaset/Views/WebPlayer/SingletonPlayerWebView.swift"
             ),
             encoding: .utf8
         )
@@ -914,7 +914,7 @@ struct WebPlaybackTransitionFallbackPolicyTests {
         let source = try String(
             contentsOfFile: #filePath.replacingOccurrences(
                 of: "Tests/KasetTests/MusicPlaybackBridgeGenerationTests.swift",
-                with: "Sources/Kaset/Views/MiniPlayerWebView.swift"
+                with: "Sources/Kaset/Views/WebPlayer/SingletonPlayerWebView.swift"
             ),
             encoding: .utf8
         )

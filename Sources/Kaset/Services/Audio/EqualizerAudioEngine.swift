@@ -1,6 +1,7 @@
 import AudioToolbox
 import CoreAudio
 import Foundation
+import os
 
 // MARK: - EqualizerAudioEngine
 
@@ -29,11 +30,10 @@ final class EqualizerAudioEngine: EqualizerAudioEngineProtocol {
 
     private(set) var isRunning: Bool = false
 
-    // swiftformat:disable modifierOrder
-    /// Render-thread storage for the protocol-declared
-    /// ``EqualizerAudioEngineProtocol/hasObservedAudio`` flag.
-    nonisolated(unsafe) private(set) var hasObservedAudio: Bool = false
-    // swiftformat:enable modifierOrder
+    /// Thread-safe storage for ``EqualizerAudioEngineProtocol/hasObservedAudio``.
+    var hasObservedAudio: Bool {
+        self.observedAudioLock.withLock { $0 }
+    }
 
     // MARK: - Private — HAL I/O
 
@@ -45,19 +45,28 @@ final class EqualizerAudioEngine: EqualizerAudioEngineProtocol {
     /// Format derived from the aggregate device's nominal sample rate.
     private var renderFormat: AudioStreamBasicDescription?
 
-    // MARK: - Private — DSP
+    // MARK: - Private — DSP & Cross-Thread State
 
-    /// One biquad per EQ band, all cascaded on every frame.
+    private struct ParameterSnapshot: Sendable {
+        var preampLinear: Float = 1
+        var loudnessGainLinear: Float = 1
+        var wetMixTarget: Float = 1
+        var filterTargets: [BiquadFilter.TargetCoefficients]
+        var generation: UInt64 = 0
+    }
+
+    private let observedAudioLock = OSAllocatedUnfairLock(initialState: false)
+    private let parameterLock: OSAllocatedUnfairLock<ParameterSnapshot>
+
+    /// One biquad per EQ band, all cascaded on every frame (render-thread owned).
     private let filters: [BiquadFilter]
 
-    /// Preamp applied as a simple gain multiplier after the biquad chain.
-    /// Stored as Float so audio-thread reads are effectively atomic.
-    private var preampLinear: Float = 1
-
-    /// Wet/dry crossfade target. Driven by ``apply(settings:)`` — `1` when
-    /// the user enables the EQ, `0` when they disable it. Each render cycle
-    /// the live ``wetMix`` slews toward this target so toggling never clicks.
-    private var wetMixTarget: Float = 1
+    /// Render-thread cached parameters, updated via `withLockIfAvailable` from `parameterLock`.
+    private var appliedGeneration: UInt64 = 0
+    private var rtPreampLinear: Float = 1
+    private var rtLoudnessGainLinear: Float = 1
+    private var rtWetMixTarget: Float = 1
+    private var rtObservedAudio: Bool = false
 
     /// Live wet/dry blend used inside the render callback.
     /// `0 = dry`, `1 = fully filtered`.
@@ -84,6 +93,10 @@ final class EqualizerAudioEngine: EqualizerAudioEngineProtocol {
     init(bands: [EQBand] = EQBand.defaultBands) {
         self.bands = bands
         self.filters = bands.map { _ in BiquadFilter() }
+        let initialTargets = Array(repeating: BiquadFilter.TargetCoefficients.passthrough, count: bands.count)
+        self.parameterLock = OSAllocatedUnfairLock(
+            initialState: ParameterSnapshot(filterTargets: initialTargets)
+        )
     }
 
     /// Defensive: if the service drops the engine without calling
@@ -112,7 +125,8 @@ final class EqualizerAudioEngine: EqualizerAudioEngineProtocol {
 
         // Reset the silence-detection flag so the verifier in
         // ``EqualizerService`` measures only this run.
-        self.hasObservedAudio = false
+        self.observedAudioLock.withLock { $0 = false }
+        self.rtObservedAudio = false
 
         // Reset envelope-follower and gain-smoothing state so a
         // stop/start cycle starts the limiter with a clean slate.
@@ -196,7 +210,18 @@ final class EqualizerAudioEngine: EqualizerAudioEngineProtocol {
         self.isRunning = false
         // Reset so a stop/start cycle (e.g., after permission revoke) starts
         // the silence verifier with a clean slate.
-        self.hasObservedAudio = false
+        self.observedAudioLock.withLock { $0 = false }
+    }
+
+    /// Updates the optional loudness normalization gain (e.g. ReplayGain / Sound Check)
+    /// in decibels, clamped to a safe `[-24, 12]` dB range.
+    func setLoudnessNormalizationGain(db: Float) {
+        let clampedDB = min(max(db, -24), 12)
+        let linear = powf(10, clampedDB / 20)
+        self.parameterLock.withLock { state in
+            state.loudnessGainLinear = linear
+            state.generation &+= 1
+        }
     }
 
     /// Applies the latest user-facing settings to the DSP chain.
@@ -207,41 +232,79 @@ final class EqualizerAudioEngine: EqualizerAudioEngineProtocol {
         // The soft limiter at the end of the render chain catches whatever
         // still pokes above 0 dBFS after this attenuation.
         let totalGainDB = settings.preampDB + settings.autoTrimDB
-        self.preampLinear = powf(10, totalGainDB / 20)
+        let preampLinear = powf(10, totalGainDB / 20)
         // Crossfade between dry and wet over ~50 ms instead of an abrupt
         // bypass switch — prevents the click users hear when filter state
         // changes from "live coefficients" to "straight passthrough".
-        self.wetMixTarget = settings.isEnabled ? 1 : 0
+        let wetMixTarget: Float = settings.isEnabled ? 1 : 0
+
+        var computedTargets = Array(
+            repeating: BiquadFilter.TargetCoefficients.passthrough,
+            count: self.bands.count
+        )
         for (index, band) in self.bands.enumerated() {
             guard index < settings.bandGainsDB.count else { break }
             let gainDB = settings.bandGainsDB[index]
-            switch band.type {
+            let target: BiquadFilter.TargetCoefficients? = switch band.type {
             case .peaking:
-                self.filters[index].setPeakingEQ(
+                BiquadFilter.makePeakingEQ(
                     frequency: band.frequencyHz,
                     q: band.q,
                     gainDB: gainDB,
                     sampleRate: sampleRate
                 )
             case .lowShelf:
-                self.filters[index].setLowShelf(
+                BiquadFilter.makeLowShelf(
                     frequency: band.frequencyHz,
                     slope: band.q,
                     gainDB: gainDB,
                     sampleRate: sampleRate
                 )
             case .highShelf:
-                self.filters[index].setHighShelf(
+                BiquadFilter.makeHighShelf(
                     frequency: band.frequencyHz,
                     slope: band.q,
                     gainDB: gainDB,
                     sampleRate: sampleRate
                 )
             }
+            if let target {
+                computedTargets[index] = target
+            }
+        }
+
+        let targetsSnapshot = computedTargets
+        self.parameterLock.withLock { state in
+            state.preampLinear = preampLinear
+            state.wetMixTarget = wetMixTarget
+            let count = min(state.filterTargets.count, targetsSnapshot.count)
+            for index in 0 ..< count {
+                state.filterTargets[index] = targetsSnapshot[index]
+            }
+            state.generation &+= 1
         }
     }
 
     // MARK: - Render (called on HAL I/O thread)
+
+    /// Pulls the latest parameter snapshot from `parameterLock` without blocking the HAL RT thread.
+    private func syncRenderParametersIfNeeded() {
+        let currentGen = self.appliedGeneration
+        guard let wrapped = self.parameterLock.withLockIfAvailable({ state -> ParameterSnapshot? in
+            guard state.generation != currentGen else { return nil }
+            return state
+        }), let snapshot = wrapped else {
+            return
+        }
+        self.appliedGeneration = snapshot.generation
+        self.rtPreampLinear = snapshot.preampLinear
+        self.rtLoudnessGainLinear = snapshot.loudnessGainLinear
+        self.rtWetMixTarget = snapshot.wetMixTarget
+        let count = min(self.filters.count, snapshot.filterTargets.count)
+        for index in 0 ..< count {
+            self.filters[index].applyTarget(snapshot.filterTargets[index])
+        }
+    }
 
     /// HAL I/O proc body. RT-thread: no allocations, no blocking.
     func performRender(
@@ -249,6 +312,8 @@ final class EqualizerAudioEngine: EqualizerAudioEngineProtocol {
         frameCount: UInt32,
         outputBuffers: UnsafeMutablePointer<AudioBufferList>
     ) {
+        self.syncRenderParametersIfNeeded()
+
         let mutableInput = UnsafeMutableAudioBufferListPointer(
             UnsafeMutablePointer(mutating: inputBuffers)
         )
@@ -269,10 +334,16 @@ final class EqualizerAudioEngine: EqualizerAudioEngineProtocol {
             // scanning. The pre-check should usually catch denied
             // permission, but this catches the rest (TCC service split,
             // post-launch revoke, etc.).
-            if !self.hasObservedAudio,
+            if !self.rtObservedAudio,
                UnsafeBufferPointer(start: src, count: frames).contains(where: { $0 != 0 })
             {
-                self.hasObservedAudio = true
+                let updated: Bool? = self.observedAudioLock.withLockIfAvailable { observed in
+                    observed = true
+                    return true
+                }
+                if updated != nil {
+                    self.rtObservedAudio = true
+                }
             }
         }
 
@@ -281,9 +352,9 @@ final class EqualizerAudioEngine: EqualizerAudioEngineProtocol {
         // create an array iterator (RT-safety). Hoist the filter array
         // out of `self.` so each loop iteration skips a class-pointer
         // load + bounds check.
-        let gain = self.preampLinear
+        let gain = self.rtPreampLinear * self.rtLoudnessGainLinear
         var mix = self.wetMix
-        let target = self.wetMixTarget
+        let target = self.rtWetMixTarget
         let filters = self.filters
         let filterCount = filters.count
 

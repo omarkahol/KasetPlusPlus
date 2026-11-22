@@ -9,6 +9,7 @@ struct VideoCard: View, Equatable {
 
     @State private var dearrowCache = DearrowCache.shared
     @State private var settings = SettingsManager.shared
+    @State private var hoverPrefetchTask: Task<Void, Never>?
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.video == rhs.video
@@ -30,7 +31,6 @@ struct VideoCard: View, Equatable {
                     // Long titles truncate to two lines — surface the full title
                     // as a native hover tooltip.
                     .help(self.displayTitle)
-                    .id("dearrow-\(self.video.videoId)-\(self.settings.dearrowEnabled)-\(self.dearrowCache.hasDearrow(for: self.video.videoId))")
 
                 if let channelName = self.video.channelName {
                     Text(channelName)
@@ -50,9 +50,21 @@ struct VideoCard: View, Equatable {
         }
         .contentShape(Rectangle())
         .onHover { isHovered in
-            if isHovered {
-                DirectVideoStreamResolver.shared.prefetchStreamURL(videoId: self.video.videoId)
+            self.hoverPrefetchTask?.cancel()
+            guard isHovered else {
+                self.hoverPrefetchTask = nil
+                return
             }
+            let videoId = self.video.videoId
+            self.hoverPrefetchTask = Task {
+                try? await Task.sleep(for: .milliseconds(150))
+                guard !Task.isCancelled else { return }
+                DirectVideoStreamResolver.shared.prefetchStreamURL(videoId: videoId)
+            }
+        }
+        .onDisappear {
+            self.hoverPrefetchTask?.cancel()
+            self.hoverPrefetchTask = nil
         }
         .contextMenu {
             Button {

@@ -108,14 +108,23 @@ actor HLSManifestCache {
     private struct CachedEntry {
         let playlist: HLSResolvedPlaylist
         let cachedAt: Date
+        var lastAccessedOrder: UInt64
     }
 
     private let session: URLSession
     private var cache: [URL: CachedEntry] = [:]
     private var inFlight: [URL: Task<HLSResolvedPlaylist?, Never>] = [:]
-    private let cacheTTL: TimeInterval = 2.5 * 3600
+    private let cacheTTL: TimeInterval
+    private let maxEntries: Int
+    private let now: @Sendable () -> Date
+    private var accessCounter: UInt64 = 0
 
-    init(session: URLSession? = nil) {
+    init(
+        session: URLSession? = nil,
+        cacheTTL: TimeInterval = 2.5 * 3600,
+        maxEntries: Int = 64,
+        now: @escaping @Sendable () -> Date = Date.init
+    ) {
         if let session {
             self.session = session
         } else {
@@ -123,10 +132,17 @@ actor HLSManifestCache {
             config.httpShouldSetCookies = false
             self.session = URLSession(configuration: config)
         }
+        self.cacheTTL = cacheTTL
+        self.maxEntries = max(1, maxEntries)
+        self.now = now
     }
 
     var sharedSession: URLSession {
         self.session
+    }
+
+    var cachedCount: Int {
+        self.cache.count
     }
 
     func prewarmConnection() async {
@@ -139,7 +155,7 @@ actor HLSManifestCache {
     }
 
     func prewarm(multivariantURL: URL) {
-        if let existing = self.cache[multivariantURL], Date().timeIntervalSince(existing.cachedAt) < self.cacheTTL {
+        if self.cachedPlaylist(for: multivariantURL) != nil {
             return
         }
         guard self.inFlight[multivariantURL] == nil else { return }
@@ -149,10 +165,8 @@ actor HLSManifestCache {
     }
 
     func resolvePlaylist(from manifestURL: URL) async -> HLSResolvedPlaylist? {
-        if let cached = self.cache[multivariantURLKey(manifestURL)],
-           Date().timeIntervalSince(cached.cachedAt) < self.cacheTTL
-        {
-            return cached.playlist
+        if let cached = self.cachedPlaylist(for: manifestURL) {
+            return cached
         }
         if let task = self.inFlight[manifestURL] {
             return await task.value
@@ -193,9 +207,38 @@ actor HLSManifestCache {
         let resolved = await task.value
         self.inFlight.removeValue(forKey: manifestURL)
         if let resolved {
-            self.cache[self.multivariantURLKey(manifestURL)] = CachedEntry(playlist: resolved, cachedAt: Date())
+            self.store(playlist: resolved, for: self.multivariantURLKey(manifestURL))
         }
         return resolved
+    }
+
+    func cachedPlaylist(for url: URL) -> HLSResolvedPlaylist? {
+        let key = self.multivariantURLKey(url)
+        guard var entry = self.cache[key] else { return nil }
+        guard self.now().timeIntervalSince(entry.cachedAt) < self.cacheTTL else {
+            self.cache.removeValue(forKey: key)
+            return nil
+        }
+        self.accessCounter &+= 1
+        entry.lastAccessedOrder = self.accessCounter
+        self.cache[key] = entry
+        return entry.playlist
+    }
+
+    func store(playlist: HLSResolvedPlaylist, for url: URL) {
+        let currentDate = self.now()
+        self.cache = self.cache.filter { currentDate.timeIntervalSince($0.value.cachedAt) < self.cacheTTL }
+
+        if self.cache[url] == nil, self.cache.count >= self.maxEntries, let lruKey = self.cache.min(by: { $0.value.lastAccessedOrder < $1.value.lastAccessedOrder })?.key {
+            self.cache.removeValue(forKey: lruKey)
+        }
+
+        self.accessCounter &+= 1
+        self.cache[url] = CachedEntry(
+            playlist: playlist,
+            cachedAt: currentDate,
+            lastAccessedOrder: self.accessCounter
+        )
     }
 
     func invalidate(multivariantURL: URL) {

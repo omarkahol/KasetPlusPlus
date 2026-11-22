@@ -89,16 +89,7 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
 
     // MARK: - Cached ViewModels (persist across tab switches)
 
-    @State private var homeViewModel: HomeViewModel?
-    @State private var exploreViewModel: ExploreViewModel?
-    @State private var searchViewModel: SearchViewModel?
-    @State private var chartsViewModel: ChartsViewModel?
-    @State private var moodsAndGenresViewModel: MoodsAndGenresViewModel?
-    @State private var newReleasesViewModel: NewReleasesViewModel?
-    @State private var podcastsViewModel: PodcastsViewModel?
-    @State private var likedMusicViewModel: PlaylistDetailViewModel?
-    @State private var libraryViewModel: LibraryViewModel?
-    @State private var historyViewModel: HistoryViewModel?
+    @State private var musicStore: MusicViewModelStore
 
     /// Drives the notification bell (unseen-count poll + inbox).
     @State private var notificationsViewModel: YouTubeNotificationsViewModel
@@ -127,21 +118,7 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
         self.client = client
         self.youtubeClient = youtubeClient
         _youtubeStore = State(initialValue: YouTubeViewModelStore(client: youtubeClient))
-        _homeViewModel = State(initialValue: HomeViewModel(client: client))
-        _exploreViewModel = State(initialValue: ExploreViewModel(client: client))
-        _searchViewModel = State(initialValue: SearchViewModel(client: client))
-        _chartsViewModel = State(initialValue: ChartsViewModel(client: client))
-        _moodsAndGenresViewModel = State(initialValue: MoodsAndGenresViewModel(client: client))
-        _newReleasesViewModel = State(initialValue: NewReleasesViewModel(client: client))
-        _podcastsViewModel = State(initialValue: PodcastsViewModel(client: client))
-        _likedMusicViewModel = State(
-            initialValue: PlaylistDetailViewModel(
-                playlist: LikedMusicPlaylist.playlist,
-                client: client
-            )
-        )
-        _libraryViewModel = State(initialValue: LibraryViewModel(client: client))
-        _historyViewModel = State(initialValue: HistoryViewModel(client: client))
+        _musicStore = State(initialValue: MusicViewModelStore(client: client))
         _notificationsViewModel = State(initialValue: YouTubeNotificationsViewModel(client: youtubeClient))
     }
 
@@ -162,7 +139,7 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
                 if let accountId {
                     self.podcastsAvailability.activateAccount(accountId)
                 }
-                self.podcastsViewModel?.configure(
+                self.musicStore.podcasts.configure(
                     availabilityService: self.podcastsAvailability,
                     accountId: accountId
                 )
@@ -206,7 +183,7 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
                     // Global sync 2: keep Liked Music list in sync when the active
                     // Liked Music detail view is not already forwarding this event.
                     if self.navigationSelection != .likedMusic {
-                        self.likedMusicViewModel?.handleLikeStatusChange(event)
+                        self.musicStore.likedMusic.handleLikeStatusChange(event)
                     }
                 }
             }
@@ -469,7 +446,7 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
                 // not remain on the prior account's loaded-empty state.
                 if oldValue == .unavailable, newValue == .available {
                     Task { @MainActor in
-                        await self.podcastsViewModel?.refresh()
+                        await self.musicStore.podcasts.refresh()
                     }
                 }
             }
@@ -496,13 +473,13 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
             self.likeStatusManager.clearCache()
             LibraryMutationActions.cancelAllPendingLibraryMutations()
         }
-        self.libraryViewModel?.activateAccountScope(
+        self.musicStore.library.activateAccountScope(
             newAccountScope,
             isPrimary: currentAccount?.isPrimary == true
         )
         self.playerService.resetTrackStatus()
-        self.searchViewModel?.clear()
-        self.podcastsViewModel?.configure(
+        self.musicStore.search.clear()
+        self.musicStore.podcasts.configure(
             availabilityService: self.podcastsAvailability,
             accountId: newAccountId
         )
@@ -517,11 +494,9 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
 
                 // These models also supply like and Library status to other views.
                 // Seed them without restarting Home or an already-visible tab.
-                async let likedMusicLoad: Void? = self.likedMusicViewModel?.ensureLoaded()
-                if let libraryViewModel = self.libraryViewModel,
-                   libraryViewModel.loadingState == .idle
-                {
-                    await libraryViewModel.load()
+                async let likedMusicLoad: Void = self.musicStore.likedMusic.ensureLoaded()
+                if self.musicStore.library.loadingState == .idle {
+                    await self.musicStore.library.load()
                 }
                 _ = await likedMusicLoad
                 return
@@ -532,7 +507,7 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
 
             guard newAccountId != nil else { return }
 
-            self.historyViewModel?.reset()
+            self.musicStore.history.reset()
             // YouTube surfaces are account-scoped too.
             self.youtubeStore.resetForAccountChange()
 
@@ -559,8 +534,8 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
     private func refreshActiveHome() async {
         switch self.settings.appSource {
         case .music:
-            guard self.navigationSelection == .home, let homeViewModel else { return }
-            await homeViewModel.refresh()
+            guard self.navigationSelection == .home else { return }
+            await self.musicStore.home.refresh()
         case .video:
             guard self.youtubeNavigationSelection == .home else { return }
             await self.youtubeStore.home.refresh()
@@ -794,7 +769,7 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
                 navigationSelection: self.$navigationSelection,
                 searchFocusTrigger: self.searchFocusTrigger,
                 sidebarNavigationReselectGenerations: self.sidebarNavigationReselectGenerations,
-                searchViewModel: self.searchViewModel
+                searchViewModel: self.musicStore.search
             )
         }
     }
@@ -842,53 +817,39 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
             } else {
                 switch item {
                 case .home:
-                    if let vm = homeViewModel {
-                        HomeView(viewModel: vm)
-                    }
+                    HomeView(viewModel: self.musicStore.home)
                 case .explore:
-                    if let vm = exploreViewModel {
-                        ExploreView(viewModel: vm)
-                    }
+                    ExploreView(viewModel: self.musicStore.explore)
                 case .search:
-                    if let vm = searchViewModel {
-                        SearchView(viewModel: vm, focusTrigger: self.searchFocusTrigger)
-                    }
+                    SearchView(viewModel: self.musicStore.search, focusTrigger: self.searchFocusTrigger)
                 case .charts:
-                    if let vm = chartsViewModel {
-                        ChartsView(viewModel: vm)
-                    }
+                    ChartsView(viewModel: self.musicStore.charts)
                 case .moodsAndGenres:
-                    if let vm = moodsAndGenresViewModel {
-                        MoodsAndGenresView(viewModel: vm)
-                    }
+                    MoodsAndGenresView(viewModel: self.musicStore.moodsAndGenres)
                 case .newReleases:
-                    if let vm = newReleasesViewModel {
-                        NewReleasesView(viewModel: vm)
-                    }
+                    NewReleasesView(viewModel: self.musicStore.newReleases)
                 case .podcasts:
-                    if let vm = podcastsViewModel {
-                        PodcastsView(viewModel: vm)
-                    }
+                    PodcastsView(viewModel: self.musicStore.podcasts)
                 case .likedMusic:
                     if self.requiresSignIn(item) {
                         self.signInRequiredView(for: item)
-                    } else if let vm = likedMusicViewModel {
+                    } else {
                         NavigationStack(path: self.$likedMusicNavigationPath) {
                             Group {
                                 if !self.usesLegacyMacOS15UI, #available(macOS 26.0, *) {
                                     PlaylistDetailView(
                                         playlist: LikedMusicPlaylist.playlist,
-                                        viewModel: vm,
+                                        viewModel: self.musicStore.likedMusic,
                                         playerBarNavigationAction: self.likedMusicPlayerBarNavigationAction
                                     )
-                                    .environment(\.libraryViewModel, self.libraryViewModel)
+                                    .environment(\.libraryViewModel, self.musicStore.library)
                                 } else {
                                     SimplePlaylistDetailView(
                                         playlist: LikedMusicPlaylist.playlist,
-                                        viewModel: vm,
+                                        viewModel: self.musicStore.likedMusic,
                                         playerBarNavigationAction: self.likedMusicPlayerBarNavigationAction
                                     )
-                                    .environment(\.libraryViewModel, self.libraryViewModel)
+                                    .environment(\.libraryViewModel, self.musicStore.library)
                                 }
                             }
                             .navigationDestinations(
@@ -905,21 +866,21 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
                 case .library:
                     if self.requiresSignIn(item) {
                         self.signInRequiredView(for: item)
-                    } else if let vm = libraryViewModel {
-                        LibraryView(viewModel: vm)
+                    } else {
+                        LibraryView(viewModel: self.musicStore.library)
                     }
                 case .history:
                     if self.requiresSignIn(item) {
                         self.signInRequiredView(for: item)
-                    } else if let vm = historyViewModel {
-                        HistoryView(viewModel: vm)
+                    } else {
+                        HistoryView(viewModel: self.musicStore.history)
                     }
                 case .downloads:
                     DownloadsView()
                 }
             }
         }
-        .environment(\.libraryViewModel, self.libraryViewModel)
+        .environment(\.libraryViewModel, self.musicStore.library)
     }
 
     private var hasPersonalAccount: Bool {
@@ -963,7 +924,7 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
                 .id(item.contentId)
                 .navigationDestinations(client: client)
             }
-            .environment(\.libraryViewModel, self.libraryViewModel)
+            .environment(\.libraryViewModel, self.musicStore.library)
             .environment(\.onPlaylistDeleted, PlaylistDeletionAction(id: Self.playlistDeletionActionID) {
                 self.selectedSidebarPinnedItem = nil
                 self.navigationSelection = .home
@@ -1104,28 +1065,13 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
     }
 
     private func rebuildMusicViewModels(accountId: String? = nil) {
-        LibraryMutationActions.cancelAllPendingLibraryMutations()
-        self.homeViewModel = HomeViewModel(client: self.client)
-        self.exploreViewModel = ExploreViewModel(client: self.client)
-        self.searchViewModel = SearchViewModel(client: self.client)
-        self.chartsViewModel = ChartsViewModel(client: self.client)
-        self.moodsAndGenresViewModel = MoodsAndGenresViewModel(client: self.client)
-        self.newReleasesViewModel = NewReleasesViewModel(client: self.client)
-        let podcastsViewModel = PodcastsViewModel(client: self.client)
-        podcastsViewModel.configure(availabilityService: self.podcastsAvailability, accountId: accountId)
-        self.podcastsViewModel = podcastsViewModel
-        self.likedMusicViewModel = PlaylistDetailViewModel(
-            playlist: LikedMusicPlaylist.playlist,
-            client: self.client
-        )
-        let libraryViewModel = LibraryViewModel(client: self.client)
         let currentAccount = self.accountService.currentAccount
-        libraryViewModel.activateAccountScope(
-            self.accountService.currentAccountScopeID,
+        self.musicStore.resetForAccountChange(
+            podcastsAvailability: self.podcastsAvailability,
+            accountId: accountId,
+            scopeID: self.accountService.currentAccountScopeID,
             isPrimary: currentAccount?.isPrimary == true
         )
-        self.libraryViewModel = libraryViewModel
-        self.historyViewModel = HistoryViewModel(client: self.client)
         self.likedMusicNavigationPath = NavigationPath()
         self.pinnedNavigationPaths = [:]
         self.contentResetID = UUID()
@@ -1154,11 +1100,7 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
     private func refreshAuthenticatedContent() async {
         // Parallel initial data fetch for ~40% faster app launch. The podcasts
         // probe is driven separately by the account-keyed task.
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await self.homeViewModel?.refresh() }
-            group.addTask { await self.exploreViewModel?.refresh() }
-            group.addTask { await self.libraryViewModel?.load() }
-        }
+        await self.musicStore.refreshAuthenticatedContent()
     }
 
     @MainActor
@@ -1201,19 +1143,8 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
     /// Refreshes only public guest-safe surfaces after sign-out so prior
     /// account-personalized content is not left visible in the guest shell.
     private func refreshGuestContent() async {
-        // These view models are main-actor-bound observable UI state. Keep the
-        // refresh calls on the main actor instead of spawning task-group child
-        // tasks that capture `self` and mutate UI state off actor.
-        await self.homeViewModel?.refresh()
-        await self.exploreViewModel?.refresh()
-        await self.chartsViewModel?.refresh()
-        await self.moodsAndGenresViewModel?.refresh()
-        await self.newReleasesViewModel?.refresh()
+        await self.musicStore.refreshGuestContent(podcastsAvailability: self.podcastsAvailability)
         await self.youtubeStore.refreshGuestContent()
-        self.podcastsAvailability.activateAccount(nil)
-        if self.podcastsAvailability.availability != .unavailable {
-            await self.podcastsViewModel?.refresh()
-        }
     }
 
     /// Refreshes all content when switching accounts.
@@ -1221,25 +1152,7 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
     /// This method is called when the user switches between their primary account
     /// and brand accounts, ensuring all views display content for the new account.
     private func refreshAllContent() async {
-        // Parallel refresh of all content views.
-        // The podcasts refresh is gated on the latest availability
-        // signal so a brand-account switch into a region without
-        // podcasts doesn't fire the spurious 404 the bug is about. The
-        // account-keyed task re-evaluates availability separately.
-        let podcastsAvailable = self.podcastsAvailability.availability != .unavailable
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await self.homeViewModel?.refresh() }
-            group.addTask { await self.exploreViewModel?.refresh() }
-            group.addTask { await self.chartsViewModel?.refresh() }
-            group.addTask { await self.moodsAndGenresViewModel?.refresh() }
-            group.addTask { await self.newReleasesViewModel?.refresh() }
-            if podcastsAvailable {
-                group.addTask { await self.podcastsViewModel?.refresh() }
-            }
-            group.addTask { await self.likedMusicViewModel?.refresh() }
-            group.addTask { await self.historyViewModel?.load() }
-            group.addTask { await self.libraryViewModel?.refresh() }
-        }
+        await self.musicStore.refreshAllContent(podcastsAvailability: self.podcastsAvailability)
     }
 }
 

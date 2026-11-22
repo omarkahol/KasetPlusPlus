@@ -1,5 +1,4 @@
 import Foundation
-import SwiftUI
 
 // MARK: - MoodCategoryEndpoint
 
@@ -21,16 +20,6 @@ struct MoodCategory: Identifiable, Hashable {
 
     /// Display title for the category
     let title: String
-
-    /// Optional color for the card background (from API's leftStripeColor)
-    let color: Color?
-
-    init(browseId: String, params: String?, title: String, color: Color? = nil) {
-        self.browseId = browseId
-        self.params = params
-        self.title = title
-        self.color = color
-    }
 
     /// Unique identifier (combines browseId and params)
     var id: String {

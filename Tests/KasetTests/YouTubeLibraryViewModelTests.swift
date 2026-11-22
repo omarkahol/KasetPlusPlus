@@ -80,6 +80,36 @@ struct YouTubeSubscriptionsViewModelTests {
             Issue.record("Expected error state, got \(sut.loadingState)")
         }
     }
+
+    @Test("LoadMore failure preserves continuation and surfaces paginationError for retry")
+    func loadMoreFailurePreservesContinuationAndRetries() async {
+        let client = MockYouTubeClient()
+        client.subscriptionsFeed = YouTubeFeed(
+            videos: MockYouTubeClient.makeVideos(count: 2),
+            continuation: "token-1"
+        )
+        let sut = YouTubeSubscriptionsViewModel(client: client)
+        await sut.load()
+        #expect(sut.hasMoreVideos)
+
+        client.error = YTMusicError.networkError(underlying: URLError(.notConnectedToInternet))
+        await sut.loadMore()
+
+        #expect(sut.hasMoreVideos)
+        #expect(sut.paginationError != nil)
+        #expect(sut.loadingState == .loaded)
+
+        client.error = nil
+        client.feedContinuation = YouTubeFeed(
+            videos: [MockYouTubeClient.makeVideo(videoId: "more-1")],
+            continuation: nil
+        )
+        await sut.loadMore()
+
+        #expect(sut.paginationError == nil)
+        #expect(sut.hasMoreVideos == false)
+        #expect(sut.videos.count == 3)
+    }
 }
 
 // MARK: - YouTubeHistoryViewModelTests
@@ -118,6 +148,36 @@ struct YouTubeHistoryViewModelTests {
         #expect(sut.videos.map(\.videoId) == ["video-0"])
         #expect(sut.hasMoreVideos)
         #expect(sut.paginationTrigger > triggerAfterLoad)
+    }
+
+    @Test("LoadMore failure preserves continuation and surfaces paginationError for retry")
+    func loadMoreFailurePreservesContinuationAndRetries() async {
+        let client = MockYouTubeClient()
+        client.historyFeed = YouTubeFeed(
+            videos: MockYouTubeClient.makeVideos(count: 2),
+            continuation: "token-1"
+        )
+        let sut = YouTubeHistoryViewModel(client: client)
+        await sut.load()
+        #expect(sut.hasMoreVideos)
+
+        client.error = YTMusicError.networkError(underlying: URLError(.notConnectedToInternet))
+        await sut.loadMore()
+
+        #expect(sut.hasMoreVideos)
+        #expect(sut.paginationError != nil)
+        #expect(sut.loadingState == .loaded)
+
+        client.error = nil
+        client.feedContinuation = YouTubeFeed(
+            videos: [MockYouTubeClient.makeVideo(videoId: "more-1")],
+            continuation: nil
+        )
+        await sut.loadMore()
+
+        #expect(sut.paginationError == nil)
+        #expect(sut.hasMoreVideos == false)
+        #expect(sut.videos.count == 3)
     }
 }
 

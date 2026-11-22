@@ -60,6 +60,7 @@ struct MusicIntentIntegrationTests {
 
     /// Parses a natural language prompt into a `CommandBarParseResult` using the shipped prompt.
     /// Creates a fresh session per call to avoid context window overflow.
+    @available(macOS 26.0, *)
     private func parseIntent(from prompt: String) async throws -> CommandBarParseResult {
         let session = LanguageModelSession(
             instructions: FoundationModelsPromptLibrary.commandBarInstructions(
@@ -104,19 +105,21 @@ struct MusicIntentIntegrationTests {
     // MARK: - Basic Actions (Parameterized)
 
     @Test("Parses playback control commands", arguments: [
-        (prompt: "Play music", expectedAction: CommandBarAction.play),
-        (prompt: "Skip this song", expectedAction: CommandBarAction.skip),
-        (prompt: "Skip to next track", expectedAction: CommandBarAction.skip),
-        (prompt: "Pause the music", expectedAction: CommandBarAction.pause),
-        (prompt: "Resume the paused music", expectedAction: CommandBarAction.resume),
-        (prompt: "Like this song", expectedAction: CommandBarAction.like),
-        (prompt: "Add jazz to queue", expectedAction: CommandBarAction.queue),
+        (prompt: "Play music", expectedAction: "play"),
+        (prompt: "Skip this song", expectedAction: "skip"),
+        (prompt: "Skip to next track", expectedAction: "skip"),
+        (prompt: "Pause the music", expectedAction: "pause"),
+        (prompt: "Resume the paused music", expectedAction: "resume"),
+        (prompt: "Like this song", expectedAction: "like"),
+        (prompt: "Add jazz to queue", expectedAction: "queue"),
     ])
-    func parsePlaybackCommand(prompt: String, expectedAction: CommandBarAction) async throws {
+    func parsePlaybackCommand(prompt: String, expectedAction: String) async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.parseIntent(from: prompt)
         } validate: { intent in
-            #expect(intent.action == expectedAction)
+            #expect(intent.action.rawValue == expectedAction)
         }
     }
 
@@ -127,6 +130,8 @@ struct MusicIntentIntegrationTests {
         (prompt: "Play upbeat music", expected: "upbeat"),
     ])
     func parseMoodQuery(prompt: String, expected: String) async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.parseIntent(from: prompt)
         } validate: { intent in
@@ -143,6 +148,8 @@ struct MusicIntentIntegrationTests {
         (prompt: "Play some rock", expected: "rock"),
     ])
     func parseGenreQuery(prompt: String, expected: String) async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.parseIntent(from: prompt)
         } validate: { intent in
@@ -159,6 +166,8 @@ struct MusicIntentIntegrationTests {
         (prompt: "Play 90s music", expected: "90"),
     ])
     func parseEraQuery(prompt: String, expected: String) async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.parseIntent(from: prompt)
         } validate: { intent in
@@ -175,6 +184,8 @@ struct MusicIntentIntegrationTests {
         (prompt: "Play Taylor Swift songs", expected: "taylor"),
     ])
     func parseArtistQuery(prompt: String, expected: String) async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.parseIntent(from: prompt)
         } validate: { intent in
@@ -191,6 +202,8 @@ struct MusicIntentIntegrationTests {
         (prompt: "Play workout songs", expected: "workout"),
     ])
     func parseActivityQuery(prompt: String, expected: String) async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.parseIntent(from: prompt)
         } validate: { intent in
@@ -209,6 +222,8 @@ struct MusicIntentIntegrationTests {
 
     @Test("Parses complex multi-component query")
     func parseComplexQuery() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.parseIntent(from: "Play chill jazz from the 80s")
         } validate: { intent in
@@ -220,6 +235,8 @@ struct MusicIntentIntegrationTests {
 
     @Test("Parses version type query")
     func parseVersionQuery() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.parseIntent(from: "Play acoustic covers")
         } validate: { intent in
@@ -238,6 +255,8 @@ struct MusicIntentIntegrationTests {
         (prompt: "Shuffle play my music", expected: ""),
     ])
     func parseShuffleCommand(prompt: String, expected: String) async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.parseIntent(from: prompt)
         } validate: { intent in
@@ -256,6 +275,8 @@ struct MusicIntentIntegrationTests {
 
     @Test("Parses previous track command")
     func parsePreviousCommand() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.parseIntent(from: "Go back to the previous song")
         } validate: { intent in
@@ -265,6 +286,8 @@ struct MusicIntentIntegrationTests {
 
     @Test("Parses search command")
     func parseSearchCommand() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.parseIntent(from: "Search for Billie Eilish")
         } validate: { intent in
@@ -278,6 +301,8 @@ struct MusicIntentIntegrationTests {
 
     @Test("Parses dislike command")
     func parseDislikeCommand() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.parseIntent(from: "I don't like this song")
         } validate: { intent in
@@ -289,6 +314,8 @@ struct MusicIntentIntegrationTests {
 
     @Test("Parses query with artist and mood")
     func parseArtistWithMood() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.parseIntent(from: "Play energetic songs by Daft Punk")
         } validate: { intent in
@@ -302,6 +329,8 @@ struct MusicIntentIntegrationTests {
 
     @Test("Parses query with genre, era, and mood")
     func parseGenreEraMood() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.parseIntent(from: "Play upbeat disco from the 70s")
         } validate: { intent in
@@ -314,6 +343,8 @@ struct MusicIntentIntegrationTests {
 
     @Test("Parses queue inspection into the explicit read-only action")
     func parseQueueInspectionCommand() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.parseIntent(from: "What's in my queue?")
         } validate: { intent in
@@ -323,6 +354,8 @@ struct MusicIntentIntegrationTests {
 
     @Test("Parses clear queue into the dedicated destructive action")
     func parseClearQueueCommand() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.parseIntent(from: "Clear queue")
         } validate: { intent in
@@ -334,6 +367,8 @@ struct MusicIntentIntegrationTests {
 
     @Test("Handles ambiguous play command")
     func handleAmbiguousPlay() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.parseIntent(from: "Play something")
         } validate: { intent in
@@ -343,6 +378,8 @@ struct MusicIntentIntegrationTests {
 
     @Test("Handles language variation")
     func handleLanguageVariation() async throws {
+        guard #available(macOS 26.0, *) else { return }
+
         try await self.withRetry {
             try await self.parseIntent(from: "Put on some tunes")
         } validate: { intent in

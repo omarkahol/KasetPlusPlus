@@ -8,17 +8,10 @@ import SwiftUI
 final class VideoWindowController {
     static let shared = VideoWindowController()
 
-    private var window: NSWindow?
-    private var hostingView: NSHostingView<AnyView>?
+    private let lifecycle = FloatingWindowLifecycle(frameAutosaveKey: "KasetVideoWindow")
 
     /// Reference to PlayerService to sync showVideo state
     private weak var playerService: PlayerService?
-
-    /// Flag to prevent re-entrant close handling
-    private var isClosing = false
-
-    /// Frame persistence key
-    private let frameAutosaveKey = "KasetVideoWindow"
 
     private init() {}
 
@@ -34,9 +27,9 @@ final class VideoWindowController {
         // Start grace period to prevent race condition when video element is moved
         playerService.videoWindowDidOpen()
 
-        if let existingWindow = self.window {
+        if let existingWindow = self.lifecycle.window {
             // Window exists - just bring it to front without stealing focus
-            self.isClosing = false // Reset in case of interrupted close
+            self.lifecycle.resetClosingState()
             existingWindow.orderFront(nil)
             // Ensure video mode is active
             SingletonPlayerWebView.shared.updateDisplayMode(.video)
@@ -49,7 +42,6 @@ final class VideoWindowController {
             .environment(authService)
 
         let hostingView = NSHostingView(rootView: AnyView(contentView))
-        self.hostingView = hostingView
 
         // Load saved frame or use default
         let defaultRect = NSRect(x: 0, y: 0, width: 480, height: 270)
@@ -74,29 +66,26 @@ final class VideoWindowController {
         window.backgroundColor = .black
 
         // Use Sparkle/macOS style frame persistence
-        window.setFrameAutosaveName(self.frameAutosaveKey)
+        window.setFrameAutosaveName(self.lifecycle.frameAutosaveKey)
 
         // Set accessibility identifier for UI testing
         window.identifier = NSUserInterfaceItemIdentifier(AccessibilityID.VideoWindow.container)
 
-        // If no autosaved frame exists yet, position it in a sane default location (bottom right)
-        if !window.setFrameUsingName(self.frameAutosaveKey) {
-            self.positionAtDefaultLocation(window: window)
+        // If no autosaved frame exists yet, position it in a sane default location (top right)
+        if !window.setFrameUsingName(self.lifecycle.frameAutosaveKey) {
+            FloatingWindowLifecycle.positionTopRight(window: window, padding: 40)
         }
 
         // Show the floating video window without taking key focus away from the main window,
         // so the player bar toggle remains a true one-click toggle while video is open.
         window.orderFront(nil)
-        self.window = window
-        self.isClosing = false
-
-        // Observe window close (for red X button)
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(self.windowWillClose),
-            name: NSWindow.willCloseNotification,
-            object: window
-        )
+        self.lifecycle.attach(window: window, hostingView: hostingView) { [weak self] in
+            guard let self else { return }
+            self.performCleanup()
+            if self.playerService?.showVideo == true {
+                self.playerService?.showVideo = false
+            }
+        }
 
         // Update WebView display mode for video
         SingletonPlayerWebView.shared.updateDisplayMode(.video)
@@ -104,42 +93,8 @@ final class VideoWindowController {
 
     /// Closes the video window programmatically (called when showVideo becomes false).
     func close() {
-        // Prevent re-entrant calls
-        guard !self.isClosing, let window = self.window else { return }
-
-        self.isClosing = true
-
-        // Remove observer before closing to prevent windowWillClose from firing
-        NotificationCenter.default.removeObserver(self, name: NSWindow.willCloseNotification, object: window)
-
-        // Ensure frame is saved
-        window.saveFrame(usingName: self.frameAutosaveKey)
-
-        // Clean up
-        self.performCleanup()
-
-        // Actually close the window
-        window.close()
-    }
-
-    /// Called when window is closed via the red X button.
-    @objc private func windowWillClose(_ notification: Notification) {
-        // Prevent re-entrant calls
-        guard !self.isClosing else { return }
-        self.isClosing = true
-
-        // Save final position
-        if let window = notification.object as? NSWindow {
-            window.saveFrame(usingName: self.frameAutosaveKey)
-        }
-
-        // Clean up
-        self.performCleanup()
-
-        // Sync PlayerService state - this handles close via red button
-        // This will trigger MainWindow.onChange which calls close(), but isClosing prevents re-entry
-        if self.playerService?.showVideo == true {
-            self.playerService?.showVideo = false
+        self.lifecycle.close {
+            self.performCleanup()
         }
     }
 
@@ -150,28 +105,5 @@ final class VideoWindowController {
 
         // Return WebView to hidden mode (removes video container CSS)
         SingletonPlayerWebView.shared.updateDisplayMode(.hidden)
-
-        // Clear references
-        self.window = nil
-        self.hostingView = nil
-
-        // Reset close guard so future close operations can proceed
-        self.isClosing = false
-    }
-
-    private func positionAtDefaultLocation(window: NSWindow) {
-        guard let screen = NSScreen.main else { return }
-        let screenFrame = screen.visibleFrame
-        let windowSize = window.frame.size
-        let padding: CGFloat = 40
-
-        // Default to top right so the floating window does not cover player-bar controls
-        // on first launch, keeping the video toggle reachable for a true second-click close.
-        let origin = NSPoint(
-            x: screenFrame.maxX - windowSize.width - padding,
-            y: screenFrame.maxY - windowSize.height - padding
-        )
-
-        window.setFrameOrigin(origin)
     }
 }

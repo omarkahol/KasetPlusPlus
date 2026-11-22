@@ -54,6 +54,8 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
     /// invalidation patterns ("browse:", "next:", …).
     private static let cachePrefix = "yt:"
 
+    private static let maxConsumedAskEntries = 256
+
     private var homeContinuation: String?
     /// Advances whenever a new initial Home request starts, invalidating any
     /// older initial-page or continuation cursor publication.
@@ -61,7 +63,9 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
     private var searchContinuation: String?
     private var askSessionGeneration: UInt64 = 0
     private var consumedAskBootstraps: Set<UUID> = []
+    private var consumedAskBootstrapOrder: [UUID] = []
     private var consumedAskRevisions: Set<AskRevisionKey> = []
+    private var consumedAskRevisionOrder: [AskRevisionKey] = []
 
     var hasMoreHomeFeed: Bool {
         self.homeContinuation != nil
@@ -73,7 +77,9 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
         self.searchContinuation = nil
         self.askSessionGeneration &+= 1
         self.consumedAskBootstraps = []
+        self.consumedAskBootstrapOrder = []
         self.consumedAskRevisions = []
+        self.consumedAskRevisionOrder = []
         self.transport.clearInFlightRequests()
     }
 
@@ -195,29 +201,48 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
             cacheWriteTicket.flatMap { self.cache.beginWrite(for: key, ticket: $0) }
         }
 
-        let data = try await self.requestData("browse", body: homeBody, requestAuth: homeAuth)
-        // Parse off-main; this throws on a non-JSON 200, so we never cache bytes
-        // that don't parse.
+        let fetchAndCacheBundle: @MainActor () async throws -> Data = { [self] in
+            let data = try await self.requestData("browse", body: homeBody, requestAuth: homeAuth)
+            // Validate off-main before caching so a non-JSON 200 never poisons the cache.
+            _ = try await Self.parseHomeBundle(from: data)
+            try self.transport.authProvider.validateAuthIdentity(
+                authenticated: homeAuth.authenticated,
+                generation: homeAuth.authIdentityGeneration
+            )
+            try Task.checkCancellation()
+
+            // Cache only if no account switch / sign-out happened during the fetch
+            // (key AND generation unchanged).
+            if let cacheKey,
+               cacheKey == self.homeDataCacheKey(body: homeBody, authenticated: homeAuth.authenticated),
+               let cacheWrite
+            {
+                self.cache.setDataIfCurrent(
+                    key: cacheKey,
+                    data: data,
+                    ttl: APICache.TTL.home,
+                    reservation: cacheWrite
+                )
+            }
+            return data
+        }
+
+        let data: Data = if !forceRefresh, let cacheKey {
+            try await self.transport.coalesceDataRequest(
+                cacheKey: cacheKey,
+                generation: cacheGeneration,
+                operation: fetchAndCacheBundle
+            )
+        } else {
+            try await fetchAndCacheBundle()
+        }
+
         let bundle = try await Self.parseHomeBundle(from: data)
         try self.transport.authProvider.validateAuthIdentity(
             authenticated: homeAuth.authenticated,
             generation: homeAuth.authIdentityGeneration
         )
         try Task.checkCancellation()
-
-        // Cache only if no account switch / sign-out happened during the fetch
-        // (key AND generation unchanged).
-        if let cacheKey,
-           cacheKey == self.homeDataCacheKey(body: homeBody, authenticated: homeAuth.authenticated),
-           let cacheWrite
-        {
-            self.cache.setDataIfCurrent(
-                key: cacheKey,
-                data: data,
-                ttl: APICache.TTL.home,
-                reservation: cacheWrite
-            )
-        }
         return bundle
     }
 
@@ -236,7 +261,9 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
         let paginationEpoch = self.homePaginationEpoch
 
         let data = try await self.request("browse", body: ["continuation": continuation])
-        let feed = YouTubeFeedParser.parseContinuation(data)
+        let feed = try await InnerTubeTransport.parseOffMain(data) { raw in
+            YouTubeFeedParser.parseContinuation(raw)
+        }
         guard paginationEpoch == self.homePaginationEpoch else {
             self.logger.info("Discarding stale YouTube home continuation after feed reload")
             return nil
@@ -247,28 +274,18 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
     }
 
     func getHomeChips() async throws -> [YouTubeHomeChip] {
-        // Chips ride along in the home feed response; the shared TTL means this
-        // is a cache hit right after the home grid loads (cf. getShorts()).
-        let data = try await self.request(
-            "browse",
-            body: ["browseId": "FEwhat_to_watch"],
-            ttl: APICache.TTL.home
-        )
-        let chips = YouTubeFeedParser.parseChips(data)
-        self.logger.info("YouTube home chips: \(chips.count) topics")
-        return chips
+        // Chips ride along in the home feed response; sharing homeBundle reuses
+        // the exact same yt:data:browse cache entry and in-flight coalescing.
+        let bundle = try await self.homeBundle(forceRefresh: false)
+        self.logger.info("YouTube home chips: \(bundle.chips.count) topics")
+        return bundle.chips
     }
 
     func getHomeShelves() async throws -> [YouTubeHomeSection] {
-        // Same cached home response; extracts the response's own titled shelves.
-        let data = try await self.request(
-            "browse",
-            body: ["browseId": "FEwhat_to_watch"],
-            ttl: APICache.TTL.home
-        )
-        let shelves = YouTubeFeedParser.parseHomeShelves(data)
-        self.logger.info("YouTube home shelves: \(shelves.count)")
-        return shelves
+        // Same cached home bundle; extracts the response's own titled shelves.
+        let bundle = try await self.homeBundle(forceRefresh: false)
+        self.logger.info("YouTube home shelves: \(bundle.shelves.count)")
+        return bundle.shelves
     }
 
     func getHomeTopicFeed(continuation: String, forceRefresh: Bool) async throws -> YouTubeFeed {
@@ -284,7 +301,9 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
             ttl: APICache.TTL.home,
             bypassCache: forceRefresh
         )
-        return YouTubeFeedParser.parseContinuation(data)
+        return try await InnerTubeTransport.parseOffMain(data) { raw in
+            YouTubeFeedParser.parseContinuation(raw)
+        }
     }
 
     // MARK: - Search
@@ -298,7 +317,9 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
         }
 
         let data = try await self.request("search", body: body, ttl: APICache.TTL.search)
-        var response = YouTubeSearchParser.parse(data)
+        var response = try await InnerTubeTransport.parseOffMain(data) { raw in
+            YouTubeSearchParser.parse(raw)
+        }
         self.searchContinuation = response.continuation
         response.continuation = self.searchContinuation
         self.logger.info(
@@ -321,7 +342,9 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
 
     func getSearchContinuation(continuation: String) async throws -> YouTubeSearchResponse? {
         let data = try await self.request("search", body: ["continuation": continuation])
-        return YouTubeSearchParser.parseContinuation(data)
+        return try await InnerTubeTransport.parseOffMain(data) { raw in
+            YouTubeSearchParser.parseContinuation(raw)
+        }
     }
 
     // MARK: - Watch
@@ -335,7 +358,9 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
             body["playlistId"] = playlistId
         }
         let data = try await self.request("next", body: body)
-        return WatchNextParser.parse(data)
+        return try await InnerTubeTransport.parseOffMain(data) { raw in
+            WatchNextParser.parse(raw)
+        }
     }
 
     /// Fetches the `player` playability status for a members-only gate. Signed-in
@@ -368,11 +393,12 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
             body: body,
             requestAuth: requestAuth
         )
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw YTMusicError.parseError(message: "Watch response is not a JSON object")
-        }
-
-        let watchData = WatchNextParser.parse(json)
+        let watchData: WatchNextData = try await Task.detached(priority: .userInitiated) {
+            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                throw YTMusicError.parseError(message: "Watch response is not a JSON object")
+            }
+            return WatchNextParser.parse(json)
+        }.value
         guard requestAuth.authenticated,
               let authenticationGeneration = requestAuth.authIdentityGeneration,
               let accountBinding,
@@ -397,6 +423,7 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
             throw CancellationError()
         } catch {
             self.logger.warning("Ask bootstrap rejected by strict parser")
+            Telemetry.report("yt.ask.bootstrap_parse_failed", ["endpoint": "next"])
             return YouTubeWatchPage(data: watchData, askBootstrap: nil)
         }
 
@@ -464,7 +491,9 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
             body: ["browseId": channelId],
             ttl: APICache.TTL.artist
         )
-        guard let detail = ChannelPageParser.parse(data, channelId: channelId) else {
+        guard let detail = try await InnerTubeTransport.parseOffMain(data, parse: { raw in
+            ChannelPageParser.parse(raw, channelId: channelId)
+        }) else {
             throw YTMusicError.parseError(message: "Could not parse channel page")
         }
         return detail
@@ -479,26 +508,30 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
         }
         let data = try await self.request("browse", body: body, ttl: APICache.TTL.artist)
 
-        if tab.showsPlaylists {
-            // collectPlaylists doesn't surface a continuation; channels rarely
-            // have enough playlists to need one.
-            return .playlists(YouTubeFeedParser.collectPlaylists(data), continuation: nil)
-        }
+        return try await InnerTubeTransport.parseOffMain(data) { raw in
+            if tab.showsPlaylists {
+                // collectPlaylists doesn't surface a continuation; channels rarely
+                // have enough playlists to need one.
+                return .playlists(YouTubeFeedParser.collectPlaylists(raw), continuation: nil)
+            }
 
-        // Collect BOTH videos and shorts (the Shorts tab uses shortsLockup items)
-        // so the Shorts tab isn't dropped, and capture the continuation token.
-        var videos: [YouTubeVideo] = []
-        var shorts: [YouTubeVideo] = []
-        var continuation: String?
-        if let contents = data["contents"] {
-            YouTubeFeedParser.collect(in: contents, videos: &videos, shorts: &shorts, continuation: &continuation)
+            // Collect BOTH videos and shorts (the Shorts tab uses shortsLockup items)
+            // so the Shorts tab isn't dropped, and capture the continuation token.
+            var videos: [YouTubeVideo] = []
+            var shorts: [YouTubeVideo] = []
+            var continuation: String?
+            if let contents = raw["contents"] {
+                YouTubeFeedParser.collect(in: contents, videos: &videos, shorts: &shorts, continuation: &continuation)
+            }
+            return .videos(YouTubeFeedParser.deduplicate(videos + shorts), continuation: continuation)
         }
-        return .videos(YouTubeFeedParser.deduplicate(videos + shorts), continuation: continuation)
     }
 
     func getChannelTabContinuation(token: String) async throws -> ([YouTubeVideo], continuation: String?) {
         let data = try await self.request("browse", body: ["continuation": token])
-        let feed = YouTubeFeedParser.parseContinuation(data)
+        let feed = try await InnerTubeTransport.parseOffMain(data) { raw in
+            YouTubeFeedParser.parseContinuation(raw)
+        }
         return (YouTubeFeedParser.deduplicate(feed.videos + feed.shorts), feed.continuation)
     }
 
@@ -512,7 +545,9 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
             ttl: APICache.TTL.playlist
         )
         let id = playlistId.hasPrefix("VL") ? String(playlistId.dropFirst(2)) : playlistId
-        return YouTubePlaylistPageParser.parse(data, playlistId: id)
+        return try await InnerTubeTransport.parseOffMain(data) { raw in
+            YouTubePlaylistPageParser.parse(raw, playlistId: id)
+        }
     }
 
     func getDestinationFeed(_ destination: YouTubeDestination) async throws -> YouTubeFeed {
@@ -523,7 +558,9 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
             body: ["browseId": destination.browseId],
             ttl: APICache.TTL.home
         )
-        return YouTubeFeedParser.parse(data)
+        return try await InnerTubeTransport.parseOffMain(data) { raw in
+            YouTubeFeedParser.parse(raw)
+        }
     }
 
     func getFeedContinuation(continuation: String) async throws -> YouTubeFeed {
@@ -672,7 +709,7 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
         self.logger.info("Modifying channel notification preference")
 
         _ = try await self.request("notification/modify_channel_preference", body: ["params": params], retry: false)
-        APICache.shared.invalidate(matching: Self.cachePrefix)
+        self.cache.invalidate(matching: Self.cachePrefix)
     }
 
     /// Fetches the video "Report" (flag) form: the list of reason options, each
@@ -709,7 +746,7 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
         let cleanId = playlistId.hasPrefix("VL") ? String(playlistId.dropFirst(2)) : playlistId
         let body: [String: Any] = ["target": ["playlistId": cleanId]]
         _ = try await self.request("like/like", body: body, retry: false)
-        APICache.shared.invalidate(matching: Self.cachePrefix)
+        self.cache.invalidate(matching: Self.cachePrefix)
     }
 
     /// Removes a saved playlist from the library by undoing the save "like".
@@ -718,7 +755,7 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
         let cleanId = playlistId.hasPrefix("VL") ? String(playlistId.dropFirst(2)) : playlistId
         let body: [String: Any] = ["target": ["playlistId": cleanId]]
         _ = try await self.request("like/removelike", body: body, retry: false)
-        APICache.shared.invalidate(matching: Self.cachePrefix)
+        self.cache.invalidate(matching: Self.cachePrefix)
     }
 
     func addToWatchLater(videoId: String) async throws {
@@ -776,7 +813,7 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
         guard let playlistId = PlaylistParser.parseCreatedPlaylistId(data) else {
             throw YTMusicError.parseError(message: "Missing playlist ID in create response")
         }
-        APICache.shared.invalidate(matching: Self.cachePrefix)
+        self.cache.invalidate(matching: Self.cachePrefix)
         return playlistId
     }
 
@@ -846,81 +883,29 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
         bypassCache: Bool = false,
         authPolicy explicitAuthPolicy: InnerTubeAuthPolicy? = nil
     ) async throws -> [String: Any] {
-        // Capture generation and logical request order before auth-header awaits
-        // so invalidations and later requests still reject stale writes.
-        let cacheGeneration = self.cache.generation
-        let cacheWriteTicket = ttl.flatMap { _ in
-            self.cache.prepareWrite(cacheGeneration: cacheGeneration)
-        }
-        defer {
-            if let cacheWriteTicket {
-                self.cache.finishWrite(cacheWriteTicket)
-            }
-        }
         let authPolicy = explicitAuthPolicy ?? self.authPolicy(forEndpoint: endpoint, body: body)
-        let requestAuth = try await self.transport.authProvider.buildRequestHeaders(authPolicy: authPolicy)
-
-        var fullBody = body
-        fullBody["context"] = self.transport.buildContext(
-            authenticated: requestAuth.authenticated,
-            brandId: self.brandIdProvider?()
-        )
-
-        let cacheKey = self.cacheKey(
-            forEndpoint: Self.cachePrefix + endpoint,
-            body: fullBody,
+        return try await self.transport.request(
+            endpoint,
+            body: body,
+            cache: self.cache,
             ttl: ttl,
-            authenticated: requestAuth.authenticated
+            retry: retry,
+            bypassCache: bypassCache,
+            authPolicy: authPolicy,
+            brandId: self.brandIdProvider?(),
+            cacheKeyPrefix: Self.cachePrefix,
+            cacheScope: { authenticated in
+                self.cacheScope(authenticated: authenticated)
+            }
         )
-        if let cacheKey, !bypassCache, let cached = self.cache.get(key: cacheKey) {
-            self.logger.debug("Cache hit for \(Self.cachePrefix)\(endpoint)")
-            return cached
-        }
+    }
 
-        let cacheWrite = cacheKey.flatMap { key in
-            cacheWriteTicket.flatMap { self.cache.beginWrite(for: key, ticket: $0) }
-        }
-
-        let executeNetworkRequest: @MainActor () async throws -> [String: Any] = { [self] in
-            let json: [String: Any] = if retry {
-                try await RetryPolicy.default.execute { [self] in
-                    try await self.transport.performRequest(
-                        endpoint,
-                        fullBody: fullBody,
-                        requestAuth: requestAuth
-                    )
-                }
-            } else {
-                try await self.transport.performRequest(
-                    endpoint,
-                    fullBody: fullBody,
-                    requestAuth: requestAuth
-                )
-            }
-
-            // Only cache if no account switch / sign-out happened during the request
-            // (the cache generation is unchanged); otherwise this could write the
-            // previous account's private data under a still-`pending` scope.
-            if let ttl, let cacheKey, let cacheWrite {
-                self.cache.setIfCurrent(
-                    key: cacheKey,
-                    data: json,
-                    ttl: ttl,
-                    reservation: cacheWrite
-                )
-            }
-            return json
-        }
-
-        if let cacheKey, !bypassCache {
-            return try await self.transport.coalesceJSONRequest(
-                cacheKey: cacheKey,
-                generation: cacheGeneration,
-                operation: executeNetworkRequest
-            )
-        }
-
-        return try await executeNetworkRequest()
+    private func cacheScope(authenticated: Bool) -> String {
+        guard authenticated else { return "guest" }
+        let brandId = self.brandIdProvider?() ?? ""
+        let scopeIdentity = self.accountCacheIdentityProvider?().flatMap { $0.isEmpty ? nil : $0 }
+            ?? Self.pendingAccountScope
+        return Self.cacheScope(accountIdentity: scopeIdentity, brandId: brandId)
     }
 
     private static func cacheScope(accountIdentity: String, brandId: String) -> String {
@@ -1162,17 +1147,40 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
     }
 
     func consumeAskBootstrap(conversationID: UUID) -> Bool {
-        self.consumedAskBootstraps.insert(conversationID).inserted
+        guard self.consumedAskBootstraps.insert(conversationID).inserted else {
+            return false
+        }
+        self.consumedAskBootstrapOrder.append(conversationID)
+        if self.consumedAskBootstrapOrder.count > Self.maxConsumedAskEntries {
+            let overflow = self.consumedAskBootstrapOrder.count - Self.maxConsumedAskEntries
+            for evicted in self.consumedAskBootstrapOrder.prefix(overflow) {
+                self.consumedAskBootstraps.remove(evicted)
+            }
+            self.consumedAskBootstrapOrder.removeFirst(overflow)
+        }
+        return true
     }
 
     func consumeAskRevision(
         conversationID: UUID,
         revision: UInt64
     ) -> Bool {
-        self.consumedAskRevisions.insert(AskRevisionKey(
+        let key = AskRevisionKey(
             conversationID: conversationID,
             revision: revision
-        )).inserted
+        )
+        guard self.consumedAskRevisions.insert(key).inserted else {
+            return false
+        }
+        self.consumedAskRevisionOrder.append(key)
+        if self.consumedAskRevisionOrder.count > Self.maxConsumedAskEntries {
+            let overflow = self.consumedAskRevisionOrder.count - Self.maxConsumedAskEntries
+            for evicted in self.consumedAskRevisionOrder.prefix(overflow) {
+                self.consumedAskRevisions.remove(evicted)
+            }
+            self.consumedAskRevisionOrder.removeFirst(overflow)
+        }
+        return true
     }
 
     func handleAskAuthenticationFailure(snapshot: AskRequestSnapshot) {

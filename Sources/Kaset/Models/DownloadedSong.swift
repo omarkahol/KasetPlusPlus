@@ -25,6 +25,8 @@ struct DownloadedSong: Identifiable, Codable, Hashable, Sendable {
     let audioFormat: String
     var likeStatus: LikeStatus?
     var mediaType: MediaType
+    var playlistId: String?
+    var playlistTitle: String?
 
     init(
         id: String,
@@ -39,7 +41,9 @@ struct DownloadedSong: Identifiable, Codable, Hashable, Sendable {
         downloadDate: Date,
         audioFormat: String,
         likeStatus: LikeStatus? = nil,
-        mediaType: MediaType = .audio
+        mediaType: MediaType = .audio,
+        playlistId: String? = nil,
+        playlistTitle: String? = nil
     ) {
         self.id = id
         self.videoId = videoId
@@ -54,6 +58,8 @@ struct DownloadedSong: Identifiable, Codable, Hashable, Sendable {
         self.audioFormat = audioFormat
         self.likeStatus = likeStatus
         self.mediaType = mediaType
+        self.playlistId = playlistId
+        self.playlistTitle = playlistTitle
     }
 
     enum CodingKeys: String, CodingKey {
@@ -70,6 +76,8 @@ struct DownloadedSong: Identifiable, Codable, Hashable, Sendable {
         case audioFormat
         case likeStatus
         case mediaType
+        case playlistId
+        case playlistTitle
     }
 
     init(from decoder: Decoder) throws {
@@ -87,6 +95,8 @@ struct DownloadedSong: Identifiable, Codable, Hashable, Sendable {
         self.audioFormat = try container.decode(String.self, forKey: .audioFormat)
         self.likeStatus = try container.decodeIfPresent(LikeStatus.self, forKey: .likeStatus)
         self.mediaType = try container.decodeIfPresent(MediaType.self, forKey: .mediaType) ?? .audio
+        self.playlistId = try container.decodeIfPresent(String.self, forKey: .playlistId)
+        self.playlistTitle = try container.decodeIfPresent(String.self, forKey: .playlistTitle)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -104,6 +114,8 @@ struct DownloadedSong: Identifiable, Codable, Hashable, Sendable {
         try container.encode(self.audioFormat, forKey: .audioFormat)
         try container.encodeIfPresent(self.likeStatus, forKey: .likeStatus)
         try container.encode(self.mediaType, forKey: .mediaType)
+        try container.encodeIfPresent(self.playlistId, forKey: .playlistId)
+        try container.encodeIfPresent(self.playlistTitle, forKey: .playlistTitle)
     }
 
     var artistsDisplay: String {

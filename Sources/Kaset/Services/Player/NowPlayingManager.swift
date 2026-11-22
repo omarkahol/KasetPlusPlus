@@ -144,7 +144,7 @@ final class NowPlayingManager {
     /// When the arbiter says the video source played last, play/pause/toggle
     /// media keys control it instead of the music player. Guarded so music
     /// behavior is identical when video routing is not configured/active.
-    private weak var youtubePlayerService: YouTubePlayerService?
+    private weak var youtubePlayerService: (any YouTubePlayerServiceProtocol)?
     private weak var playbackArbiter: PlaybackArbiter?
     private let settings = SettingsManager.shared
     private let remoteMusicCommandIngress = RemoteMusicCommandIngress()
@@ -505,7 +505,7 @@ final class NowPlayingManager {
     /// Additive: without this call (or when video is inactive), all commands
     /// route to the music player exactly as before.
     func configureYouTubeRouting(
-        youtubePlayerService: YouTubePlayerService,
+        youtubePlayerService: any YouTubePlayerServiceProtocol,
         arbiter: PlaybackArbiter
     ) {
         self.youtubePlayerService = youtubePlayerService

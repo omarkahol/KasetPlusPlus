@@ -1,4 +1,6 @@
 import CryptoKit
+
+// swiftlint:disable file_length
 import Foundation
 import Testing
 @testable import KasetPlus
@@ -892,5 +894,86 @@ struct YTMusicClientContinuationResetTests {
                 ],
             ],
         ]
+    }
+
+    @Test("API key resolver invalidation clears cached key and fetches fresh key")
+    func apiKeyResolverInvalidationFetchesFreshKey() async throws {
+        let session = MockURLProtocol.makeMockSession()
+        let requestCount = LockedCounter()
+        MockURLProtocol.setRequestHandler(for: session) { request in
+            let attempt = requestCount.increment()
+            let url = try #require(request.url)
+            let response = try #require(
+                HTTPURLResponse(
+                    url: url,
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: ["Content-Type": "text/html"]
+                )
+            )
+            let html = #"ytcfg.set({"INNERTUBE_API_KEY":"mock-token-\#(attempt)"});"#
+            return (response, Data(html.utf8))
+        }
+        defer { MockURLProtocol.reset(session: session) }
+
+        let resolver = YTMusicAPIKeyResolver(session: session, environment: { _ in nil })
+        let first = try await resolver.resolve()
+        let cached = try await resolver.resolve()
+        resolver.invalidate()
+        let refreshed = try await resolver.resolve()
+
+        #expect(first == "mock-token-1")
+        #expect(cached == "mock-token-1")
+        #expect(refreshed == "mock-token-2")
+        #expect(requestCount.count == 2)
+    }
+
+    @Test("Transport retries HTTP 429 with Retry-After backoff")
+    func transportRetriesHTTP429WithRetryAfter() async throws {
+        let session = MockURLProtocol.makeMockSession()
+        let requestCount = LockedCounter()
+        MockURLProtocol.setRequestHandler(for: session) { request in
+            let attempt = requestCount.increment()
+            let url = try #require(request.url)
+            if attempt == 1 {
+                let response = try #require(
+                    HTTPURLResponse(
+                        url: url,
+                        statusCode: 429,
+                        httpVersion: nil,
+                        headerFields: ["Retry-After": "0.1"]
+                    )
+                )
+                return (response, Data())
+            }
+            let response = try #require(
+                HTTPURLResponse(
+                    url: url,
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: ["Content-Type": "application/json"]
+                )
+            )
+            return (response, Data(#"{"ok":true}"#.utf8))
+        }
+        defer { MockURLProtocol.reset(session: session) }
+
+        let authService = AuthService(webKitManager: MockWebKitManager())
+        let resolver = YTMusicAPIKeyResolver(session: session, environment: { name in
+            name == YTMusicAPIKeyResolver.environmentVariable ? "mock-token" : nil
+        })
+        let client = YTMusicClient(
+            authService: authService,
+            session: session,
+            apiKeyResolver: resolver,
+            cache: APICache()
+        )
+
+        do {
+            _ = try await client.getSong(videoId: "abc123")
+        } catch YTMusicError.parseError {
+            // Expected since {"ok":true} is not a full song metadata payload.
+        }
+        #expect(requestCount.count == 2)
     }
 }

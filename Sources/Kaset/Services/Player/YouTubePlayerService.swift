@@ -71,7 +71,7 @@ extension YouTubeWatchWebView: YouTubeWatchPlaybackControlling {
 /// the extracted video surface.
 @MainActor
 @Observable
-final class YouTubePlayerService {
+final class YouTubePlayerService: YouTubePlayerServiceProtocol {
     // MARK: - State
 
     /// The video currently loaded for playback (nil when playback is closed).
@@ -231,32 +231,30 @@ final class YouTubePlayerService {
     @ObservationIgnored private var playbackLoadingTimeoutTask: Task<Void, Never>?
     @ObservationIgnored private var playbackLoadingGeneration: UInt64 = 0
 
+    /// Coordinates SponsorBlock, Return YouTube Dislike, and DeArrow metadata.
+    let communityMetadata = YouTubeCommunityMetadataCoordinator()
+
     /// SponsorBlock segments for the current video ([start, end] in seconds, by category).
-    /// Updated by the WebView observer when segments are fetched from the SponsorBlock API.
-    var sponsorSegments: [SponsorSegment] = []
+    var sponsorSegments: [SponsorSegment] {
+        get { self.communityMetadata.sponsorSegments }
+        set { self.communityMetadata.sponsorSegments = newValue }
+    }
 
     /// Short-lived notice for the most recently auto-skipped SponsorBlock segment.
-    private(set) var sponsorSkipNotice: SponsorSkipNotice?
-    @ObservationIgnored var sponsorSkipNoticeDismissTask: Task<Void, Never>?
-    @ObservationIgnored var pendingSponsorSegments: (videoId: String, segments: [SponsorSegment])?
-    @ObservationIgnored var pendingSponsorSkip: (videoId: String, segment: SponsorSegment)?
-
-    func setSponsorSkipNotice(_ notice: SponsorSkipNotice?) {
-        self.sponsorSkipNotice = notice
+    var sponsorSkipNotice: SponsorSkipNotice? {
+        self.communityMetadata.sponsorSkipNotice
     }
 
     // MARK: - Return YouTube Dislikes
 
     /// RYD dislike count for the current video (nil = not yet fetched or unavailable).
-    private(set) var rydDislikes: Int?
-    /// RYD like count for the current video.
-    private(set) var rydLikes: Int?
-    /// Tracks which videoId we already fetched RYD data for (dedup).
-    var rydFetchVideoId: String?
+    var rydDislikes: Int? {
+        self.communityMetadata.rydDislikes
+    }
 
-    func setReturnYouTubeDislikes(dislikes: Int?, likes: Int?) {
-        self.rydDislikes = dislikes
-        self.rydLikes = likes
+    /// RYD like count for the current video.
+    var rydLikes: Int? {
+        self.communityMetadata.rydLikes
     }
 
     // MARK: - DeArrow
@@ -1418,15 +1416,7 @@ extension YouTubePlayerService {
         self.userPinnedQuality = nil
         self.currentMediaIsLive = false
         self.storyboardSpec = nil
-        self.sponsorSegments = []
-        self.dismissSponsorBlockSkipNotice()
-        if !preservingPendingSponsorBlockState {
-            self.pendingSponsorSegments = nil
-            self.pendingSponsorSkip = nil
-        }
-        self.rydDislikes = nil
-        self.rydLikes = nil
-        self.rydFetchVideoId = nil
+        self.communityMetadata.reset(preservingPendingSponsorBlockState: preservingPendingSponsorBlockState)
         // DeArrow cache is shared — no per-video teardown needed
         self.storyboardFetchVideoId = nil
         self.storyboardFetchInFlightVideoId = nil
@@ -1483,7 +1473,7 @@ extension YouTubePlayerService {
             return
         }
         let videoId = self.currentVideo?.videoId
-        for attempt in 0 ..< 4 {
+        for attempt in 0 ..< 6 {
             let tracks = await self.playbackController.availableCaptionTracks()
             guard !Task.isCancelled, self.currentVideo?.videoId == videoId, !self.isShowingAd else { return }
 
@@ -1511,11 +1501,13 @@ extension YouTubePlayerService {
             // Retry if:
             // 1. We just switched to the original audio track (verify it stuck).
             // 2. Captions aren't ready yet (up to attempt 2).
-            // 3. Force-original-audio is enabled and audio tracks aren't populated yet (up to attempt 2).
-            let shouldVerifyAudioSwitch = didSwitchAudio && attempt < 3
-            let shouldWaitForAudioTracks = self.audioTracks.isEmpty
+            // 3. Force-original-audio is enabled and multi-track audio options
+            //    haven't populated yet (YouTube often populates only the default
+            //    dubbed track first, then appends the original track 1–2s later).
+            let shouldVerifyAudioSwitch = didSwitchAudio && attempt < 5
+            let shouldWaitForAudioTracks = self.audioTracks.count <= 1
                 && self.shouldForceOriginalAudioLanguage()
-                && attempt < 2
+                && attempt < 5
             let shouldWaitForCaptions = tracks.isEmpty && attempt < 2
 
             guard shouldVerifyAudioSwitch || shouldWaitForAudioTracks || shouldWaitForCaptions else {
@@ -1633,6 +1625,22 @@ extension YouTubePlayerService {
         }
     }
 
+    /// Selects the best matching original audio track from a track list.
+    /// Prefers an explicit `isOriginal` flag; if none is flagged but dubbed tracks
+    /// are present, falls back to the first non-dubbed track.
+    static func preferredOriginalAudioTrack(in tracks: [YouTubeAudioTrack]) -> YouTubeAudioTrack? {
+        if let explicit = tracks.first(where: \.isOriginal) {
+            return explicit
+        }
+        let hasDubbedTrack = tracks.contains { track in
+            track.displayName.localizedCaseInsensitiveContains("dubbed")
+        }
+        guard hasDubbedTrack else { return nil }
+        return tracks.first { track in
+            !track.displayName.localizedCaseInsensitiveContains("dubbed")
+        }
+    }
+
     /// Switches to the original audio track when the user has enabled
     /// "Force Original Language" in YouTube settings and has not manually
     /// overridden the audio track for this video.
@@ -1648,7 +1656,7 @@ extension YouTubePlayerService {
               let videoId,
               self.userSelectedAudioTrackVideoId != videoId,
               tracks.count > 1,
-              let originalTrack = tracks.first(where: \.isOriginal),
+              let originalTrack = Self.preferredOriginalAudioTrack(in: tracks),
               activeTrackId != originalTrack.id
         else {
             return false
@@ -2158,7 +2166,7 @@ extension YouTubePlayerService {
         // (never during a preroll ad, whose player state lacks the video's
         // audio tracks and would otherwise poison `playbackOptionsVideoId`),
         // and re-fetch when an ad ends.
-        if effectiveIsPlaying,
+        if effectiveIsPlaying || didFinishAd,
            !update.isAd,
            let videoId = self.currentVideo?.videoId,
            self.playbackOptionsVideoId != videoId
@@ -2170,7 +2178,7 @@ extension YouTubePlayerService {
         // Fetch Return YouTube Dislikes once per video
         if update.isPlaying,
            let videoId = self.currentVideo?.videoId,
-           self.rydFetchVideoId == nil
+           self.communityMetadata.rydFetchVideoId == nil
         {
             Task {
                 await self.fetchReturnYouTubeDislikes(videoId: videoId)
@@ -2179,7 +2187,7 @@ extension YouTubePlayerService {
 
         // Trigger DeArrow fetch via shared cache (non-blocking)
         if let videoId = self.currentVideo?.videoId {
-            DearrowCache.shared.fetchOneIfNeeded(videoId: videoId)
+            self.communityMetadata.fetchDeArrowIfNeeded(videoId: videoId)
         }
 
         // The storyboard spec drives the ambient backdrop's color and the

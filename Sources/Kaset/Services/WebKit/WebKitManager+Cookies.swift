@@ -174,7 +174,7 @@ enum KeychainCookieStorage {
             serializeCookie: { properties in
                 try? NSKeyedArchiver.archivedData(
                     withRootObject: properties,
-                    requiringSecureCoding: false
+                    requiringSecureCoding: true
                 )
             },
             serializeArchive: { cookieData in
@@ -444,7 +444,7 @@ enum KeychainCookieStorage {
 
         let cookies = cookieDataArray.compactMap { cookieData -> HTTPCookie? in
             guard let stringProperties = try? NSKeyedUnarchiver.unarchivedObject(
-                ofClasses: [NSDictionary.self, NSString.self, NSDate.self, NSNumber.self],
+                ofClasses: [NSDictionary.self, NSString.self, NSDate.self, NSNumber.self, NSURL.self],
                 from: cookieData
             ) as? [String: Any] else {
                 return nil
@@ -697,7 +697,7 @@ enum LegacyCookieMigration {
 
         let cookies = cookieDataArray.compactMap { cookieData -> HTTPCookie? in
             guard let stringProperties = try? NSKeyedUnarchiver.unarchivedObject(
-                ofClasses: [NSDictionary.self, NSString.self, NSDate.self, NSNumber.self],
+                ofClasses: [NSDictionary.self, NSString.self, NSDate.self, NSNumber.self, NSURL.self],
                 from: cookieData
             ) as? [String: Any] else {
                 return nil

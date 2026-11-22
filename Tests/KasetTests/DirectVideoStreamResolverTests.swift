@@ -231,4 +231,63 @@ struct DirectVideoStreamResolverTests {
         #expect(HLSMultivariantManifestLoader.qualityLevel(forStreamInfLine: "#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=426x240") == "small")
         #expect(HLSMultivariantManifestLoader.qualityLevel(forStreamInfLine: "#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=256x144") == "tiny")
     }
+
+    @Test("BaseDirectStreamResolver enforces bounded LRU and TTL eviction")
+    func directStreamResolverLRUTTLEviction() throws {
+        var currentTime = Date(timeIntervalSince1970: 1000)
+        let resolver = BaseDirectStreamResolver(
+            defaultTimeoutSeconds: 3.0,
+            prefetchTimeoutSeconds: 3.0,
+            maxCacheEntries: 2,
+            now: { currentTime }
+        )
+
+        let urlA = try #require(URL(string: "https://example.com/a.mp4"))
+        let urlB = try #require(URL(string: "https://example.com/b.mp4"))
+        let urlC = try #require(URL(string: "https://example.com/c.mp4"))
+
+        resolver.storeInCache(videoId: "a", url: urlA, ttl: 60)
+        resolver.storeInCache(videoId: "b", url: urlB, ttl: 60)
+        // Touch "a" so "b" becomes LRU.
+        #expect(resolver.cachedStreamURL(for: "a") == urlA)
+
+        resolver.storeInCache(videoId: "c", url: urlC, ttl: 60)
+        #expect(resolver.cachedEntryCount == 2)
+        #expect(resolver.cachedStreamURL(for: "b") == nil)
+        #expect(resolver.cachedStreamURL(for: "a") == urlA)
+        #expect(resolver.cachedStreamURL(for: "c") == urlC)
+
+        // Advance past TTL.
+        currentTime = currentTime.addingTimeInterval(61)
+        #expect(resolver.cachedStreamURL(for: "a") == nil)
+        #expect(resolver.cachedStreamURL(for: "c") == nil)
+    }
+
+    @Test("HLSManifestCache enforces bounded LRU and TTL eviction")
+    func hlsManifestCacheLRUTTLEviction() async throws {
+        final class ClockBox: @unchecked Sendable {
+            var now = Date(timeIntervalSince1970: 2000)
+        }
+        let clock = ClockBox()
+        let cache = HLSManifestCache(cacheTTL: 60, maxEntries: 2, now: { clock.now })
+
+        let url1 = try #require(URL(string: "https://example.com/1.m3u8"))
+        let url2 = try #require(URL(string: "https://example.com/2.m3u8"))
+        let url3 = try #require(URL(string: "https://example.com/3.m3u8"))
+
+        let playlist = HLSResolvedPlaylist(audioPlaylistURL: url1, segments: [], totalDuration: 10)
+        await cache.store(playlist: playlist, for: url1)
+        await cache.store(playlist: playlist, for: url2)
+        // Touch url1 so url2 becomes LRU.
+        #expect(await cache.cachedPlaylist(for: url1) != nil)
+
+        await cache.store(playlist: playlist, for: url3)
+        #expect(await cache.cachedCount == 2)
+        #expect(await cache.cachedPlaylist(for: url2) == nil)
+        #expect(await cache.cachedPlaylist(for: url1) != nil)
+
+        clock.now = clock.now.addingTimeInterval(61)
+        #expect(await cache.cachedPlaylist(for: url1) == nil)
+        #expect(await cache.cachedPlaylist(for: url3) == nil)
+    }
 }

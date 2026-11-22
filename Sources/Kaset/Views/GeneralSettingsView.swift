@@ -1,9 +1,16 @@
+import AppKit
+import Carbon.HIToolbox
 import SwiftUI
+
+// MARK: - GeneralSettingsView
 
 /// Settings view for general app preferences.
 struct GeneralSettingsView: View {
     @Environment(AuthService.self) private var authService
     @State private var settings = SettingsManager.shared
+    @State private var iCloudSync = ICloudSyncService.shared
+    @State private var hotKeyService = GlobalHotKeyService.shared
+    @State private var recordingAction: GlobalHotKeyAction?
     @State private var cacheSize: String = .init(localized: "Calculating...")
     @State private var isClearing = false
     @State private var signOutFailurePresented = false
@@ -141,6 +148,86 @@ struct GeneralSettingsView: View {
                 Text(String(localized: "Storage"))
             }
 
+            // MARK: - iCloud Sync Section
+
+            Section {
+                Toggle(String(localized: "Sync with iCloud"), isOn: self.$settings.iCloudSyncEnabled)
+                    .help(String(localized: "Sync pinned sidebar items, favorites, equalizer settings, and preferences across your Macs via iCloud."))
+
+                if self.settings.iCloudSyncEnabled {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(String(localized: "iCloud Status"))
+                            if let lastSynced = self.iCloudSync.lastSyncedAt {
+                                Text("Last synced: \(lastSynced, format: .relative(presentation: .named))")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Text(String(localized: "Ready to sync"))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                        Button(self.iCloudSync.isSyncing ? String(localized: "Syncing...") : String(localized: "Sync Now")) {
+                            self.iCloudSync.syncNow()
+                        }
+                        .disabled(self.iCloudSync.isSyncing)
+                    }
+                    .padding(.vertical, 2)
+                }
+            } header: {
+                Text(String(localized: "iCloud Sync"))
+            }
+
+            // MARK: - Global Keyboard Shortcuts Section
+
+            Section {
+                Toggle(String(localized: "Enable Global Keyboard Shortcuts"), isOn: self.$settings.globalHotKeysEnabled)
+                    .help(String(localized: "Trigger playback, lyrics, mini player, and the command bar even when Kaset++ is in the background."))
+
+                if self.settings.globalHotKeysEnabled {
+                    ForEach(GlobalHotKeyAction.allCases) { action in
+                        HStack {
+                            Text(action.displayName)
+                            Spacer()
+                            HotKeyRecorderButton(
+                                binding: self.hotKeyService.binding(for: action),
+                                isRecording: self.recordingAction == action,
+                                onStartRecording: {
+                                    self.recordingAction = action
+                                },
+                                onCapture: { binding in
+                                    self.hotKeyService.setBinding(binding, for: action)
+                                    self.recordingAction = nil
+                                },
+                                onCancel: {
+                                    self.recordingAction = nil
+                                },
+                                onClear: {
+                                    self.hotKeyService.clearBinding(for: action)
+                                    if self.recordingAction == action {
+                                        self.recordingAction = nil
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    HStack {
+                        Spacer()
+                        Button(String(localized: "Reset Shortcuts to Defaults")) {
+                            self.recordingAction = nil
+                            self.hotKeyService.resetToDefaults()
+                        }
+                        .buttonStyle(.link)
+                        .controlSize(.small)
+                    }
+                }
+            } header: {
+                Text(String(localized: "Global Shortcuts"))
+            }
+
             #if DEBUG
 
                 // MARK: - Debug Section
@@ -265,5 +352,90 @@ struct GeneralSettingsView: View {
         await ImageCache.shared.clearAllCaches()
         await self.updateCacheSize()
         self.isClearing = false
+    }
+}
+
+// MARK: - HotKeyRecorderButton
+
+private struct HotKeyRecorderButton: View {
+    let binding: GlobalHotKeyBinding?
+    let isRecording: Bool
+    let onStartRecording: () -> Void
+    let onCapture: (GlobalHotKeyBinding) -> Void
+    let onCancel: () -> Void
+    let onClear: () -> Void
+
+    @State private var eventMonitor: Any?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button {
+                if self.isRecording {
+                    self.onCancel()
+                } else {
+                    self.onStartRecording()
+                }
+            } label: {
+                Text(self.buttonTitle)
+                    .font(.system(.caption, design: .monospaced).weight(.medium))
+                    .frame(minWidth: 96)
+            }
+            .buttonStyle(.bordered)
+            .tint(self.isRecording ? .accentColor : nil)
+
+            if self.binding != nil {
+                Button {
+                    self.onClear()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help(String(localized: "Clear shortcut"))
+            }
+        }
+        .onChange(of: self.isRecording) { _, recording in
+            if recording {
+                self.startMonitoring()
+            } else {
+                self.stopMonitoring()
+            }
+        }
+        .onDisappear {
+            self.stopMonitoring()
+        }
+    }
+
+    private var buttonTitle: String {
+        if self.isRecording {
+            return String(localized: "Press Keys…")
+        }
+        if let binding = self.binding {
+            return GlobalHotKeyService.displayString(for: binding)
+        }
+        return String(localized: "Not Set")
+    }
+
+    private func startMonitoring() {
+        self.stopMonitoring()
+        self.eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { event in
+            if Int(event.keyCode) == kVK_Escape {
+                self.onCancel()
+                return nil
+            }
+            let modifiers = GlobalHotKeyService.carbonModifiers(from: event.modifierFlags)
+            // Require at least one modifier key (Cmd, Option, Control, or Shift)
+            guard modifiers != 0 else { return nil }
+            let captured = GlobalHotKeyBinding(keyCode: UInt32(event.keyCode), modifiers: modifiers)
+            self.onCapture(captured)
+            return nil
+        }
+    }
+
+    private func stopMonitoring() {
+        if let monitor = self.eventMonitor {
+            NSEvent.removeMonitor(monitor)
+            self.eventMonitor = nil
+        }
     }
 }

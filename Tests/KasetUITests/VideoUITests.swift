@@ -77,19 +77,11 @@ final class VideoUITests: KasetUITestCase {
 
         // Click to open video
         videoButton.click()
-        Thread.sleep(forTimeInterval: 0.5)
-
-        // Value should change to "Playing"
-        let afterClickValue = videoButton.value as? String ?? ""
-        XCTAssertEqual(afterClickValue, "Playing", "Video should be playing after click")
+        XCTAssertTrue(self.waitForValue(videoButton, equals: "Playing"), "Video should be playing after click")
 
         // Click again to close video
         videoButton.click()
-        Thread.sleep(forTimeInterval: 0.5)
-
-        // Value should change back to "Off"
-        let afterSecondClickValue = videoButton.value as? String ?? ""
-        XCTAssertEqual(afterSecondClickValue, "Off", "Video should be off after second click")
+        XCTAssertTrue(self.waitForValue(videoButton, equals: "Off"), "Video should be off after second click")
     }
 
     // MARK: - Video Window Tests
@@ -151,14 +143,18 @@ final class VideoUITests: KasetUITestCase {
         let closeButton = videoWindow.buttons[XCUIIdentifierCloseWindow]
         if closeButton.exists {
             closeButton.click()
-            Thread.sleep(forTimeInterval: 0.5)
 
             // Video window should be gone
-            XCTAssertFalse(videoWindow.exists, "Video window should close when close button clicked")
+            XCTAssertTrue(
+                self.waitForElementToDisappear(videoWindow, timeout: 5),
+                "Video window should close when close button clicked"
+            )
 
             // Video button state should be "Off"
-            let videoButtonValue = videoButton.value as? String ?? ""
-            XCTAssertEqual(videoButtonValue, "Off", "Video button should show Off after window closed")
+            XCTAssertTrue(
+                self.waitForValue(videoButton, equals: "Off"),
+                "Video button should show Off after window closed"
+            )
         }
     }
 
@@ -180,10 +176,12 @@ final class VideoUITests: KasetUITestCase {
 
         // Click video button again to close
         videoButton.click()
-        Thread.sleep(forTimeInterval: 0.5)
 
         // Video window should be gone
-        XCTAssertFalse(videoWindow.exists, "Video window should close when video button clicked again")
+        XCTAssertTrue(
+            self.waitForElementToDisappear(videoWindow, timeout: 5),
+            "Video window should close when video button clicked again"
+        )
     }
 
     // MARK: - Video Button State Persistence

@@ -110,6 +110,10 @@ final class AuthService: AuthServiceProtocol {
     }
 
     private let webKitManager: WebKitManagerProtocol
+    private let apiCache: APICache
+    private let favoritesManager: FavoritesManager
+    private let songLikeStatusManager: SongLikeStatusManager
+    private let urlCache: URLCache
     private let logger = DiagnosticsLogger.auth
     private var stateBeforeLogin: State?
     private var loginCheckTask: Task<Void, Never>?
@@ -125,8 +129,18 @@ final class AuthService: AuthServiceProtocol {
     private var guestModeTransitionGeneration: UInt64 = 0
     private var loginCleanupOperationGeneration: UInt64 = 0
 
-    init(webKitManager: WebKitManagerProtocol = WebKitManager.shared) {
+    init(
+        webKitManager: WebKitManagerProtocol = WebKitManager.shared,
+        apiCache: APICache = .shared,
+        favoritesManager: FavoritesManager = .shared,
+        songLikeStatusManager: SongLikeStatusManager = .shared,
+        urlCache: URLCache = .shared
+    ) {
         self.webKitManager = webKitManager
+        self.apiCache = apiCache
+        self.favoritesManager = favoritesManager
+        self.songLikeStatusManager = songLikeStatusManager
+        self.urlCache = urlCache
         // In UI test mode with skip auth, start in logged-in state immediately
         // This avoids async delays that can cause UI test flakiness
         let isUITest = UITestConfig.isUITestMode
@@ -169,8 +183,8 @@ final class AuthService: AuthServiceProtocol {
     private func applyGuestMode() {
         self.logger.info("Entering guest mode")
         self.clearAPIResponseCaches()
-        SongLikeStatusManager.shared.setActiveAccountID(SongLikeStatusManager.guestAccountID)
-        FavoritesManager.shared.enterGuestMode()
+        self.songLikeStatusManager.setActiveAccountID(SongLikeStatusManager.guestAccountID)
+        self.favoritesManager.enterGuestMode()
         self.isGuestModeEnabled = true
     }
 
@@ -195,8 +209,8 @@ final class AuthService: AuthServiceProtocol {
     private func applyPersonalMode(activeAccountID: String?) {
         self.logger.info("Leaving guest mode")
         self.clearAPIResponseCaches()
-        SongLikeStatusManager.shared.setActiveAccountID(activeAccountID)
-        FavoritesManager.shared.exitGuestMode()
+        self.songLikeStatusManager.setActiveAccountID(activeAccountID)
+        self.favoritesManager.exitGuestMode()
         self.isGuestModeEnabled = false
     }
 
@@ -426,8 +440,8 @@ final class AuthService: AuthServiceProtocol {
     }
 
     private func clearAPIResponseCaches() {
-        APICache.shared.invalidateAll()
-        URLCache.shared.removeAllCachedResponses()
+        self.apiCache.invalidateAll()
+        self.urlCache.removeAllCachedResponses()
     }
 
     /// Commits a detected login only if its attempt remains current while account work drains.
@@ -632,7 +646,7 @@ final class AuthService: AuthServiceProtocol {
         self.advanceAccountIdentityGeneration()
         self.needsReauth = true
         self.isGuestModeEnabled = false
-        SongLikeStatusManager.shared.clearCache()
+        self.songLikeStatusManager.clearCache()
         self.state = .loggedOut
         self.stateBeforeLogin = nil
         // Drop cached personalized responses so a later login in the same

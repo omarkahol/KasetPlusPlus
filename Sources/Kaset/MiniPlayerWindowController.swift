@@ -8,21 +8,20 @@ import SwiftUI
 final class MiniPlayerWindowController {
     static let shared = MiniPlayerWindowController()
 
-    private var window: NSWindow?
-    private var hostingView: NSHostingView<AnyView>?
+    private let lifecycle = FloatingWindowLifecycle(frameAutosaveKey: "KasetMiniPlayerWindow")
     private weak var playerService: PlayerService?
-    private var isClosing = false
 
-    private let frameAutosaveKey = "KasetMiniPlayerWindow"
+    private var window: NSWindow? {
+        self.lifecycle.window
+    }
 
     private init() {}
 
     /// Creates an isolated controller without presenting a window or loading playback.
     static func makeTestInstance(window: NSWindow, playerService: PlayerService) -> MiniPlayerWindowController {
         let controller = MiniPlayerWindowController()
-        controller.window = window
         controller.playerService = playerService
-        controller.observeWindow(window)
+        controller.observeWindow(window, hostingView: nil)
         return controller
     }
 
@@ -43,9 +42,9 @@ final class MiniPlayerWindowController {
             .environment(syncedLyricsService)
 
         if let existingWindow = self.window {
-            self.isClosing = false
+            self.lifecycle.resetClosingState()
             playerService.isMiniPlayerMiniaturized = existingWindow.isMiniaturized
-            self.hostingView?.rootView = AnyView(contentView)
+            self.lifecycle.hostingView?.rootView = AnyView(contentView)
             existingWindow.delegate = nil
             Self.hideStandardWindowButtons(existingWindow)
             self.applyWindowLevel(existingWindow)
@@ -55,7 +54,6 @@ final class MiniPlayerWindowController {
         }
 
         let hostingView = NSHostingView(rootView: AnyView(contentView))
-        self.hostingView = hostingView
 
         let window = NSWindow(
             contentRect: Self.contentRect(for: playerService.miniPlayerPanel),
@@ -74,29 +72,23 @@ final class MiniPlayerWindowController {
         window.isOpaque = false
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.identifier = NSUserInterfaceItemIdentifier(AccessibilityID.MiniPlayer.container)
-        window.setFrameAutosaveName(self.frameAutosaveKey)
+        window.setFrameAutosaveName(self.lifecycle.frameAutosaveKey)
         Self.hideStandardWindowButtons(window)
         self.applyWindowLevel(window)
 
-        if !window.setFrameUsingName(self.frameAutosaveKey) {
-            self.positionAtDefaultLocation(window: window)
+        if !window.setFrameUsingName(self.lifecycle.frameAutosaveKey) {
+            FloatingWindowLifecycle.positionTopRight(window: window, padding: 32)
         }
         self.applySize(for: playerService.miniPlayerPanel, window: window)
 
-        self.observeWindow(window)
+        self.observeWindow(window, hostingView: hostingView)
         window.orderFront(nil)
-        self.window = window
-        self.isClosing = false
     }
 
     func close() {
-        guard !self.isClosing, let window = self.window else { return }
-
-        self.isClosing = true
-        NotificationCenter.default.removeObserver(self, name: nil, object: window)
-        window.saveFrame(usingName: self.frameAutosaveKey)
-        self.performCleanup()
-        window.close()
+        self.lifecycle.close {
+            self.performCleanup()
+        }
     }
 
     func closeFromUserAction() {
@@ -123,14 +115,13 @@ final class MiniPlayerWindowController {
         self.window?.orderFrontRegardless()
     }
 
-    private func observeWindow(_ window: NSWindow) {
+    private func observeWindow(_ window: NSWindow, hostingView: NSHostingView<AnyView>?) {
         self.playerService?.isMiniPlayerMiniaturized = window.isMiniaturized
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(self.windowWillClose),
-            name: NSWindow.willCloseNotification,
-            object: window
-        )
+        self.lifecycle.attach(window: window, hostingView: hostingView) { [weak self] in
+            guard let self else { return }
+            _ = self.playerService?.closeMiniPlayer() ?? false
+            self.performCleanup()
+        }
         for name in [NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification] {
             NotificationCenter.default.addObserver(
                 self,
@@ -146,27 +137,13 @@ final class MiniPlayerWindowController {
         self.playerService?.isMiniPlayerMiniaturized = notification.name == NSWindow.didMiniaturizeNotification
     }
 
-    @objc private func windowWillClose(_ notification: Notification) {
-        guard !self.isClosing else { return }
-        self.isClosing = true
-
-        if let window = notification.object as? NSWindow {
-            window.saveFrame(usingName: self.frameAutosaveKey)
-        }
-
-        _ = self.playerService?.closeMiniPlayer() ?? false
-        self.performCleanup()
-    }
-
     private func performCleanup() {
-        if let window {
-            NotificationCenter.default.removeObserver(self, name: nil, object: window)
+        if let window = self.window {
+            NotificationCenter.default.removeObserver(self, name: NSWindow.didMiniaturizeNotification, object: window)
+            NotificationCenter.default.removeObserver(self, name: NSWindow.didDeminiaturizeNotification, object: window)
         }
         self.playerService?.isMiniPlayerMiniaturized = false
-        self.window = nil
-        self.hostingView = nil
         self.playerService = nil
-        self.isClosing = false
     }
 
     private func applyWindowLevel(_ window: NSWindow) {
@@ -186,19 +163,6 @@ final class MiniPlayerWindowController {
         window.contentMinSize = compactSize
         window.contentMaxSize = lyricsSize
         window.setFrame(nextFrame, display: true, animate: animated)
-    }
-
-    private func positionAtDefaultLocation(window: NSWindow) {
-        guard let screen = NSScreen.main else { return }
-        let screenFrame = screen.visibleFrame
-        let windowSize = window.frame.size
-        let padding: CGFloat = 32
-        window.setFrameOrigin(
-            NSPoint(
-                x: screenFrame.maxX - windowSize.width - padding,
-                y: screenFrame.maxY - windowSize.height - padding
-            )
-        )
     }
 
     private static func contentRect(for panel: PlayerService.MiniPlayerPanel) -> NSRect {

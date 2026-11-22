@@ -56,18 +56,34 @@ final class BiquadFilter {
     private var rightZ1: Double = 0
     private var rightZ2: Double = 0
 
-    // MARK: - Coefficient setters (call from main thread)
+    // MARK: - Coefficient computation & installation
 
-    /// Updates coefficients for a peaking EQ section.
-    func setPeakingEQ(frequency: Float, q: Float, gainDB: Float, sampleRate: Float) {
-        guard let terms = Self.commonTerms(frequency: frequency, gainDB: gainDB, sampleRate: sampleRate),
+    /// Normalized RBJ filter target coefficients, safe to pass across threads.
+    struct TargetCoefficients: Sendable, Equatable {
+        let b0: Double
+        let b1: Double
+        let b2: Double
+        let a1: Double
+        let a2: Double
+
+        static let passthrough = TargetCoefficients(b0: 1, b1: 0, b2: 0, a1: 0, a2: 0)
+    }
+
+    /// Computes target coefficients for a peaking EQ section without mutating filter state.
+    static func makePeakingEQ(
+        frequency: Float,
+        q: Float,
+        gainDB: Float,
+        sampleRate: Float
+    ) -> TargetCoefficients? {
+        guard let terms = commonTerms(frequency: frequency, gainDB: gainDB, sampleRate: sampleRate),
               q > 0
-        else { return }
+        else { return nil }
 
         let alpha = terms.sinOmega / (2 * Double(q))
         let capitalA = terms.capitalA
 
-        self.installTargets(Coefficients(
+        return Self.normalize(Coefficients(
             b0: 1 + alpha * capitalA,
             b1: -2 * terms.cosOmega,
             b2: 1 - alpha * capitalA,
@@ -77,15 +93,58 @@ final class BiquadFilter {
         ))
     }
 
+    /// Computes target coefficients for a low-shelf section without mutating filter state.
+    static func makeLowShelf(
+        frequency: Float,
+        slope: Float,
+        gainDB: Float,
+        sampleRate: Float
+    ) -> TargetCoefficients? {
+        self.makeShelf(kind: .low, frequency: frequency, slope: slope, gainDB: gainDB, sampleRate: sampleRate)
+    }
+
+    /// Computes target coefficients for a high-shelf section without mutating filter state.
+    static func makeHighShelf(
+        frequency: Float,
+        slope: Float,
+        gainDB: Float,
+        sampleRate: Float
+    ) -> TargetCoefficients? {
+        self.makeShelf(kind: .high, frequency: frequency, slope: slope, gainDB: gainDB, sampleRate: sampleRate)
+    }
+
+    /// Installs precomputed target coefficients on the render thread.
+    func applyTarget(_ target: TargetCoefficients) {
+        self.targetB0 = target.b0
+        self.targetB1 = target.b1
+        self.targetB2 = target.b2
+        self.targetA1 = target.a1
+        self.targetA2 = target.a2
+    }
+
+    /// Updates coefficients for a peaking EQ section.
+    func setPeakingEQ(frequency: Float, q: Float, gainDB: Float, sampleRate: Float) {
+        guard let target = Self.makePeakingEQ(
+            frequency: frequency, q: q, gainDB: gainDB, sampleRate: sampleRate
+        ) else { return }
+        self.applyTarget(target)
+    }
+
     /// Updates coefficients for a low-shelf section. `slope` is RBJ's `S`
     /// parameter; 1.0 yields a Butterworth-like 12 dB/oct shelf.
     func setLowShelf(frequency: Float, slope: Float, gainDB: Float, sampleRate: Float) {
-        self.setShelf(kind: .low, frequency: frequency, slope: slope, gainDB: gainDB, sampleRate: sampleRate)
+        guard let target = Self.makeLowShelf(
+            frequency: frequency, slope: slope, gainDB: gainDB, sampleRate: sampleRate
+        ) else { return }
+        self.applyTarget(target)
     }
 
     /// Updates coefficients for a high-shelf section.
     func setHighShelf(frequency: Float, slope: Float, gainDB: Float, sampleRate: Float) {
-        self.setShelf(kind: .high, frequency: frequency, slope: slope, gainDB: gainDB, sampleRate: sampleRate)
+        guard let target = Self.makeHighShelf(
+            frequency: frequency, slope: slope, gainDB: gainDB, sampleRate: sampleRate
+        ) else { return }
+        self.applyTarget(target)
     }
 
     /// Shelf type used by ``setShelf``: low- or high-shelf differ only by
@@ -109,16 +168,16 @@ final class BiquadFilter {
     /// (Bristow-Johnson) — `sign = +1` reproduces the cookbook's low-shelf,
     /// `sign = −1` the high-shelf. Same swap applies to the matched terms
     /// in `b₁`, `a₀`, `a₁`, `a₂`.
-    private func setShelf(
+    private static func makeShelf(
         kind: ShelfKind,
         frequency: Float,
         slope: Float,
         gainDB: Float,
         sampleRate: Float
-    ) {
-        guard let terms = Self.commonTerms(frequency: frequency, gainDB: gainDB, sampleRate: sampleRate),
+    ) -> TargetCoefficients? {
+        guard let terms = commonTerms(frequency: frequency, gainDB: gainDB, sampleRate: sampleRate),
               slope > 0
-        else { return }
+        else { return nil }
 
         // Clamp to (0, 1]: above 1 the cookbook's `(1/slope − 1)` term goes
         // negative, which can drive the radicand below zero and produce NaN
@@ -134,7 +193,7 @@ final class BiquadFilter {
         let aMinus1 = capitalA - 1
         let twoSqrtAAlpha = 2 * sqrtA * alpha
 
-        self.installTargets(Coefficients(
+        return Self.normalize(Coefficients(
             b0: capitalA * (aPlus1 - sign * aMinus1 * cosOmega + twoSqrtAAlpha),
             b1: 2 * capitalA * (sign * aMinus1 - aPlus1 * cosOmega),
             b2: capitalA * (aPlus1 - sign * aMinus1 * cosOmega - twoSqrtAAlpha),
@@ -260,17 +319,19 @@ final class BiquadFilter {
         let a2: Double
     }
 
-    private func installTargets(_ coeffs: Coefficients) {
+    private static func normalize(_ coeffs: Coefficients) -> TargetCoefficients? {
         // Pathological inputs (e.g. frequency near Nyquist with extreme Q)
         // can drive a0 to zero, which would publish ±∞ targets to the render
         // thread and permanently poison the slewed coefficients. Bail before
         // dividing.
-        guard coeffs.a0.isFinite, abs(coeffs.a0) > 1e-10 else { return }
+        guard coeffs.a0.isFinite, abs(coeffs.a0) > 1e-10 else { return nil }
         let inverseA0 = 1 / coeffs.a0
-        self.targetB0 = coeffs.b0 * inverseA0
-        self.targetB1 = coeffs.b1 * inverseA0
-        self.targetB2 = coeffs.b2 * inverseA0
-        self.targetA1 = coeffs.a1 * inverseA0
-        self.targetA2 = coeffs.a2 * inverseA0
+        return TargetCoefficients(
+            b0: coeffs.b0 * inverseA0,
+            b1: coeffs.b1 * inverseA0,
+            b2: coeffs.b2 * inverseA0,
+            a1: coeffs.a1 * inverseA0,
+            a2: coeffs.a2 * inverseA0
+        )
     }
 }

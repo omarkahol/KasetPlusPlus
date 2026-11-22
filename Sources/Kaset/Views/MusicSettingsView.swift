@@ -74,6 +74,29 @@ struct MusicSettingsView: View {
 
                 Toggle(String(localized: "Fast Native Streaming"), isOn: self.$settings.isFastNativeStreamingEnabled)
                     .help(String(localized: "Streams audio directly in AVPlayer via yt-dlp to reduce track loading latency, seamlessly falling back to WebView for DRM content"))
+
+                Toggle(String(localized: "Crossfade"), isOn: self.$settings.crossfadeEnabled)
+                    .help(String(localized: "Smoothly fade between tracks during native audio playback"))
+
+                if self.settings.crossfadeEnabled {
+                    HStack {
+                        Text(String(localized: "Crossfade Duration"))
+                        Spacer()
+                        Slider(
+                            value: self.$settings.crossfadeDuration,
+                            in: SettingsManager.crossfadeDurationRange,
+                            step: 0.5
+                        )
+                        .frame(width: 140)
+                        Text("\(self.settings.crossfadeDuration, specifier: "%.1f")s")
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .frame(width: 40, alignment: .trailing)
+                    }
+                }
+
+                Toggle(String(localized: "Loudness Normalization"), isOn: self.$settings.loudnessNormalizationEnabled)
+                    .help(String(localized: "Normalize playback volume across tracks"))
             } header: {
                 Text(String(localized: "Audio"))
             }
@@ -86,6 +109,13 @@ struct MusicSettingsView: View {
 
                 Toggle("Romanize Lyrics", isOn: self.$settings.romanizationEnabled)
                     .help(String(localized: "Show romanized text (romaji, pinyin, etc.) below non-Latin lyrics"))
+
+                Picker(String(localized: "Lyrics Translation Language"), selection: self.$settings.lyricsTranslationLanguage) {
+                    ForEach(SettingsManager.supportedTranslationLanguages) { language in
+                        Text(language.displayName).tag(language.code)
+                    }
+                }
+                .help(String(localized: "Target language used when translating lyrics"))
             } header: {
                 Text(String(localized: "Lyrics"))
             }

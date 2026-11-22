@@ -11,6 +11,9 @@ on:
       - "**.swift"
       - ".swiftlint.yml"
       - ".swiftformat"
+      - "Sources/Kaset/Resources/**"
+      - "Scripts/check-localization.py"
+      - "Scripts/sync-lproj.py"
       - ".github/workflows/lint.yml"
   pull_request:
     branches: [main]
@@ -18,6 +21,9 @@ on:
       - "**.swift"
       - ".swiftlint.yml"
       - ".swiftformat"
+      - "Sources/Kaset/Resources/**"
+      - "Scripts/check-localization.py"
+      - "Scripts/sync-lproj.py"
       - ".github/workflows/lint.yml"
 
 jobs:
@@ -73,3 +79,18 @@ jobs:
             echo "::error::Code is not formatted. Run 'swiftformat .' locally and commit the changes."
             exit 1
           }
+
+  localization:
+    name: Localization
+    runs-on: macos-26
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v4
+
+      - name: Check missing localization keys
+        run: python3 Scripts/check-localization.py --strict
+
+      - name: Check .lproj sync parity
+        run: python3 Scripts/sync-lproj.py --check

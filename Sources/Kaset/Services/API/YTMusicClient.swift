@@ -125,10 +125,12 @@ final class YTMusicClient: YTMusicClientProtocol {
 
         let generation = self.continuationGeneration
         let data = try await request("browse", body: body, ttl: ttl, bypassCache: bypassCache)
-        let response = HomeResponseParser.parse(data)
-
-        // Store continuation token for progressive loading
-        let token = HomeResponseParser.extractContinuationToken(from: data)
+        let (response, token) = try await InnerTubeTransport.parseOffMain(data) { raw in
+            (
+                HomeResponseParser.parse(raw),
+                HomeResponseParser.extractContinuationToken(from: raw)
+            )
+        }
         let isCurrentRequest = generation == self.continuationGeneration
             && self.paginationEpochs[type] == paginationEpoch
         if isCurrentRequest {
@@ -162,13 +164,13 @@ final class YTMusicClient: YTMusicClientProtocol {
 
     /// Generic continuation fetcher shared across paginated home, history,
     /// personalized recommendations, and podcasts surfaces.
-    private func fetchContinuation<Section>(
+    private func fetchContinuation<Section: Sendable>(
         label: String,
         token: String?,
         isCurrent: () -> Bool,
         setToken: (String?) -> Void,
         authPolicy: InnerTubeAuthPolicy? = nil,
-        parse: ([String: Any]) -> [Section]
+        parse: @Sendable @escaping ([String: Any]) -> [Section]
     ) async throws -> [Section]? {
         guard let token else {
             self.logger.debug("No \(label) continuation token available")
@@ -179,12 +181,16 @@ final class YTMusicClient: YTMusicClientProtocol {
 
         do {
             let continuationData = try await self.requestContinuation(token, authPolicy: authPolicy)
-            let additionalSections = parse(continuationData)
+            let (additionalSections, nextToken) = try await InnerTubeTransport.parseOffMain(continuationData) { raw in
+                (
+                    parse(raw),
+                    HomeResponseParser.extractContinuationTokenFromContinuation(raw)
+                )
+            }
             guard isCurrent() else {
                 self.logger.info("Discarding stale \(label) continuation")
                 return nil
             }
-            let nextToken = HomeResponseParser.extractContinuationTokenFromContinuation(continuationData)
             setToken(nextToken)
 
             self.logger.info("\(label.capitalized) continuation loaded: \(additionalSections.count) sections, hasMore: \(nextToken != nil)")
@@ -239,8 +245,12 @@ final class YTMusicClient: YTMusicClientProtocol {
 
         let generation = self.continuationGeneration
         let data = try await self.request("browse", body: body, ttl: APICache.TTL.home)
-        let response = HomeResponseParser.parse(data)
-        let token = HomeResponseParser.extractContinuationToken(from: data)
+        let (response, token) = try await InnerTubeTransport.parseOffMain(data) { raw in
+            (
+                HomeResponseParser.parse(raw),
+                HomeResponseParser.extractContinuationToken(from: raw)
+            )
+        }
         if generation == self.continuationGeneration {
             self.personalizedRecommendationsContinuationToken = token
         }
@@ -1841,81 +1851,28 @@ final class YTMusicClient: YTMusicClientProtocol {
         authPolicy explicitAuthPolicy: InnerTubeAuthPolicy? = nil,
         allowGuestAuthentication: Bool = false
     ) async throws -> [String: Any] {
-        // Account and guest-mode transitions invalidate the shared API cache.
-        // Capture cache generation and logical request order before any auth or
-        // network await so stale responses cannot win after reentrant work.
-        let cacheGeneration = self.cache.generation
-        let cacheWriteTicket = ttl.flatMap { _ in
-            self.cache.prepareWrite(cacheGeneration: cacheGeneration)
-        }
-        defer {
-            if let cacheWriteTicket {
-                self.cache.finishWrite(cacheWriteTicket)
-            }
-        }
         let authPolicy = explicitAuthPolicy ?? self.authPolicy(forEndpoint: endpoint, body: body)
-        let requestAuth = try await self.transport.authProvider.buildRequestHeaders(
+        return try await self.transport.request(
+            endpoint,
+            body: body,
+            cache: self.cache,
+            ttl: ttl,
+            retry: true,
+            bypassCache: bypassCache,
             authPolicy: authPolicy,
-            allowGuestAuthentication: allowGuestAuthentication
-        )
-
-        // Build request body with context so cache keys reflect the actual request.
-        var fullBody = body
-        fullBody["context"] = self.transport.buildContext(
-            authenticated: requestAuth.authenticated,
-            brandId: self.brandIdProvider?()
-        )
-
-        let cacheScope = self.cacheScope(authenticated: requestAuth.authenticated)
-        let cacheKey = APICache.stableCacheKey(endpoint: endpoint, body: fullBody, brandId: cacheScope)
-        self.logger.debug("Request \(endpoint): cacheKey=\(cacheKey)")
-
-        // Check cache first.
-        if ttl != nil, !bypassCache, let cached = self.cache.get(key: cacheKey) {
-            self.logger.debug("Cache hit for \(endpoint)")
-            return cached
-        }
-
-        let cacheWrite = cacheWriteTicket.flatMap {
-            self.cache.beginWrite(for: cacheKey, ticket: $0)
-        }
-
-        let executeNetworkRequest: @MainActor () async throws -> [String: Any] = { [self] in
-            let json = try await RetryPolicy.default.execute { [self] in
-                try await self.performRequest(
-                    endpoint,
-                    fullBody: fullBody,
-                    requestAuth: requestAuth
-                )
+            allowGuestAuthentication: allowGuestAuthentication,
+            brandId: self.brandIdProvider?(),
+            cacheScope: { authenticated in
+                self.cacheScope(authenticated: authenticated)
+            },
+            perform: { endpoint, fullBody, requestAuth in
+                try await self.performRequest(endpoint, fullBody: fullBody, requestAuth: requestAuth)
             }
-
-            // Cache only if no account/guest transition happened while the
-            // request was in flight. YTMusicClient and APICache are both
-            // @MainActor, so this comparison and the synchronous set below are
-            // atomic relative to invalidateAll().
-            if ttl != nil, let cacheWrite {
-                self.cache.setIfCurrent(
-                    key: cacheKey,
-                    data: json,
-                    ttl: ttl ?? 0,
-                    reservation: cacheWrite
-                )
-            }
-            return json
-        }
-
-        if ttl != nil, !bypassCache {
-            return try await self.transport.coalesceJSONRequest(
-                cacheKey: cacheKey,
-                generation: cacheGeneration,
-                operation: executeNetworkRequest
-            )
-        }
-
-        return try await executeNetworkRequest()
+        )
     }
 
-    /// Performs the actual network request using the resolved API key.
+    /// Performs the actual network request using the resolved API key,
+    /// refreshing the key once if the server rejects it mid-session (HTTP 400).
     private func performRequest(
         _ endpoint: String,
         fullBody: [String: Any],
@@ -1927,130 +1884,37 @@ final class YTMusicClient: YTMusicClientProtocol {
             allowGuestAuthentication: requestAuth.allowsGuestAuthentication
         )
         let apiKey = try await self.resolveAPIKey()
-        return try await self.transport.performRequest(
-            endpoint,
-            fullBody: fullBody,
-            requestAuth: requestAuth,
-            queryItems: [
-                URLQueryItem(name: "key", value: apiKey),
-                URLQueryItem(name: "prettyPrint", value: "false"),
-            ]
-        )
+        do {
+            return try await self.transport.performRequest(
+                endpoint,
+                fullBody: fullBody,
+                requestAuth: requestAuth,
+                queryItems: [
+                    URLQueryItem(name: "key", value: apiKey),
+                    URLQueryItem(name: "prettyPrint", value: "false"),
+                ]
+            )
+        } catch YTMusicError.apiError(_, code: 400) {
+            self.logger.info("Refreshing YouTube Music API key after HTTP 400 for \(endpoint)")
+            self.apiKeyResolver.invalidate()
+            let refreshedKey = try await self.apiKeyResolver.resolve(forceRefresh: true)
+            guard refreshedKey != apiKey else {
+                throw YTMusicError.apiError(message: "HTTP 400", code: 400)
+            }
+            return try await self.transport.performRequest(
+                endpoint,
+                fullBody: fullBody,
+                requestAuth: requestAuth,
+                queryItems: [
+                    URLQueryItem(name: "key", value: refreshedKey),
+                    URLQueryItem(name: "prettyPrint", value: "false"),
+                ]
+            )
+        }
     }
 
     /// Resolves the current YouTube Music web client API key without storing a concrete key in source.
     private func resolveAPIKey() async throws -> String {
         try await self.apiKeyResolver.resolve()
-    }
-}
-
-// MARK: - YTMusicAPIKeyResolver
-
-/// Resolves the YouTube Music web client's current Innertube API key without storing it in source.
-@MainActor
-final class YTMusicAPIKeyResolver {
-    nonisolated static let environmentVariable = "KASET_YTMUSIC_API_KEY"
-    nonisolated static let defaultWebClientURL = URL(string: "https://music.youtube.com")!
-
-    private let session: URLSession
-    private let environment: @Sendable (String) -> String?
-    private let webClientURL: URL
-    private var cachedAPIKey: String?
-    private var inFlightResolve: Task<String, any Error>?
-
-    init(
-        session: URLSession = .shared,
-        webClientURL: URL = defaultWebClientURL,
-        environment: @escaping @Sendable (String) -> String? = { ProcessInfo.processInfo.environment[$0] }
-    ) {
-        self.session = session
-        self.webClientURL = webClientURL
-        self.environment = environment
-    }
-
-    func resolve() async throws -> String {
-        if let cachedAPIKey {
-            return cachedAPIKey
-        }
-
-        if let override = self.environment(Self.environmentVariable),
-           !override.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        {
-            let trimmed = override.trimmingCharacters(in: .whitespacesAndNewlines)
-            self.cachedAPIKey = trimmed
-            return trimmed
-        }
-
-        if let inFlightResolve {
-            return try await inFlightResolve.value
-        }
-
-        let task = Task { [session, webClientURL] in
-            try await Self.fetchAPIKey(session: session, webClientURL: webClientURL)
-        }
-        self.inFlightResolve = task
-
-        do {
-            let apiKey = try await task.value
-            self.cachedAPIKey = apiKey
-            self.inFlightResolve = nil
-            return apiKey
-        } catch {
-            self.inFlightResolve = nil
-            throw error
-        }
-    }
-
-    private static func fetchAPIKey(session: URLSession, webClientURL: URL) async throws -> String {
-        do {
-            var request = URLRequest(url: webClientURL)
-            request.setValue(APISessionConfiguration.userAgent, forHTTPHeaderField: "User-Agent")
-            // The Innertube API key is public and needs no authentication. Do NOT send the user's
-            // cookie jar for this fetch: a stale/partial consent cookie lands the request on the EU
-            // consent interstitial (consent.youtube.com), whose HTML has no key, breaking every API
-            // call with "Data Error". A cookieless request with a pre-accepted SOCS consent cookie
-            // bypasses the consent wall and returns the real web client page.
-            request.httpShouldHandleCookies = false
-            request.setValue("SOCS=CAI", forHTTPHeaderField: "Cookie")
-            let (data, response) = try await session.data(for: request)
-            if let httpResponse = response as? HTTPURLResponse,
-               !(200 ... 399).contains(httpResponse.statusCode)
-            {
-                throw YTMusicError.apiError(
-                    message: "Could not load YouTube Music web client configuration",
-                    code: httpResponse.statusCode
-                )
-            }
-
-            guard let html = String(data: data, encoding: .utf8),
-                  let apiKey = Self.extractInnertubeAPIKey(from: html)
-            else {
-                throw YTMusicError.parseError(message: "Could not resolve YouTube Music API configuration")
-            }
-
-            return apiKey
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch let urlError as URLError where urlError.code == .cancelled {
-            throw CancellationError()
-        } catch let error as YTMusicError {
-            throw error
-        } catch {
-            throw YTMusicError.networkError(underlying: error)
-        }
-    }
-
-    static func extractInnertubeAPIKey(from html: String) -> String? {
-        let pattern = #""INNERTUBE_API_KEY"\s*:\s*"([^"]+)""#
-        guard let regex = try? NSRegularExpression(pattern: pattern),
-              let match = regex.firstMatch(
-                  in: html,
-                  range: NSRange(html.startIndex ..< html.endIndex, in: html)
-              ),
-              let range = Range(match.range(at: 1), in: html)
-        else {
-            return nil
-        }
-        return String(html[range])
     }
 }

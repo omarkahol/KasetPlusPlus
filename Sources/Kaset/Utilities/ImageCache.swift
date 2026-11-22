@@ -125,7 +125,8 @@ actor ImageCache {
             if let diskImage = await Task.detached(priority: .userInitiated, operation: {
                 self.loadFromDisk(url: url, targetSize: targetSize)
             }).value {
-                self.memoryCache.setObject(diskImage, forKey: memoryKey)
+                let cost = Self.pixelByteCost(for: diskImage)
+                self.memoryCache.setObject(diskImage, forKey: memoryKey, cost: cost)
                 return diskImage
             }
 
@@ -149,6 +150,13 @@ actor ImageCache {
     private static func memoryKey(for url: URL, targetSize: CGSize?) -> NSString {
         guard let targetSize else { return url.absoluteString as NSString }
         return "\(url.absoluteString)@\(Int(targetSize.width))x\(Int(targetSize.height))" as NSString
+    }
+
+    private static func pixelByteCost(for image: NSImage) -> Int {
+        if let rep = image.representations.first, rep.pixelsWide > 0, rep.pixelsHigh > 0 {
+            return rep.pixelsWide * rep.pixelsHigh * 4
+        }
+        return max(1, Int(image.size.width * image.size.height * 4))
     }
 
     private static func isSuccessfulResponse(_ response: URLResponse) -> Bool {

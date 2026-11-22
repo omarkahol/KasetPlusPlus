@@ -2,8 +2,6 @@ import Foundation
 import Testing
 @testable import KasetPlus
 
-@available(macOS 26.0, *)
-
 @Suite(.serialized, .timeLimit(.minutes(1)))
 @MainActor
 struct CommandExecutorTests {
@@ -18,6 +16,8 @@ struct CommandExecutorTests {
 
     @Test("Local queue description calls out the end of a multi-item queue")
     func localQueueDescriptionAtEndOfMultiItemQueue() {
+        guard #available(macOS 26.0, *) else { return }
+
         let playerService = MockPlayerService()
         playerService.queue = [
             self.makeSong(title: "Dreams", artist: "Fleetwood Mac", videoId: "song-1"),
@@ -25,6 +25,7 @@ struct CommandExecutorTests {
             self.makeSong(title: "Night Drive", artist: "Chromatics", videoId: "song-3"),
         ]
         playerService.currentIndex = 2
+        playerService.currentTrack = playerService.queue[2]
         playerService.state = .playing
 
         let executor = CommandExecutor(
@@ -44,6 +45,8 @@ struct CommandExecutorTests {
 
     @Test("A cancelled command cannot claim or exercise playback ownership")
     func cancelledCommandCannotClaimPlayback() async {
+        guard #available(macOS 26.0, *) else { return }
+
         let playerService = MockPlayerService()
         let executor = CommandExecutor(client: MockYTMusicClient(), playerService: playerService)
         let reservation = playerService.reserveMusicPlaybackIntent()
@@ -64,6 +67,8 @@ struct CommandExecutorTests {
 
     @Test("A delayed command search cannot resurrect playback after stop")
     func delayedPlaySearchCannotResurrectAfterStop() async {
+        guard #available(macOS 26.0, *) else { return }
+
         let playerService = PlayerService()
         let client = MockYTMusicClient()
         let searchStarted = AsyncGate()
@@ -101,6 +106,8 @@ struct CommandExecutorTests {
 
     @Test("A parsed queue command cannot acquire ownership after queue replacement")
     func parsedQueueCommandCannotAdoptReplacementQueue() async {
+        guard #available(macOS 26.0, *) else { return }
+
         let playerService = PlayerService()
         let client = MockYTMusicClient()
         let executor = CommandExecutor(client: client, playerService: playerService)
@@ -134,6 +141,8 @@ struct CommandExecutorTests {
 
     @Test("A delayed queue command cannot append into a replacement queue")
     func delayedQueueSearchCannotAppendToReplacement() async {
+        guard #available(macOS 26.0, *) else { return }
+
         let playerService = PlayerService()
         let client = MockYTMusicClient()
         let searchStarted = AsyncGate()

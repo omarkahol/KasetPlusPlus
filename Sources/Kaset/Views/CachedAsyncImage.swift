@@ -7,6 +7,35 @@ private struct CachedAsyncImageRequest: Equatable {
     let targetSize: CGSize
 }
 
+// MARK: - CachedAsyncImageMemoryCache
+
+/// Main-actor fast-path memory cache so reused/newly-mounted views with
+/// already-decoded images resolve synchronously without a 1-frame
+/// placeholder flash or actor hop.
+@MainActor
+private enum CachedAsyncImageMemoryCache {
+    static let cache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = 200
+        cache.totalCostLimit = 50 * 1024 * 1024
+        return cache
+    }()
+
+    static func key(for url: URL, targetSize: CGSize) -> NSString {
+        "\(url.absoluteString)@\(Int(targetSize.width))x\(Int(targetSize.height))" as NSString
+    }
+
+    static func image(for url: URL?, targetSize: CGSize) -> NSImage? {
+        guard let url else { return nil }
+        return Self.cache.object(forKey: Self.key(for: url, targetSize: targetSize))
+    }
+
+    static func store(_ image: NSImage, for url: URL, targetSize: CGSize) {
+        let cost = Int(image.size.width * image.size.height * 4)
+        Self.cache.setObject(image, forKey: Self.key(for: url, targetSize: targetSize), cost: cost)
+    }
+}
+
 // MARK: - CachedAsyncImage
 
 /// A cached version of AsyncImage that uses ImageCache.
@@ -25,6 +54,23 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
 
     @State private var image: NSImage?
     @State private var isLoaded = false
+
+    init(
+        url: URL?,
+        targetSize: CGSize = .init(width: 320, height: 320),
+        onFailure: (@MainActor () -> Void)? = nil,
+        @ViewBuilder content: @escaping (Image) -> Content,
+        @ViewBuilder placeholder: @escaping () -> Placeholder
+    ) {
+        self.url = url
+        self.targetSize = targetSize
+        self.onFailure = onFailure
+        self.content = content
+        self.placeholder = placeholder
+        let cached = CachedAsyncImageMemoryCache.image(for: url, targetSize: targetSize)
+        self._image = State(initialValue: cached)
+        self._isLoaded = State(initialValue: cached != nil)
+    }
 
     private var request: CachedAsyncImageRequest {
         CachedAsyncImageRequest(url: self.url, targetSize: self.targetSize)
@@ -45,15 +91,25 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
                 self.placeholder()
             }
         }
-        .onChange(of: self.request) { _, _ in
-            // Reset state when the underlying request changes for proper UX.
-            // Include targetSize so a reused view does not keep a stale decode.
-            self.image = nil
-            self.isLoaded = false
+        .onChange(of: self.request) { _, newRequest in
+            if let cached = CachedAsyncImageMemoryCache.image(for: newRequest.url, targetSize: newRequest.targetSize) {
+                self.image = cached
+                self.isLoaded = true
+            } else {
+                // Reset state when the underlying request changes for proper UX.
+                // Include targetSize so a reused view does not keep a stale decode.
+                self.image = nil
+                self.isLoaded = false
+            }
         }
         .task(id: self.request) {
             let request = self.request
             guard let url = request.url else { return }
+            if let cached = CachedAsyncImageMemoryCache.image(for: url, targetSize: request.targetSize) {
+                self.image = cached
+                self.isLoaded = true
+                return
+            }
             let loadedImage = await ImageCache.shared.image(for: url, targetSize: request.targetSize)
             guard !Task.isCancelled, self.request == request else { return }
 
@@ -64,6 +120,7 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
                 return
             }
 
+            CachedAsyncImageMemoryCache.store(loadedImage, for: url, targetSize: request.targetSize)
             self.image = loadedImage
             self.isLoaded = true
         }
@@ -89,10 +146,12 @@ extension CachedAsyncImage where Placeholder == SizedProgressView {
         onFailure: (@MainActor () -> Void)? = nil,
         @ViewBuilder content: @escaping (Image) -> Content
     ) {
-        self.url = url
-        self.targetSize = targetSize
-        self.onFailure = onFailure
-        self.content = content
-        self.placeholder = { SizedProgressView() }
+        self.init(
+            url: url,
+            targetSize: targetSize,
+            onFailure: onFailure,
+            content: content,
+            placeholder: { SizedProgressView() }
+        )
     }
 }

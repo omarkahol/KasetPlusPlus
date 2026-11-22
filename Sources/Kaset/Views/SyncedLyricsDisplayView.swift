@@ -6,6 +6,7 @@ struct SyncedLyricsDisplayView: View {
     let lyrics: SyncedLyrics
     let currentLineIndex: Int?
     let displayTimeMs: Int?
+    var translatedLines: [Int: String] = [:]
     let onSeek: (Int) -> Void
 
     @State private var currentLineId: UUID?
@@ -26,6 +27,7 @@ struct SyncedLyricsDisplayView: View {
                         SyncedLineView(
                             line: line,
                             status: status,
+                            translatedText: self.translatedLines[lineIndex],
                             onTap: { self.onSeek(line.timeInMs) }
                         )
                         .id(line.id)
@@ -73,6 +75,7 @@ struct SyncedLyricsDisplayView: View {
 struct SyncedLineView: View {
     let line: SyncedLyricLine
     let status: SyncedLyrics.LineStatus
+    var translatedText: String?
     let onTap: () -> Void
 
     /// Smooth transition
@@ -92,6 +95,15 @@ struct SyncedLineView: View {
                     .italic()
                     .foregroundStyle(self.status == .current ? .secondary : .tertiary)
                     .opacity(self.status == .current ? 0.8 : 0.5)
+            }
+
+            // Translated text (only if translation is active and differs from original)
+            if let translatedText, !translatedText.isEmpty {
+                Text(translatedText)
+                    .font(.system(size: self.status == .current ? 16 : 13, weight: .regular, design: .default))
+                    .foregroundStyle(self.status == .current ? Color.accentColor.opacity(0.95) : .secondary)
+                    .opacity(self.status == .current ? 0.95 : 0.7)
+                    .padding(.top, 2)
             }
         }
         .opacity(self.status == .current ? 1.0 : (self.status == .previous ? 0.6 : 0.4))

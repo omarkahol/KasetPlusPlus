@@ -5,7 +5,12 @@ struct YouTubeHistoryView: View {
     let viewModel: YouTubeHistoryViewModel
 
     var body: some View {
-        Group {
+        OfflineGatedContent(
+            hasContent: !self.viewModel.videos.isEmpty,
+            offlineModeMessage: String(localized: "Turn off Offline Mode to browse YouTube.")
+        ) {
+            Task { await self.viewModel.refresh() }
+        } content: {
             switch self.viewModel.loadingState {
             case .idle, .loading:
                 LoadingView()
@@ -46,20 +51,28 @@ struct YouTubeHistoryView: View {
 
     private var historyList: some View {
         ScrollView {
-            LazyVGrid(columns: Self.columns, spacing: 20) {
-                ForEach(self.viewModel.videos) { video in
-                    NavigationLink(value: YouTubeRoute.watch(video)) {
-                        VideoCard(video: video)
+            VStack(spacing: 20) {
+                LazyVGrid(columns: Self.columns, spacing: 20) {
+                    ForEach(self.viewModel.videos) { video in
+                        NavigationLink(value: YouTubeRoute.watch(video)) {
+                            VideoCard(video: video)
+                                .equatable()
+                        }
+                        .buttonStyle(.interactiveCard)
                     }
-                    .buttonStyle(.interactiveCard)
                 }
 
-                if self.viewModel.hasMoreVideos {
-                    ProgressView()
-                        .controlSize(.small)
-                        .task(id: self.viewModel.paginationTrigger) {
-                            await self.viewModel.loadMore()
-                        }
+                if self.viewModel.hasMoreVideos || self.viewModel.loadingState == .loadingMore {
+                    LoadMoreFooter(
+                        isLoading: self.viewModel.loadingState == .loadingMore,
+                        title: "Load More",
+                        loadingTitle: "Loading more...",
+                        autoLoad: true,
+                        autoLoadTrigger: self.viewModel.paginationTrigger,
+                        error: self.viewModel.paginationError
+                    ) {
+                        await self.viewModel.loadMore()
+                    }
                 }
             }
             .padding(.vertical, 20)

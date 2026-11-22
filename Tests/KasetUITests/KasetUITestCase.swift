@@ -2,8 +2,9 @@
 
 // MARK: - TestAccessibilityID
 
-/// Accessibility identifiers matching those in AccessibilityID enum.
-/// Duplicated here to avoid import issues with the app target.
+/// Accessibility identifiers mirrored from `Sources/Kaset/Utilities/AccessibilityIdentifiers.swift` (`AccessibilityID`).
+/// `KasetUITests` runs as an out-of-process `XCUIApplication` test bundle and does not link the app target,
+/// so these constants must stay aligned with `AccessibilityID`.
 enum TestAccessibilityID {
     enum Sidebar {
         static let container = "sidebar"
@@ -274,6 +275,54 @@ class KasetUITestCase: XCTestCase {
 
         if result != .completed {
             XCTFail("Timed out waiting for element to disappear: \(element)", file: file, line: line)
+            return false
+        }
+        return true
+    }
+
+    /// Waits for an element's accessibility value to equal the expected string.
+    @discardableResult
+    func waitForValue(
+        _ element: XCUIElement,
+        equals expectedValue: String,
+        timeout: TimeInterval = 5,
+        file: StaticString = #file,
+        line: UInt = #line
+    ) -> Bool {
+        let predicate = NSPredicate(format: "value == %@", expectedValue)
+        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: element)
+        let result = XCTWaiter().wait(for: [expectation], timeout: timeout)
+
+        if result != .completed {
+            XCTFail(
+                "Timed out waiting for \(element) value to equal '\(expectedValue)' (actual: '\(element.value as? String ?? "nil")')",
+                file: file,
+                line: line
+            )
+            return false
+        }
+        return true
+    }
+
+    /// Waits for an element's accessibility value to differ from the given string.
+    @discardableResult
+    func waitForValue(
+        _ element: XCUIElement,
+        notEquals unexpectedValue: String,
+        timeout: TimeInterval = 5,
+        file: StaticString = #file,
+        line: UInt = #line
+    ) -> Bool {
+        let predicate = NSPredicate(format: "value != %@", unexpectedValue)
+        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: element)
+        let result = XCTWaiter().wait(for: [expectation], timeout: timeout)
+
+        if result != .completed {
+            XCTFail(
+                "Timed out waiting for \(element) value to differ from '\(unexpectedValue)'",
+                file: file,
+                line: line
+            )
             return false
         }
         return true

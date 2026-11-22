@@ -245,7 +245,13 @@ extension YouTubeWatchView {
             } else {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     ForEach(filteredComments) { comment in
-                        CommentThread(comment: comment, viewModel: self.viewModel, allowsActions: self.hasPersonalAccount)
+                        CommentThread(
+                            comment: comment,
+                            viewModel: self.viewModel,
+                            allowsActions: self.hasPersonalAccount,
+                            videoDuration: self.youtubePlayer.duration,
+                            onSeek: { self.youtubePlayer.seek(to: $0) }
+                        )
                     }
                 }
             }

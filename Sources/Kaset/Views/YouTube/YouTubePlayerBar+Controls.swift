@@ -432,28 +432,6 @@ extension YouTubePlayerBar {
         self.youtubeStore?.navigationPath.append(YouTubeRoute.channel(channelId: channelId))
     }
 
-    var volumeIcon: String {
-        if self.displayedVolume == 0 {
-            "speaker.slash.fill"
-        } else if self.displayedVolume < 0.5 {
-            "speaker.wave.1.fill"
-        } else {
-            "speaker.wave.2.fill"
-        }
-    }
-
-    var displayedVolume: Double {
-        self.isAdjustingVolume ? self.volumeValue : self.youtubePlayer.volume
-    }
-
-    func toggleYouTubeVolumeOverlay() {
-        HapticService.toggle()
-        let isPresented = !self.showsVolumeOverlay
-        withAnimation(AppAnimation.quick) {
-            self.showsVolumeOverlay = isPresented
-        }
-    }
-
     func openYouTubeFullView() {
         HapticService.toggle()
         if self.youtubePlayer.surfaceLocation == .inline {

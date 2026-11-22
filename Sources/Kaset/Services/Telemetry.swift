@@ -15,13 +15,40 @@ import Foundation
 /// device identifier.
 @MainActor
 enum Telemetry {
-    /// Reuses the same Worker URL resolved by `SupportManager`.
-    private static var baseURL: URL? {
+    static let requestTimeout: TimeInterval = 10
+    static let resourceTimeout: TimeInterval = 15
+
+    private static let defaultSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = Telemetry.requestTimeout
+        configuration.timeoutIntervalForResource = Telemetry.resourceTimeout
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.urlCache = nil
+        configuration.httpShouldSetCookies = false
+        return URLSession(configuration: configuration)
+    }()
+
+    /// Reuses the same Worker URL resolved by `SupportManager` by default.
+    private static var baseURLProvider: @MainActor () -> URL? = {
         SupportManager.workerBaseURL
     }
 
+    private static var isEnabledProvider: @MainActor () -> Bool = {
+        SettingsManager.shared.telemetryEnabled
+    }
+
+    private static var nowProvider: @MainActor () -> Date = Date.init
+
+    private static var installIDProvider: @MainActor () -> String = {
+        Self.defaultInstallID
+    }
+
+    private static var transport: @Sendable (URLRequest) async throws -> (Data, URLResponse) = { request in
+        try await Self.defaultSession.data(for: request)
+    }
+
     /// Anonymous, stable-per-install id (a throwaway UUID — not the device).
-    private static let installID: String = {
+    private static let defaultInstallID: String = {
         let key = "telemetry.installID"
         let defaults = UserDefaults.standard
         if let existing = defaults.string(forKey: key) {
@@ -32,20 +59,21 @@ enum Telemetry {
         return id
     }()
 
-    /// Last time each event was sent, so an outage doesn't flood the endpoint.
+    /// Last time each debounce key was sent, so an outage doesn't flood the endpoint.
     private static var lastSent: [String: Date] = [:]
-    private static let debounce: TimeInterval = 60
+    static let debounce: TimeInterval = 60
 
     /// Reports a breakage event. No-ops when telemetry is disabled or the same
-    /// event fired within the debounce window. Never blocks the caller.
+    /// event/endpoint pair fired within the debounce window. Never blocks the caller.
     static func report(_ event: String, _ detail: [String: String] = [:]) {
-        guard SettingsManager.shared.telemetryEnabled, let base = self.baseURL else { return }
+        guard self.isEnabledProvider(), let base = baseURLProvider() else { return }
 
-        let now = Date()
-        if let previous = self.lastSent[event], now.timeIntervalSince(previous) < self.debounce {
+        let debounceKey = "\(event):\(detail["endpoint"] ?? "")"
+        let now = Self.nowProvider()
+        if let previous = self.lastSent[debounceKey], now.timeIntervalSince(previous) < Self.debounce {
             return
         }
-        self.lastSent[event] = now
+        self.lastSent[debounceKey] = now
 
         let info = Bundle.main.infoDictionary
         let payload: [String: Any] = [
@@ -53,16 +81,44 @@ enum Telemetry {
             "detail": detail,
             "app": "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))",
             "os": ProcessInfo.processInfo.operatingSystemVersionString,
-            "id": self.installID,
+            "id": Self.installIDProvider(),
         ]
         guard let httpBody = try? JSONSerialization.data(withJSONObject: payload) else { return }
 
         var request = URLRequest(url: base.appendingPathComponent("telemetry"))
         request.httpMethod = "POST"
+        request.timeoutInterval = Self.requestTimeout
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("1", forHTTPHeaderField: "X-Kaset-Telemetry")
         request.httpBody = httpBody
 
-        Task.detached { _ = try? await URLSession.shared.data(for: request) }
+        let send = Self.transport
+        Task.detached { _ = try? await send(request) }
+    }
+
+    static func configureForTesting(
+        isEnabled: @escaping @MainActor () -> Bool,
+        baseURL: @escaping @MainActor () -> URL?,
+        now: @escaping @MainActor () -> Date = Date.init,
+        installID: @escaping @MainActor () -> String = { "test-install-id" },
+        transport: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse)
+    ) {
+        self.lastSent.removeAll()
+        self.isEnabledProvider = isEnabled
+        self.baseURLProvider = baseURL
+        self.nowProvider = now
+        self.installIDProvider = installID
+        self.transport = transport
+    }
+
+    static func resetForTesting() {
+        self.lastSent.removeAll()
+        self.isEnabledProvider = { SettingsManager.shared.telemetryEnabled }
+        self.baseURLProvider = { SupportManager.workerBaseURL }
+        self.nowProvider = Date.init
+        self.installIDProvider = { Self.defaultInstallID }
+        self.transport = { request in
+            try await Self.defaultSession.data(for: request)
+        }
     }
 }

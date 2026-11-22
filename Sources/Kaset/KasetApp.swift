@@ -123,11 +123,15 @@ struct KasetApp: App {
 
         // Use mock client in UI test mode, real client otherwise
         let realClient = YTMusicClient(authService: auth, webKitManager: webkit)
-        let client: YTMusicClientProtocol = if UITestConfig.isUITestMode {
-            MockUITestYTMusicClient()
-        } else {
-            realClient
-        }
+        #if DEBUG
+            let client: YTMusicClientProtocol = if UITestConfig.isUITestMode {
+                MockUITestYTMusicClient()
+            } else {
+                realClient
+            }
+        #else
+            let client: YTMusicClientProtocol = realClient
+        #endif
 
         // Wire up dependencies
         player.setYTMusicClient(client)
@@ -186,11 +190,15 @@ struct KasetApp: App {
             }
             return YouTubeAskAccountBinding(scopeID: scopeID)
         }
-        let youtubeClient: YouTubeClientProtocol = if UITestConfig.isUITestMode {
-            MockUITestYouTubeClient()
-        } else {
-            realYouTubeClient
-        }
+        #if DEBUG
+            let youtubeClient: YouTubeClientProtocol = if UITestConfig.isUITestMode {
+                MockUITestYouTubeClient()
+            } else {
+                realYouTubeClient
+            }
+        #else
+            let youtubeClient: YouTubeClientProtocol = realYouTubeClient
+        #endif
 
         // YouTube video playback service + the one-audio-source arbiter
         let youtubePlayer = YouTubePlayerService(webKitManager: webkit)

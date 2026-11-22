@@ -2,6 +2,7 @@ import CoreAudio
 import CoreGraphics
 import Foundation
 import Observation
+import os
 
 // MARK: - EqualizerService
 
@@ -123,6 +124,7 @@ final class EqualizerService {
     // MARK: - Init
 
     private let defaults: UserDefaults
+    @ObservationIgnored private let defaultOutputListenerInstalled = OSAllocatedUnfairLock(initialState: false)
 
     /// Tests construct an isolated instance with a stub engine, stub
     /// playback probe, and a private `UserDefaults` suite; production code
@@ -144,6 +146,26 @@ final class EqualizerService {
         self.settings = Self.loadPersistedSettings(from: defaults)
         self.syncEngine()
         self.installDefaultOutputDeviceListener()
+    }
+
+    deinit {
+        let wasInstalled = self.defaultOutputListenerInstalled.withLock { installed in
+            let current = installed
+            installed = false
+            return current
+        }
+        guard wasInstalled else { return }
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        AudioObjectRemovePropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject),
+            &address,
+            nil,
+            Self.defaultOutputDeviceListener
+        )
     }
 
     // MARK: - Output device tracking
@@ -178,7 +200,9 @@ final class EqualizerService {
             nil,
             Self.defaultOutputDeviceListener
         )
-        if status != noErr {
+        if status == noErr {
+            self.defaultOutputListenerInstalled.withLock { $0 = true }
+        } else {
             self.logger.warning("failed to listen for default-output changes: \(status)")
         }
     }

@@ -29,10 +29,23 @@ SOURCES = REPO / "Sources"
 LOCALIZED_RE = re.compile(r'String\(localized:\s*"((?:[^"\\]|\\.)*)"')
 
 
+def _unescape_swift_literal(s: str) -> str:
+    return (
+        s.replace("\\\\", "\x00")
+        .replace('\\"', '"')
+        .replace("\\n", "\n")
+        .replace("\\t", "\t")
+        .replace("\x00", "\\")
+    )
+
+
 def source_keys(root: Path) -> set[str]:
     keys: set[str] = set()
     for path in root.rglob("*.swift"):
-        keys.update(LOCALIZED_RE.findall(path.read_text(encoding="utf-8", errors="ignore")))
+        for raw in LOCALIZED_RE.findall(path.read_text(encoding="utf-8", errors="ignore")):
+            if "\\(" in raw:
+                continue
+            keys.add(_unescape_swift_literal(raw))
     return keys
 
 

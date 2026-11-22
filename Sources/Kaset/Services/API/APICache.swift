@@ -22,16 +22,18 @@ final class APICache {
         let data: [String: Any]
         let timestamp: Date
         let ttl: TimeInterval
+        let byteSize: Int
         var lastAccessed: Date
 
         var isExpired: Bool {
             Date().timeIntervalSince(self.timestamp) > self.ttl
         }
 
-        init(data: [String: Any], timestamp: Date, ttl: TimeInterval) {
+        init(data: [String: Any], timestamp: Date, ttl: TimeInterval, byteSize: Int = 0) {
             self.data = data
             self.timestamp = timestamp
             self.ttl = ttl
+            self.byteSize = byteSize
             self.lastAccessed = timestamp
         }
     }
@@ -48,10 +50,19 @@ final class APICache {
     }
 
     /// Maximum number of cached entries before LRU eviction kicks in.
-    private static let maxEntries = 50
+    private static let defaultMaxEntries = 50
+
+    /// Maximum total estimated byte budget across all cached entries (16 MB).
+    private static let defaultMaxTotalBytes = 16 * 1024 * 1024
+
+    private let maxEntries: Int
+    private let maxTotalBytes: Int
 
     /// Pre-allocated dictionary with initial capacity to reduce rehashing.
     private var cache: [String: CacheEntry]
+
+    /// Current total estimated bytes stored in `cache`.
+    private(set) var totalBytes: Int = 0
 
     /// Cacheable request order is allocated before any reentrant authentication
     /// work, then claimed after the scoped cache key is known. This prevents an
@@ -60,6 +71,7 @@ final class APICache {
     private var nextWriteOrder: UInt64 = 0
     private var nextScopedInvalidationOrder: UInt64 = 0
     private var activeWriteOrders: Set<UInt64> = []
+    private var activeTicketScopedOrders: [UInt64: UInt64] = [:]
     private var latestWriteOrders: [String: UInt64] = [:]
     /// Most recent invalidation order for each cache-key prefix.
     private var latestScopedInvalidationOrders: [String: UInt64] = [:]
@@ -70,9 +82,14 @@ final class APICache {
     /// Minimum interval between automatic evictions (30 seconds).
     private static let evictionInterval: TimeInterval = 30
 
-    init() {
+    init(
+        maxEntries: Int = defaultMaxEntries,
+        maxTotalBytes: Int = defaultMaxTotalBytes
+    ) {
+        self.maxEntries = max(1, maxEntries)
+        self.maxTotalBytes = max(0, maxTotalBytes)
         // Pre-allocate capacity to avoid rehashing during normal operation
-        self.cache = Dictionary(minimumCapacity: Self.maxEntries)
+        self.cache = Dictionary(minimumCapacity: self.maxEntries)
     }
 
     /// Gets cached data if available and not expired.
@@ -80,7 +97,9 @@ final class APICache {
         guard var entry = cache[key] else { return nil }
 
         if entry.isExpired {
-            self.cache.removeValue(forKey: key)
+            if let removed = self.cache.removeValue(forKey: key) {
+                self.totalBytes = max(0, self.totalBytes - removed.byteSize)
+            }
             return nil
         }
 
@@ -91,7 +110,7 @@ final class APICache {
     }
 
     /// Stores data in the cache with the specified TTL.
-    /// Evicts least recently used entries if cache is at capacity.
+    /// Evicts least recently used entries if cache is at capacity or byte budget.
     func set(key: String, data: [String: Any], ttl: TimeInterval) {
         let now = Date()
 
@@ -101,12 +120,24 @@ final class APICache {
             self.lastEvictionTime = now
         }
 
-        // Evict LRU entries if still at capacity
-        while self.cache.count >= Self.maxEntries {
+        let byteSize = Self.estimatedByteSize(of: data)
+        if let existing = self.cache.removeValue(forKey: key) {
+            self.totalBytes = max(0, self.totalBytes - existing.byteSize)
+        }
+
+        guard byteSize <= self.maxTotalBytes else {
+            return
+        }
+
+        // Evict LRU entries if still at entry count or byte budget capacity
+        while !self.cache.isEmpty,
+              self.cache.count >= self.maxEntries || self.totalBytes + byteSize > self.maxTotalBytes
+        {
             self.evictLeastRecentlyUsed()
         }
 
-        self.cache[key] = CacheEntry(data: data, timestamp: now, ttl: ttl)
+        self.cache[key] = CacheEntry(data: data, timestamp: now, ttl: ttl, byteSize: byteSize)
+        self.totalBytes += byteSize
     }
 
     /// Key under which raw `Data` payloads are boxed inside a `CacheEntry`, so
@@ -134,6 +165,7 @@ final class APICache {
             requestOrder: self.nextWriteOrder
         )
         self.activeWriteOrders.insert(ticket.requestOrder)
+        self.activeTicketScopedOrders[ticket.requestOrder] = ticket.scopedInvalidationOrder
         return ticket
     }
 
@@ -182,6 +214,7 @@ final class APICache {
             return
         }
         self.activeWriteOrders.remove(ticket.requestOrder)
+        self.activeTicketScopedOrders.removeValue(forKey: ticket.requestOrder)
         self.pruneWriteOrderState()
     }
 
@@ -227,6 +260,7 @@ final class APICache {
     /// Invalidates all cached entries.
     func invalidateAll() {
         self.cache.removeAll()
+        self.totalBytes = 0
         self.generation &+= 1
         self.invalidateAllPendingWrites()
     }
@@ -234,6 +268,7 @@ final class APICache {
     /// Invalidates entries matching the given prefix.
     func invalidate(matching prefix: String) {
         self.cache = self.cache.filter { !$0.key.hasPrefix(prefix) }
+        self.recomputeTotalBytes()
         self.invalidatePendingWrites(matching: [prefix])
     }
 
@@ -253,6 +288,7 @@ final class APICache {
         self.cache = self.cache.filter { entry in
             !mutationPrefixes.contains { entry.key.hasPrefix($0) }
         }
+        self.recomputeTotalBytes()
         self.invalidatePendingWrites(matching: mutationPrefixes)
     }
 
@@ -267,6 +303,7 @@ final class APICache {
     /// Evicts all expired entries from the cache.
     private func evictExpiredEntries() {
         self.cache = self.cache.filter { !$0.value.isExpired }
+        self.recomputeTotalBytes()
     }
 
     /// Evicts the least recently used entry from the cache.
@@ -274,7 +311,34 @@ final class APICache {
         guard let lruKey = cache.min(by: { $0.value.lastAccessed < $1.value.lastAccessed })?.key else {
             return
         }
-        self.cache.removeValue(forKey: lruKey)
+        if let removed = self.cache.removeValue(forKey: lruKey) {
+            self.totalBytes = max(0, self.totalBytes - removed.byteSize)
+        }
+    }
+
+    private func recomputeTotalBytes() {
+        self.totalBytes = self.cache.values.reduce(0) { $0 + $1.byteSize }
+    }
+
+    private static func estimatedByteSize(of value: Any) -> Int {
+        switch value {
+        case let data as Data:
+            data.count
+        case let string as String:
+            string.utf8.count
+        case let dictionary as [String: Any]:
+            dictionary.reduce(0) { total, pair in
+                total + pair.key.utf8.count + Self.estimatedByteSize(of: pair.value)
+            }
+        case let array as [Any]:
+            array.reduce(0) { total, element in
+                total + Self.estimatedByteSize(of: element)
+            }
+        case is NSNumber, is Int, is Double, is Bool:
+            8
+        default:
+            16
+        }
     }
 
     private func isCurrent(_ reservation: WriteReservation, for key: String) -> Bool {
@@ -287,6 +351,7 @@ final class APICache {
 
     private func invalidateAllPendingWrites() {
         self.activeWriteOrders.removeAll()
+        self.activeTicketScopedOrders.removeAll()
         self.latestWriteOrders.removeAll()
         self.latestScopedInvalidationOrders.removeAll()
     }
@@ -313,8 +378,16 @@ final class APICache {
     private func pruneWriteOrderState() {
         guard let oldestActiveOrder = self.activeWriteOrders.min() else {
             self.latestWriteOrders.removeAll()
+            self.latestScopedInvalidationOrders.removeAll()
             return
         }
         self.latestWriteOrders = self.latestWriteOrders.filter { $0.value >= oldestActiveOrder }
+        if let minScopedOrder = self.activeTicketScopedOrders.values.min() {
+            self.latestScopedInvalidationOrders = self.latestScopedInvalidationOrders.filter {
+                $0.value > minScopedOrder
+            }
+        } else {
+            self.latestScopedInvalidationOrders.removeAll()
+        }
     }
 }

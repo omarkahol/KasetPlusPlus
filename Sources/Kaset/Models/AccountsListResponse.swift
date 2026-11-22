@@ -18,7 +18,7 @@ import Foundation
 /// )
 ///
 /// if let selected = response.selectedAccount {
-///     DiagnosticsLogger.log("Current account: \(selected.name)")
+///     DiagnosticsLogger.auth.info("Current account: \(selected.name)")
 /// }
 ///
 /// if response.hasMultipleAccounts {

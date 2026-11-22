@@ -35,7 +35,13 @@ extension WebKitManager {
 
     nonisolated static func authMaterial(from cookies: [HTTPCookie], domain: String, now: Date = Date()) -> AuthMaterial {
         let domainCookies = Self.cookies(cookies, matching: domain)
-        let cookieHeader = domainCookies.isEmpty ? nil : HTTPCookie.requestHeaderFields(with: domainCookies)["Cookie"]
+        let activeDomainCookies = domainCookies.filter { cookie in
+            guard let expiresDate = cookie.expiresDate else { return true }
+            return expiresDate >= now
+        }
+        let cookieHeader = activeDomainCookies.isEmpty
+            ? nil
+            : HTTPCookie.requestHeaderFields(with: activeDomainCookies)["Cookie"]
 
         // Preserve the existing secure-first semantics: if the secure auth cookie is present but expired,
         // auth is expired even if a fallback cookie also exists.
@@ -56,7 +62,7 @@ extension WebKitManager {
             cookieHeader: cookieHeader,
             sapisid: sapisid,
             totalCookieCount: cookies.count,
-            domainCookieCount: domainCookies.count
+            domainCookieCount: activeDomainCookies.count
         )
     }
 

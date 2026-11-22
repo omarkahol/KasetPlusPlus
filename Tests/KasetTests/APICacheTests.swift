@@ -320,4 +320,15 @@ struct APICacheTests {
         let instance2 = APICache.shared
         #expect(instance1 === instance2)
     }
+
+    @Test("Byte budget evicts LRU entries when exceeded")
+    func byteBudgetEvictsLRUEntries() {
+        let boundedCache = APICache(maxEntries: 50, maxTotalBytes: 50)
+        boundedCache.setData(key: "first", data: Data(repeating: 1, count: 15), ttl: 60)
+        boundedCache.setData(key: "second", data: Data(repeating: 2, count: 15), ttl: 60)
+
+        #expect(boundedCache.getData(key: "first") == nil)
+        #expect(boundedCache.getData(key: "second") != nil)
+        #expect(boundedCache.totalBytes <= 50)
+    }
 }

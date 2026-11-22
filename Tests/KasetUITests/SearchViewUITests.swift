@@ -73,9 +73,9 @@ final class SearchViewUITests: KasetUITestCase {
         searchField.click()
         searchField.typeText("test\n") // Type and press Enter
 
-        // Wait for results or loading state
-        // The search should be triggered
-        Thread.sleep(forTimeInterval: 1) // Brief wait for state change
+        // Wait for results to appear
+        let firstResult = app.buttons[TestAccessibilityID.Search.resultRow(index: 0)]
+        XCTAssertTrue(self.waitForElement(firstResult, timeout: 5))
     }
 
     // MARK: - Filter Chips
@@ -92,12 +92,8 @@ final class SearchViewUITests: KasetUITestCase {
         searchField.typeText("test\n")
 
         // Wait for filter chips (they appear after search results)
-        // Filter chips are buttons with category names
-        Thread.sleep(forTimeInterval: 2)
-
-        // Look for any filter-like buttons
         let allFilterButton = app.buttons["All"]
-        // If results exist, filters should appear
+        _ = allFilterButton.waitForExistence(timeout: 5)
     }
 
     // MARK: - Keyboard Navigation
