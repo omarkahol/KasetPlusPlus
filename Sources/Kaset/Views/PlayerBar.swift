@@ -457,18 +457,13 @@ struct PlayerBar: View { // swiftlint:disable:this type_body_length
                 }
                 .disabled(self.playerService.currentEpisode != nil)
 
-                PlayerBarIconButton(
-                    action: self.playPause,
+                PlayerBarPlayPauseButton(
+                    isPlaying: self.playerService.isPlaying,
                     accessibilityID: AccessibilityID.PlayerBar.playPauseButton,
-                    accessibilityLabel: self.playerService.isPlaying ? String(localized: "Pause") : String(localized: "Play")
-                ) {
-                    Image(systemName: self.playerService.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 20, weight: .regular))
-                        .frame(width: 12, height: 20)
-                        .foregroundStyle(.primary)
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                .compatGlassID("playPause", in: self.playerNamespace)
+                    glassID: "playPause",
+                    namespace: self.playerNamespace,
+                    action: self.playPause
+                )
 
                 PlayerBarIconButton(
                     action: self.nextTrack,
@@ -498,29 +493,17 @@ struct PlayerBar: View { // swiftlint:disable:this type_body_length
             }
             .disabled(self.playerService.currentTrack == nil)
 
-            PlayerBarIconButton(
-                action: self.toggleVolumePopover,
-                accessibilityLabel: String(localized: "Volume"),
-                accessibilityValue: "\(Int(self.displayedVolume * 100))%"
-            ) {
-                Image(systemName: self.volumeIcon)
-                    .font(.system(size: 15, weight: .regular))
-                    .frame(width: 10, height: 15)
-                    .foregroundStyle(.primary)
-                    .contentTransition(.symbolEffect(.replace))
-            }
-            .playerBarVolumeOverlay(isPresented: self.$showsVolumeOverlay) {
-                PlayerBarVolumeOverlay(
-                    value: self.$volumeValue,
-                    isAdjusting: self.$isAdjustingVolume,
-                    volumeIcon: self.volumeIcon,
-                    accent: Self.brandAccent,
-                    accessibilityIdentifier: AccessibilityID.PlayerBar.volumeSlider,
-                    onSetVolume: { newValue in
-                        self.playerService.setVolumeImmediately(newValue)
-                    }
-                )
-            }
+            PlayerBarVolumeControl(
+                volumeValue: self.$volumeValue,
+                isAdjustingVolume: self.$isAdjustingVolume,
+                showsVolumeOverlay: self.$showsVolumeOverlay,
+                currentVolume: self.playerService.volume,
+                accent: Self.brandAccent,
+                sliderAccessibilityIdentifier: AccessibilityID.PlayerBar.volumeSlider,
+                onSetVolume: { newValue in
+                    self.playerService.setVolumeImmediately(newValue)
+                }
+            )
 
             self.downloadButton
         }
@@ -1095,13 +1078,6 @@ struct PlayerBar: View { // swiftlint:disable:this type_body_length
         self.playerService.cycleRepeatMode()
     }
 
-    private func toggleVolumePopover() {
-        HapticService.toggle()
-        withAnimation(AppAnimation.quick) {
-            self.showsVolumeOverlay.toggle()
-        }
-    }
-
     private func formatTime(_ seconds: TimeInterval) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "0:00" }
         let totalSeconds = Int(seconds)
@@ -1114,20 +1090,6 @@ struct PlayerBar: View { // swiftlint:disable:this type_body_length
         } else {
             return String(format: "%d:%02d", mins, secs)
         }
-    }
-
-    private var volumeIcon: String {
-        if self.displayedVolume == 0 {
-            "speaker.slash.fill"
-        } else if self.displayedVolume < 0.5 {
-            "speaker.wave.1.fill"
-        } else {
-            "speaker.wave.2.fill"
-        }
-    }
-
-    private var displayedVolume: Double {
-        self.isAdjustingVolume ? self.volumeValue : self.playerService.volume
     }
 
     private var repeatIconName: String {

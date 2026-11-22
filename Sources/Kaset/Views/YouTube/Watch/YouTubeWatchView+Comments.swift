@@ -9,6 +9,8 @@ struct CommentThread: View {
     let comment: YouTubeComment
     let viewModel: YouTubeWatchViewModel
     let allowsActions: Bool
+    let videoDuration: TimeInterval
+    let onSeek: (TimeInterval) -> Void
 
     @State private var showsReplies = false
 
@@ -18,6 +20,7 @@ struct CommentThread: View {
                 comment: self.comment,
                 isLiked: self.viewModel.likedComments.contains(self.comment.id),
                 isDisliked: self.viewModel.dislikedComments.contains(self.comment.id),
+                duration: self.videoDuration,
                 onLike: {
                     Task {
                         await self.viewModel.likeComment(self.comment)
@@ -28,6 +31,7 @@ struct CommentThread: View {
                         await self.viewModel.dislikeComment(self.comment)
                     }
                 },
+                onSeek: self.onSeek,
                 allowsActions: self.allowsActions
             )
 
@@ -65,6 +69,7 @@ struct CommentThread: View {
                                 comment: reply,
                                 isLiked: self.viewModel.likedComments.contains(reply.id),
                                 isDisliked: self.viewModel.dislikedComments.contains(reply.id),
+                                duration: self.videoDuration,
                                 onLike: {
                                     Task {
                                         await self.viewModel.likeComment(reply)
@@ -75,6 +80,7 @@ struct CommentThread: View {
                                         await self.viewModel.dislikeComment(reply)
                                     }
                                 },
+                                onSeek: self.onSeek,
                                 allowsActions: self.allowsActions
                             )
                         }
@@ -227,11 +233,11 @@ struct CommentRow: View {
     let comment: YouTubeComment
     let isLiked: Bool
     let isDisliked: Bool
+    let duration: TimeInterval
     let onLike: () -> Void
     let onDislike: () -> Void
+    let onSeek: (TimeInterval) -> Void
     let allowsActions: Bool
-
-    @Environment(YouTubePlayerService.self) private var youtubePlayer
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -273,14 +279,14 @@ struct CommentRow: View {
                     }
                 }
 
-                Text(commentAttributedText(self.comment.text, duration: self.youtubePlayer.duration))
+                Text(commentAttributedText(self.comment.text, duration: self.duration))
                     .font(.system(size: 12))
                     .foregroundStyle(.primary)
                     .textSelection(.enabled)
                     .environment(\.openURL, OpenURLAction { url in
                         guard url.scheme == "kasetseek", let host = url.host, let seconds = Double(host)
                         else { return .systemAction }
-                        self.youtubePlayer.seek(to: seconds)
+                        self.onSeek(seconds)
                         return .handled
                     })
 

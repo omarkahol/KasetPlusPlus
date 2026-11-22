@@ -6,6 +6,7 @@ struct LoadMoreFooter: View {
     let loadingTitle: LocalizedStringResource
     var autoLoad: Bool = false
     var autoLoadTrigger = 0
+    var error: LoadingError?
     let action: @MainActor () async -> Void
 
     @State private var lastAutoLoadTrigger: Int?
@@ -21,6 +22,22 @@ struct LoadMoreFooter: View {
                     Text(self.loadingTitle)
                         .font(.callout)
                         .foregroundStyle(.secondary)
+                }
+            } else if let error {
+                HStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .foregroundStyle(.secondary)
+                    Text(error.message)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                    Button {
+                        Task { await self.action() }
+                    } label: {
+                        Label(String(localized: "Retry"), systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 }
             } else {
                 Button {
@@ -55,11 +72,12 @@ struct LoadMoreFooter: View {
     private var shouldShowLoadingIndicator: Bool {
         self.isLoading
             || self.isAutoLoadAttemptInFlight
-            || (self.autoLoad && self.lastAutoLoadTrigger != self.autoLoadTrigger)
+            || (self.autoLoad && self.error == nil && self.lastAutoLoadTrigger != self.autoLoadTrigger)
     }
 
     @MainActor private var canStartAutoLoad: Bool {
         self.autoLoad
+            && self.error == nil
             && self.isVisible
             && !self.isLoading
             && !self.isAutoLoadAttemptInFlight

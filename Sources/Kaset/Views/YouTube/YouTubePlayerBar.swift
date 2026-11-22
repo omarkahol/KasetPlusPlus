@@ -552,23 +552,16 @@ struct YouTubePlayerBar: View {
             )
             .disabled(!self.canSeek)
 
-            PlayerBarIconButton(
-                action: {
-                    HapticService.playback()
-                    self.youtubePlayer.playPause()
-                },
+            PlayerBarPlayPauseButton(
+                isPlaying: self.youtubePlayer.isPlaying,
+                isDisabled: self.youtubePlayer.currentVideo == nil,
                 accessibilityID: AccessibilityID.YouTubeContent.watchPlayPause,
-                accessibilityLabel: self.youtubePlayer.isPlaying ? String(localized: "Pause") : String(localized: "Play"),
-                icon: {
-                    Image(systemName: self.youtubePlayer.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 20, weight: .regular))
-                        .frame(width: 12, height: 20)
-                        .foregroundStyle(.primary)
-                        .contentTransition(.symbolEffect(.replace))
-                }
-            )
-            .compatGlassID("youtubePlayPause", in: self.playerNamespace)
-            .disabled(self.youtubePlayer.currentVideo == nil)
+                glassID: "youtubePlayPause",
+                namespace: self.playerNamespace
+            ) {
+                HapticService.playback()
+                self.youtubePlayer.playPause()
+            }
 
             PlayerBarIconButton(
                 action: {
@@ -585,29 +578,16 @@ struct YouTubePlayerBar: View {
             )
             .disabled(!self.canSeek)
 
-            PlayerBarIconButton(
-                action: self.toggleYouTubeVolumeOverlay,
-                accessibilityLabel: String(localized: "Volume"),
-                accessibilityValue: "\(Int(self.displayedVolume * 100))%",
-                icon: {
-                    Image(systemName: self.volumeIcon)
-                        .font(.system(size: 15, weight: .regular))
-                        .frame(width: 10, height: 15)
-                        .foregroundStyle(.primary)
-                        .contentTransition(.symbolEffect(.replace))
+            PlayerBarVolumeControl(
+                volumeValue: self.$volumeValue,
+                isAdjustingVolume: self.$isAdjustingVolume,
+                showsVolumeOverlay: self.$showsVolumeOverlay,
+                currentVolume: self.youtubePlayer.volume,
+                accent: Self.brandAccent,
+                onSetVolume: { newValue in
+                    self.youtubePlayer.volume = newValue
                 }
             )
-            .playerBarVolumeOverlay(isPresented: self.$showsVolumeOverlay) {
-                PlayerBarVolumeOverlay(
-                    value: self.$volumeValue,
-                    isAdjusting: self.$isAdjustingVolume,
-                    volumeIcon: self.volumeIcon,
-                    accent: Self.brandAccent,
-                    onSetVolume: { newValue in
-                        self.youtubePlayer.volume = newValue
-                    }
-                )
-            }
         }
     }
 

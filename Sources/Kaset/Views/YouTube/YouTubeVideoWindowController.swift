@@ -13,12 +13,16 @@ import SwiftUI
 final class YouTubeVideoWindowController {
     static let shared = YouTubeVideoWindowController()
 
-    private var window: NSWindow?
-    private var hostingView: NSHostingView<AnyView>?
+    private let lifecycle = FloatingWindowLifecycle(
+        frameAutosaveKey: "KasetYouTubeVideoWindow",
+        shouldSaveFrame: { !$0.styleMask.contains(.fullScreen) }
+    )
     private weak var youtubePlayerService: YouTubePlayerService?
-    private var isClosing = false
     private var escapeKeyMonitor: Any?
-    private let frameAutosaveKey = "KasetYouTubeVideoWindow"
+
+    private var window: NSWindow? {
+        self.lifecycle.window
+    }
 
     /// Floor for the video content area. Below roughly this size the macOS 26
     /// `NSHostingView` safe-area corner-inset recompute can raise an uncaught
@@ -42,7 +46,7 @@ final class YouTubeVideoWindowController {
         self.youtubePlayerService = youtubePlayerService
 
         if let existingWindow = self.window {
-            self.isClosing = false
+            self.lifecycle.resetClosingState()
             existingWindow.title = youtubePlayerService.currentVideo?.title ?? "YouTube"
             existingWindow.orderFront(nil)
             return
@@ -53,7 +57,6 @@ final class YouTubeVideoWindowController {
             .environment(authService)
 
         let hostingView = NSHostingView(rootView: AnyView(contentView))
-        self.hostingView = hostingView
 
         let defaultRect = NSRect(x: 0, y: 0, width: 640, height: 360)
         let window = NSWindow(
@@ -93,11 +96,11 @@ final class YouTubeVideoWindowController {
         // Harmless backstop now that nothing competes with it.
         window.contentMinSize = Self.minContentSize
         window.backgroundColor = .black
-        window.setFrameAutosaveName(self.frameAutosaveKey)
+        window.setFrameAutosaveName(self.lifecycle.frameAutosaveKey)
         window.identifier = NSUserInterfaceItemIdentifier(AccessibilityID.YouTubeContent.videoWindow)
 
-        if !window.setFrameUsingName(self.frameAutosaveKey) {
-            self.positionAtDefaultLocation(window: window)
+        if !window.setFrameUsingName(self.lifecycle.frameAutosaveKey) {
+            FloatingWindowLifecycle.positionTopRight(window: window, padding: 40)
         }
         // A saved frame from an earlier layout may not be 16:9 (or may be below
         // the floor); windowWillResize only fires for interactive resizes, so
@@ -114,15 +117,14 @@ final class YouTubeVideoWindowController {
         }
 
         window.orderFront(nil)
-        self.window = window
-        self.isClosing = false
-
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(self.windowWillClose),
-            name: NSWindow.willCloseNotification,
-            object: window
-        )
+        self.lifecycle.attach(window: window, hostingView: hostingView) { [weak self] in
+            guard let self else { return }
+            let service = self.youtubePlayerService
+            self.performCleanup()
+            if service?.surfaceLocation == .floating {
+                service?.stop()
+            }
+        }
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(self.windowDidEnterFullScreen),
@@ -228,35 +230,8 @@ final class YouTubeVideoWindowController {
 
     /// Closes the window programmatically (e.g. when docking back inline).
     func close() {
-        guard !self.isClosing, let window = self.window else { return }
-
-        self.isClosing = true
-        NotificationCenter.default.removeObserver(self, name: NSWindow.willCloseNotification, object: window)
-        // Never persist a fullscreen frame — it would restore the next
-        // pop-out at screen size instead of the user's PiP size.
-        if !window.styleMask.contains(.fullScreen) {
-            window.saveFrame(usingName: self.frameAutosaveKey)
-        }
-        self.performCleanup()
-        window.close()
-    }
-
-    /// Red-X close: closing the floating window stops video playback.
-    @objc private func windowWillClose(_ notification: Notification) {
-        guard !self.isClosing else { return }
-        self.isClosing = true
-
-        if let window = notification.object as? NSWindow,
-           !window.styleMask.contains(.fullScreen)
-        {
-            window.saveFrame(usingName: self.frameAutosaveKey)
-        }
-
-        let service = self.youtubePlayerService
-        self.performCleanup()
-
-        if service?.surfaceLocation == .floating {
-            service?.stop()
+        self.lifecycle.close {
+            self.performCleanup()
         }
     }
 
@@ -266,8 +241,8 @@ final class YouTubeVideoWindowController {
         self.returnInlineOnExitFullscreen = false
         // Remove the fullscreen observers registered in show() so they don't
         // stack on the shared singleton across show/close cycles. (The willClose
-        // observer is removed on the close paths before cleanup runs.) Scoped to
-        // the window object, mirroring how show() registered them.
+        // observer is removed by FloatingWindowLifecycle.) Scoped to the window
+        // object, mirroring how show() registered them.
         if let window = self.window {
             NotificationCenter.default.removeObserver(
                 self,
@@ -282,22 +257,6 @@ final class YouTubeVideoWindowController {
         }
         self.window?.delegate = nil
         self.resizeGuard = nil
-        self.window = nil
-        self.hostingView = nil
-        self.isClosing = false
-    }
-
-    private func positionAtDefaultLocation(window: NSWindow) {
-        guard let screen = NSScreen.main else { return }
-        let screenFrame = screen.visibleFrame
-        let windowSize = window.frame.size
-        let padding: CGFloat = 40
-
-        let origin = NSPoint(
-            x: screenFrame.maxX - windowSize.width - padding,
-            y: screenFrame.maxY - windowSize.height - padding
-        )
-        window.setFrameOrigin(origin)
     }
 }
 

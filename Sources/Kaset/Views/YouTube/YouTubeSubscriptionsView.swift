@@ -7,13 +7,23 @@ import SwiftUI
 struct YouTubeSubscriptionsView: View {
     let viewModel: YouTubeSubscriptionsViewModel
     @State private var settings = SettingsManager.shared
+    @State private var lastDearrowFetchedCount = 0
 
     private static let columns = [
         GridItem(.adaptive(minimum: 260, maximum: 380), spacing: 20, alignment: .top),
     ]
 
+    private var hasContent: Bool {
+        !self.viewModel.videos.isEmpty || !self.viewModel.channels.isEmpty
+    }
+
     var body: some View {
-        Group {
+        OfflineGatedContent(
+            hasContent: self.hasContent,
+            offlineModeMessage: String(localized: "Turn off Offline Mode to browse YouTube.")
+        ) {
+            Task { await self.viewModel.refresh() }
+        } content: {
             switch self.viewModel.loadingState {
             case .idle, .loading:
                 LoadingView()
@@ -36,11 +46,22 @@ struct YouTubeSubscriptionsView: View {
         // rebuilds the model) re-fires the load instead of leaving the fresh,
         // idle model stuck. See YouTubeHomeView for the full rationale.
         .task(id: ObjectIdentifier(self.viewModel)) {
+            self.lastDearrowFetchedCount = 0
             await self.viewModel.load()
         }
         .task(id: "\(self.viewModel.videos.count)-\(self.settings.dearrowEnabled)") {
-            guard self.settings.dearrowEnabled, !self.viewModel.videos.isEmpty else { return }
-            DearrowCache.shared.fetchBatch(for: self.viewModel.videos.map(\.videoId))
+            guard self.settings.dearrowEnabled else {
+                self.lastDearrowFetchedCount = 0
+                return
+            }
+            let videos = self.viewModel.videos
+            if videos.count < self.lastDearrowFetchedCount {
+                self.lastDearrowFetchedCount = 0
+            }
+            guard videos.count > self.lastDearrowFetchedCount else { return }
+            let newIds = videos.dropFirst(self.lastDearrowFetchedCount).map(\.videoId)
+            self.lastDearrowFetchedCount = videos.count
+            DearrowCache.shared.fetchBatch(for: newIds)
         }
     }
 
@@ -63,22 +84,28 @@ struct YouTubeSubscriptionsView: View {
                         ForEach(self.viewModel.videos) { video in
                             NavigationLink(value: YouTubeRoute.watch(video)) {
                                 VideoCard(video: video)
+                                    .equatable()
                             }
                             .buttonStyle(.interactiveCard)
-                        }
-
-                        if self.viewModel.hasMoreVideos {
-                            ProgressView()
-                                .controlSize(.small)
-                                .task(id: self.viewModel.paginationTrigger) {
-                                    await self.viewModel.loadMore()
-                                }
                         }
                     }
                     // Vertical grid: inset its resting content; the channel rail
                     // above keeps its own edge-to-edge track so it slides under
                     // the floating glass sidebar on macOS 26.
                     .padding(.horizontal, DetailContentLayout.horizontalInset)
+
+                    if self.viewModel.hasMoreVideos || self.viewModel.loadingState == .loadingMore {
+                        LoadMoreFooter(
+                            isLoading: self.viewModel.loadingState == .loadingMore,
+                            title: "Load More",
+                            loadingTitle: "Loading more...",
+                            autoLoad: true,
+                            autoLoadTrigger: self.viewModel.paginationTrigger,
+                            error: self.viewModel.paginationError
+                        ) {
+                            await self.viewModel.loadMore()
+                        }
+                    }
                 }
             }
             .padding(.vertical, 20)
@@ -94,7 +121,7 @@ struct YouTubeSubscriptionsView: View {
                 Spacer()
                     .frame(width: DetailContentLayout.horizontalInset)
 
-                HStack(spacing: 16) {
+                LazyHStack(spacing: 16) {
                     ForEach(self.viewModel.channels) { channel in
                         NavigationLink(value: YouTubeRoute.channel(channelId: channel.channelId)) {
                             VStack(spacing: 6) {

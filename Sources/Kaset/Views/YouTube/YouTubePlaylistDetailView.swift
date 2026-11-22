@@ -16,7 +16,12 @@ struct YouTubePlaylistDetailView: View {
     }
 
     var body: some View {
-        Group {
+        OfflineGatedContent(
+            hasContent: self.viewModel.detail != nil,
+            offlineModeMessage: String(localized: "Turn off Offline Mode to browse YouTube.")
+        ) {
+            Task { await self.viewModel.load() }
+        } content: {
             switch self.viewModel.loadingState {
             case .idle, .loading:
                 LoadingView()

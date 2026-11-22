@@ -11,7 +11,12 @@ struct YouTubeSearchView: View {
         VStack(spacing: 0) {
             self.searchHeader
 
-            Group {
+            OfflineGatedContent(
+                hasContent: !self.viewModel.results.isEmpty,
+                offlineModeMessage: String(localized: "Turn off Offline Mode to search YouTube.")
+            ) {
+                Task { await self.viewModel.search() }
+            } content: {
                 switch self.viewModel.loadingState {
                 case .idle:
                     self.emptyState

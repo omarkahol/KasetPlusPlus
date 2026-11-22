@@ -31,7 +31,12 @@ struct YouTubeShortsView: View {
     @State private var showsComments = false
 
     var body: some View {
-        Group {
+        OfflineGatedContent(
+            hasContent: !self.viewModel.shorts.isEmpty,
+            offlineModeMessage: String(localized: "Turn off Offline Mode to watch Shorts.")
+        ) {
+            Task { await self.viewModel.refresh() }
+        } content: {
             switch self.viewModel.loadingState {
             case .idle, .loading:
                 LoadingView()

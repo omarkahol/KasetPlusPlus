@@ -123,7 +123,7 @@ struct SingletonPlayerNavigationStateTests {
         let source = try String(
             contentsOfFile: #filePath.replacingOccurrences(
                 of: "Tests/KasetTests/SingletonPlayerNavigationStateTests.swift",
-                with: "Sources/Kaset/Views/MiniPlayerWebView.swift"
+                with: "Sources/Kaset/Views/WebPlayer/SingletonPlayerWebView.swift"
             ),
             encoding: .utf8
         )
@@ -182,7 +182,7 @@ struct SingletonPlayerNavigationStateTests {
         let source = try String(
             contentsOfFile: #filePath.replacingOccurrences(
                 of: "Tests/KasetTests/SingletonPlayerNavigationStateTests.swift",
-                with: "Sources/Kaset/Views/MiniPlayerWebView.swift"
+                with: "Sources/Kaset/Views/WebPlayer/SingletonPlayerWebView.swift"
             ),
             encoding: .utf8
         )

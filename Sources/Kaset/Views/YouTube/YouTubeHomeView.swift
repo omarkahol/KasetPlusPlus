@@ -5,43 +5,36 @@ import SwiftUI
 /// The YouTube home (recommended) feed: an adaptive grid of video cards.
 struct YouTubeHomeView: View {
     let viewModel: YouTubeHomeViewModel
-    @State private var networkMonitor = NetworkMonitor.shared
     @State private var settings = SettingsManager.shared
 
     private static let columns = [
         GridItem(.adaptive(minimum: 260, maximum: 380), spacing: 20, alignment: .top),
     ]
 
-    var body: some View {
-        Group {
-            if self.settings.isOfflineModeEnabled {
-                ErrorView(
-                    title: String(localized: "Offline Mode Enabled"),
-                    message: String(localized: "Turn off Offline Mode to browse YouTube.")
-                ) {
-                    self.settings.isOfflineModeEnabled = false
-                    Task { await self.viewModel.refresh() }
-                }
-            } else if !self.networkMonitor.isConnected {
-                ErrorView(
-                    title: String(localized: "No Connection"),
-                    message: String(localized: "Please check your internet connection and try again.")
-                ) {
-                    Task { await self.viewModel.refresh() }
-                }
-            } else {
-                VStack(spacing: 0) {
-                    // YouTube-style filter chips: "All" shows the personalized Home;
-                    // any other chip loads that topic's grid. Appears once Home loads.
-                    if !self.viewModel.chips.isEmpty {
-                        self.chipBar
-                    }
+    private var hasContent: Bool {
+        !self.viewModel.sections.isEmpty
+            || !self.viewModel.videos.isEmpty
+            || !self.viewModel.chipVideos.isEmpty
+    }
 
-                    if self.viewModel.selectedChip != nil {
-                        self.chipContent
-                    } else {
-                        self.homeContent
-                    }
+    var body: some View {
+        OfflineGatedContent(
+            hasContent: self.hasContent,
+            offlineModeMessage: String(localized: "Turn off Offline Mode to browse YouTube.")
+        ) {
+            Task { await self.viewModel.refresh() }
+        } content: {
+            VStack(spacing: 0) {
+                // YouTube-style filter chips: "All" shows the personalized Home;
+                // any other chip loads that topic's grid. Appears once Home loads.
+                if !self.viewModel.chips.isEmpty {
+                    self.chipBar
+                }
+
+                if self.viewModel.selectedChip != nil {
+                    self.chipContent
+                } else {
+                    self.homeContent
                 }
             }
         }
@@ -173,6 +166,7 @@ struct YouTubeHomeView: View {
                     ForEach(self.viewModel.chipVideos) { video in
                         NavigationLink(value: YouTubeRoute.watch(video)) {
                             VideoCard(video: video)
+                                .equatable()
                         }
                         .buttonStyle(.interactiveCard)
                     }
@@ -258,6 +252,7 @@ struct YouTubeHomeView: View {
                 // VideoCard has no intrinsic width; pin it for the horizontal
                 // LazyHStack (matches the music video card width).
                 VideoCard(video: video)
+                    .equatable()
                     .frame(width: 300)
             }
             .buttonStyle(.interactiveCard)
@@ -281,6 +276,7 @@ struct YouTubeHomeView: View {
                 ForEach(self.viewModel.videos) { video in
                     NavigationLink(value: YouTubeRoute.watch(video)) {
                         VideoCard(video: video)
+                            .equatable()
                     }
                     .buttonStyle(.interactiveCard)
                 }

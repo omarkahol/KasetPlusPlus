@@ -179,4 +179,21 @@ struct NewReleasesViewModelTests {
     func clientIsExposed() {
         #expect(self.viewModel.client is MockYTMusicClient)
     }
+
+    @Test("Refresh preserves existing sections while reloading")
+    func refreshPreservesSectionsUntilNewDataArrives() async {
+        self.mockClient.newReleasesResponse = HomeResponse(sections: [
+            TestFixtures.makeHomeSection(title: "Existing"),
+        ])
+        await self.viewModel.load()
+        #expect(self.viewModel.sections.map(\.title) == ["Existing"])
+
+        self.mockClient.shouldThrowError = YTMusicError.networkError(
+            underlying: URLError(.notConnectedToInternet)
+        )
+        await self.viewModel.refresh()
+
+        // Existing sections stay intact so OfflineBannerView can render non-destructively.
+        #expect(self.viewModel.sections.map(\.title) == ["Existing"])
+    }
 }

@@ -25,7 +25,12 @@ struct YouTubeExploreView: View {
             .padding(.bottom, 12)
             .accessibilityIdentifier(AccessibilityID.YouTubeContent.exploreCategory)
 
-            Group {
+            OfflineGatedContent(
+                hasContent: !self.viewModel.videos.isEmpty,
+                offlineModeMessage: String(localized: "Turn off Offline Mode to browse YouTube.")
+            ) {
+                Task { await self.viewModel.refresh() }
+            } content: {
                 switch self.viewModel.loadingState {
                 case .idle, .loading:
                     LoadingView()

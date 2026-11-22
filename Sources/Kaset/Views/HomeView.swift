@@ -8,18 +8,17 @@ struct HomeView: View {
     @Environment(SongLikeStatusManager.self) private var likeStatusManager
     @Environment(AuthService.self) private var authService
     @State private var navigationPath = NavigationPath()
-    @State private var networkMonitor = NetworkMonitor.shared
 
     var body: some View {
         NavigationStack(path: self.$navigationPath) {
-            Group {
-                if !self.networkMonitor.isConnected {
-                    ErrorView(
-                        title: String(localized: "No Connection"),
-                        message: String(localized: "Please check your internet connection and try again.")
-                    ) {
-                        Task { await self.viewModel.refresh() }
-                    }
+            OfflineGatedContent(
+                hasContent: !self.viewModel.sections.isEmpty,
+                offlineModeMessage: String(localized: "Turn off Offline Mode to browse music.")
+            ) {
+                Task { await self.viewModel.refresh() }
+            } content: {
+                if !self.viewModel.sections.isEmpty {
+                    self.contentView
                 } else {
                     switch self.viewModel.loadingState {
                     case .idle, .loading:
@@ -39,13 +38,11 @@ struct HomeView: View {
                 client: self.viewModel.client,
                 playerBarNavigationAction: self.playerBarNavigationAction
             )
-            .playerBarMusicNavigation(path: self.$navigationPath)
         }
-        .playerBarMusicNavigation(path: self.$navigationPath)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             PlayerBar()
-                .playerBarMusicNavigation(path: self.$navigationPath)
         }
+        .playerBarMusicNavigation(path: self.$navigationPath)
         .task(id: ObjectIdentifier(self.viewModel)) {
             if self.viewModel.loadingState == .idle {
                 await self.viewModel.load()
@@ -140,7 +137,15 @@ struct HomeView: View {
             }
             .equatable()
             .contextMenu {
-                self.contextMenuItems(for: item, in: section, at: index)
+                HomeSectionItemContextMenu(
+                    item: item,
+                    client: self.viewModel.client,
+                    playerService: self.playerService,
+                    favoritesManager: self.favoritesManager,
+                    likeStatusManager: self.likeStatusManager,
+                    openPlaylist: { self.navigationPath.append($0) },
+                    openArtist: { self.navigationPath.append($0) }
+                )
             }
         }
     }
@@ -160,144 +165,6 @@ struct HomeView: View {
                 client: self.viewModel.client,
                 playerService: self.playerService
             )
-        }
-    }
-
-    @ViewBuilder
-    private func contextMenuItems(for item: HomeSectionItem, in _: HomeSection, at _: Int) -> some View {
-        switch item {
-        case let .song(song):
-            Button {
-                Task { await self.playerService.play(song: song) }
-            } label: {
-                Label(String(localized: "Play"), systemImage: "play.fill")
-            }
-
-            Divider()
-
-            FavoritesContextMenu.menuItem(for: song, manager: self.favoritesManager)
-
-            Divider()
-
-            LikeDislikeContextMenu(song: song, likeStatusManager: self.likeStatusManager)
-
-            Divider()
-
-            StartRadioContextMenu.menuItem(for: song, playerService: self.playerService)
-
-            Divider()
-
-            ShareContextMenu.menuItem(for: song)
-
-            Divider()
-
-            AddToQueueContextMenu(song: song, playerService: self.playerService)
-
-            Divider()
-
-            DownloadSongContextMenu(song: song)
-
-            Divider()
-
-            AddToPlaylistContextMenu(song: song, client: self.viewModel.client)
-
-            Divider()
-
-            if let artist = song.artists.first(where: { $0.hasNavigableId }) {
-                NavigationLink(value: artist) {
-                    Label(String(localized: "Go to Artist"), systemImage: "person")
-                }
-            }
-
-            if let album = song.album, album.hasNavigableId {
-                let playlist = Playlist(
-                    id: album.id,
-                    title: album.title,
-                    description: nil,
-                    thumbnailURL: album.thumbnailURL ?? song.thumbnailURL,
-                    trackCount: album.trackCount,
-                    author: Artist.inline(name: album.artistsDisplay, namespace: "album-artist")
-                )
-                NavigationLink(value: playlist) {
-                    Label(String(localized: "Go to Album"), systemImage: "square.stack")
-                }
-            }
-
-        case let .album(album):
-            Button {
-                self.playItem(item, in: HomeSection(id: "", title: "", items: []), at: 0)
-            } label: {
-                Label(String(localized: "View Album"), systemImage: "square.stack")
-            }
-
-            Divider()
-
-            // Play / Play Next / Add to Queue for albums
-            Button {
-                SongActionsHelper.playAlbum(
-                    album,
-                    client: self.viewModel.client,
-                    playerService: self.playerService
-                )
-            } label: {
-                Label(String(localized: "Play"), systemImage: "play.fill")
-            }
-
-            Button {
-                SongActionsHelper.addAlbumToQueueNext(
-                    album,
-                    client: self.viewModel.client,
-                    playerService: self.playerService
-                )
-            } label: {
-                Label(String(localized: "Play Next"), systemImage: "text.insert")
-            }
-
-            Button {
-                SongActionsHelper.addAlbumToQueueLast(
-                    album,
-                    client: self.viewModel.client,
-                    playerService: self.playerService
-                )
-            } label: {
-                Label(String(localized: "Add to Queue"), systemImage: "text.append")
-            }
-
-            Divider()
-
-            FavoritesContextMenu.menuItem(for: album, manager: self.favoritesManager)
-
-            Divider()
-
-            ShareContextMenu.menuItem(for: album)
-
-        case let .playlist(playlist):
-            Button {
-                self.navigationPath.append(playlist)
-            } label: {
-                Label(String(localized: "View Playlist"), systemImage: "music.note.list")
-            }
-
-            Divider()
-
-            FavoritesContextMenu.menuItem(for: playlist, manager: self.favoritesManager)
-
-            Divider()
-
-            ShareContextMenu.menuItem(for: playlist)
-
-        case let .artist(artist):
-            Button {
-                self.navigationPath.append(artist)
-            } label: {
-                Label(String(localized: "View Artist"), systemImage: "person")
-            }
-
-            Divider()
-
-            FavoritesContextMenu.menuItem(for: artist, manager: self.favoritesManager)
-
-            ShareContextMenu.menuItem(for: artist)
         }
     }
 
