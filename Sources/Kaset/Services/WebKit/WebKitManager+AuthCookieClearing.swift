@@ -29,7 +29,20 @@ enum LiveAuthCookieStoreClearer {
     struct Operations {
         let readCookies: @MainActor () async -> [HTTPCookie]
         let deleteCookie: @MainActor (HTTPCookie) async -> Void
-        let removeAllCookies: @MainActor () async -> Void
+        let removeAllCookies: (@MainActor () async -> Void)?
+        let shouldContinue: (@MainActor () -> Bool)?
+
+        init(
+            readCookies: @escaping @MainActor () async -> [HTTPCookie],
+            deleteCookie: @escaping @MainActor (HTTPCookie) async -> Void,
+            removeAllCookies: (@MainActor () async -> Void)? = nil,
+            shouldContinue: (@MainActor () -> Bool)? = nil
+        ) {
+            self.readCookies = readCookies
+            self.deleteCookie = deleteCookie
+            self.removeAllCookies = removeAllCookies
+            self.shouldContinue = shouldContinue
+        }
     }
 
     static func clear(
@@ -37,9 +50,15 @@ enum LiveAuthCookieStoreClearer {
         operations: Operations
     ) async -> LiveAuthCookieClearResult {
         for _ in 0 ..< max(maximumDeletePasses, 0) {
+            guard operations.shouldContinue?() ?? true else {
+                return LiveAuthCookieClearResult(didClear: false, usedCookieStoreFallback: false)
+            }
             let cookies = await operations.readCookies()
             for cookie in cookies where KeychainCookieStorage.isLoginSessionCookie(cookie) {
                 await operations.deleteCookie(cookie)
+            }
+            guard operations.shouldContinue?() ?? true else {
+                return LiveAuthCookieClearResult(didClear: false, usedCookieStoreFallback: false)
             }
             let remainingCookies = await operations.readCookies()
             if !remainingCookies.contains(where: KeychainCookieStorage.isLoginSessionCookie) {
@@ -51,7 +70,13 @@ enum LiveAuthCookieStoreClearer {
             await Task.yield()
         }
 
-        await operations.removeAllCookies()
+        guard operations.shouldContinue?() ?? true,
+              let removeAllCookies = operations.removeAllCookies
+        else {
+            return LiveAuthCookieClearResult(didClear: false, usedCookieStoreFallback: false)
+        }
+
+        await removeAllCookies()
         let remainingCookies = await operations.readCookies()
         return LiveAuthCookieClearResult(
             didClear: !remainingCookies.contains(where: KeychainCookieStorage.isLoginSessionCookie),

@@ -209,15 +209,24 @@ final class WebKitManager: NSObject, WebKitManagerProtocol {
             self.extensionContexts[id] = context
 
             for permission in webExtension.requestedPermissions {
-                context.setPermissionStatus(.grantedExplicitly, for: permission)
+                let status: WKWebExtensionContext.PermissionStatus = Self.isAllowedExtensionPermission(permission)
+                    ? .grantedExplicitly
+                    : .deniedExplicitly
+                context.setPermissionStatus(status, for: permission)
             }
 
             for matchPattern in webExtension.requestedPermissionMatchPatterns {
-                context.setPermissionStatus(.grantedExplicitly, for: matchPattern)
+                let status: WKWebExtensionContext.PermissionStatus = Self.isAllowedExtensionMatchPattern(matchPattern)
+                    ? .grantedExplicitly
+                    : .deniedExplicitly
+                context.setPermissionStatus(status, for: matchPattern)
             }
 
             for matchPattern in Self.contentScriptMatchPatterns(from: webExtension.manifest) {
-                context.setPermissionStatus(.grantedExplicitly, for: matchPattern)
+                let status: WKWebExtensionContext.PermissionStatus = Self.isAllowedExtensionMatchPattern(matchPattern)
+                    ? .grantedExplicitly
+                    : .deniedExplicitly
+                context.setPermissionStatus(status, for: matchPattern)
             }
 
             try self.webExtensionController.load(context)
@@ -227,6 +236,7 @@ final class WebKitManager: NSObject, WebKitManagerProtocol {
             self.logger.info("Loaded extension \(webExtension.displayName ?? url.lastPathComponent) (\(webExtension.version ?? "?")). Options: \(context.optionsPageURL?.absoluteString ?? "none")")
         } catch {
             self.logger.error("Failed to load extension at \(url.path): \(error.localizedDescription)")
+            Telemetry.report("webkit.extension_load_failed")
         }
     }
 
@@ -247,6 +257,38 @@ final class WebKitManager: NSObject, WebKitManagerProtocol {
         }
 
         return patterns
+    }
+
+    private static let allowedExtensionPermissions: Set<WKWebExtension.Permission> = [
+        .storage,
+        .unlimitedStorage,
+        .declarativeNetRequest,
+        .declarativeNetRequestFeedback,
+        .activeTab,
+        .scripting,
+        .alarms,
+    ]
+
+    private static let allowedExtensionHostSuffixes: [String] = [
+        "youtube.com",
+        "youtu.be",
+        "youtube-nocookie.com",
+        "googlevideo.com",
+        "ytimg.com",
+        "sponsor.ajay.app",
+        "dearrow.ajay.app",
+        "returnyoutubedislikeapi.com",
+    ]
+
+    static func isAllowedExtensionPermission(_ permission: WKWebExtension.Permission) -> Bool {
+        self.allowedExtensionPermissions.contains(permission)
+    }
+
+    static func isAllowedExtensionMatchPattern(_ pattern: WKWebExtension.MatchPattern) -> Bool {
+        guard !pattern.matchesAllURLs, !pattern.matchesAllHosts, let host = pattern.host?.lowercased(), !host.isEmpty else { return false }
+        return Self.allowedExtensionHostSuffixes.contains { suffix in
+            host == suffix || host.hasSuffix("." + suffix)
+        }
     }
 
     /// Creates a WebView configuration using the shared persistent data store by default.
@@ -674,6 +716,7 @@ extension WebKitManager {
         }
 
         self.logger.error("Session identity switch could not be verified")
+        Telemetry.report("auth.session_switch_failed")
         throw SessionSwitchError.identityNotApplied(expectedBrandId: expectedBrandId)
     }
 

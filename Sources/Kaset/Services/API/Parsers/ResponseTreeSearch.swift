@@ -50,23 +50,40 @@ enum ResponseTreeSearch {
 
     static func dictionaries(named key: String, in value: Any) -> [[String: Any]] {
         var matches: [[String: Any]] = []
+        Self.collectDictionaries(named: key, in: value, into: &matches)
+        return matches
+    }
+
+    private static func collectDictionaries(
+        named key: String,
+        in value: Any,
+        into matches: inout [[String: Any]]
+    ) {
         if let dictionary = value as? [String: Any] {
             if let match = dictionary[key] as? [String: Any] {
                 matches.append(match)
             }
             for child in dictionary.values {
-                matches.append(contentsOf: self.dictionaries(named: key, in: child))
+                Self.collectDictionaries(named: key, in: child, into: &matches)
             }
         } else if let array = value as? [Any] {
             for child in array {
-                matches.append(contentsOf: self.dictionaries(named: key, in: child))
+                Self.collectDictionaries(named: key, in: child, into: &matches)
             }
         }
-        return matches
     }
 
     static func dictionaries(namedOneOf keys: Set<String>, in value: Any) -> [(key: String, dictionary: [String: Any])] {
         var matches: [(key: String, dictionary: [String: Any])] = []
+        Self.collectDictionaries(namedOneOf: keys, in: value, into: &matches)
+        return matches
+    }
+
+    private static func collectDictionaries(
+        namedOneOf keys: Set<String>,
+        in value: Any,
+        into matches: inout [(key: String, dictionary: [String: Any])]
+    ) {
         if let dictionary = value as? [String: Any] {
             for key in keys {
                 if let match = dictionary[key] as? [String: Any] {
@@ -74,14 +91,13 @@ enum ResponseTreeSearch {
                 }
             }
             for child in dictionary.values {
-                matches.append(contentsOf: self.dictionaries(namedOneOf: keys, in: child))
+                self.collectDictionaries(namedOneOf: keys, in: child, into: &matches)
             }
         } else if let array = value as? [Any] {
             for child in array {
-                matches.append(contentsOf: self.dictionaries(namedOneOf: keys, in: child))
+                Self.collectDictionaries(namedOneOf: keys, in: child, into: &matches)
             }
         }
-        return matches
     }
 
     static func containsKey(_ key: String, in value: Any) -> Bool {

@@ -8,7 +8,7 @@ final class GitHubClient {
     static let shared = GitHubClient()
 
     private let restBase = "https://api.github.com"
-    private let graphQLURL = URL(string: "https://api.github.com/graphql")!
+    private let graphQLURLString = "https://api.github.com/graphql"
     private let owner = GitHubConfig.owner
     private let repo = GitHubConfig.repo
 
@@ -25,7 +25,9 @@ final class GitHubClient {
         let path = "/repos/\(self.owner)/\(self.repo)/issues?state=\(state)&per_page=40&sort=created&direction=desc"
         let data = try await self.rest(path)
         let items = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] ?? []
-        return items.compactMap(Self.issue(from:)).filter { _ in true }
+        return items
+            .filter { $0["pull_request"] == nil }
+            .compactMap(Self.issue(from:))
     }
 
     func createIssue(title: String, body: String, labels: [String]) async throws -> GitHubIssue {
@@ -167,8 +169,15 @@ final class GitHubClient {
 
     // MARK: - Transport
 
+    private static func makeURL(_ string: String) throws -> URL {
+        guard let url = URL(string: string) else {
+            throw GitHubError.requestFailed(0)
+        }
+        return url
+    }
+
     private func rest(_ path: String, method: String = "GET", body: Data? = nil) async throws -> Data {
-        var request = URLRequest(url: URL(string: self.restBase + path)!)
+        var request = try URLRequest(url: Self.makeURL(self.restBase + path))
         request.httpMethod = method
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
@@ -192,7 +201,7 @@ final class GitHubClient {
 
     private func graphQL(_ query: String, variables: [String: Any]) async throws -> [String: Any] {
         guard let token else { throw GitHubError.notAuthenticated }
-        var request = URLRequest(url: self.graphQLURL)
+        var request = try URLRequest(url: Self.makeURL(self.graphQLURLString))
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

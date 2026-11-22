@@ -298,7 +298,6 @@ enum CookieArchiveRestorePolicy {
         } else {
             UserDefaults.standard.set(true, forKey: self.invalidatedKey)
         }
-        _ = UserDefaults.standard.synchronize()
         return CookieRestorePolicyStorage.save(allowed)
     }
 }

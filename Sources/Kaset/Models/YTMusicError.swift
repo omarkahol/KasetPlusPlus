@@ -24,22 +24,22 @@ enum YTMusicError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .authExpired:
-            return "Your session has expired. Please sign in again."
+            return String(localized: "Your session has expired. Please sign in again.")
         case .notAuthenticated:
-            return "You're not signed in. Please sign in to continue."
+            return String(localized: "You're not signed in. Please sign in to continue.")
         case let .networkError(underlying):
-            return "Network error: \(underlying.localizedDescription)"
+            return String(localized: "Network error: \(underlying.localizedDescription)")
         case let .parseError(message):
-            return "Failed to parse response: \(message)"
+            return String(localized: "Failed to parse response: \(message)")
         case let .apiError(message, code):
             if let code {
-                return "API error (\(code)): \(message)"
+                return String(localized: "API error (\(code)): \(message)")
             }
-            return "API error: \(message)"
+            return String(localized: "API error: \(message)")
         case let .playbackError(message):
-            return "Playback error: \(message)"
+            return String(localized: "Playback error: \(message)")
         case let .invalidInput(message):
-            return "Invalid input: \(message)"
+            return String(localized: "Invalid input: \(message)")
         case let .unknown(message):
             return message
         }
@@ -48,17 +48,17 @@ enum YTMusicError: LocalizedError {
     var recoverySuggestion: String? {
         switch self {
         case .authExpired, .notAuthenticated:
-            "Sign in to your YouTube Music account."
+            String(localized: "Sign in to your YouTube Music account.")
         case .networkError:
-            "Check your internet connection and try again."
+            String(localized: "Check your internet connection and try again.")
         case .parseError, .apiError:
-            "Try again. If the problem persists, the service may be temporarily unavailable."
+            String(localized: "Try again. If the problem persists, the service may be temporarily unavailable.")
         case .playbackError:
-            "Try playing a different track."
+            String(localized: "Try playing a different track.")
         case .invalidInput:
-            "Please check the input and try again."
+            String(localized: "Please check the input and try again.")
         case .unknown:
-            "Try again later."
+            String(localized: "Try again later.")
         }
     }
 
@@ -108,19 +108,19 @@ enum YTMusicError: LocalizedError {
     var userFriendlyTitle: String {
         switch self {
         case .authExpired, .notAuthenticated:
-            "Authentication Required"
+            String(localized: "Authentication Required")
         case .networkError:
-            "Connection Error"
+            String(localized: "Connection Error")
         case .apiError:
-            "Server Error"
+            String(localized: "Server Error")
         case .parseError:
-            "Data Error"
+            String(localized: "Data Error")
         case .playbackError:
-            "Playback Error"
+            String(localized: "Playback Error")
         case .invalidInput:
-            "Invalid Input"
+            String(localized: "Invalid Input")
         case .unknown:
-            "Error"
+            String(localized: "Error")
         }
     }
 
@@ -128,21 +128,21 @@ enum YTMusicError: LocalizedError {
     var userFriendlyMessage: String {
         switch self {
         case .authExpired:
-            "Your session has expired. Please sign in again."
+            String(localized: "Your session has expired. Please sign in again.")
         case .notAuthenticated:
-            "Please sign in to access this content."
+            String(localized: "Please sign in to access this content.")
         case .networkError:
-            "Unable to connect. Please check your internet connection."
+            String(localized: "Unable to connect. Please check your internet connection.")
         case let .apiError(_, code):
             if let code {
-                "Something went wrong (Error \(code))."
+                String(localized: "Something went wrong (Error \(code)).")
             } else {
-                "Something went wrong. Please try again."
+                String(localized: "Something went wrong. Please try again.")
             }
         case .parseError:
-            "Unable to load content. Please try again."
+            String(localized: "Unable to load content. Please try again.")
         case .playbackError:
-            "Unable to play this track. Try a different one."
+            String(localized: "Unable to play this track. Try a different one.")
         case let .invalidInput(message):
             message
         case let .unknown(message):

@@ -224,6 +224,7 @@ final class CookieArchiveManager {
         let didRestore = restoredState.matches(expectedState)
         guard didRestore else {
             self.logger.error("✗ Failed to restore auth cookies - Keychain data may be corrupted")
+            Telemetry.report("auth.cookie_restore_failed", ["reason": "verification_mismatch"])
             return false
         }
         self.logger.info("✓ Auth cookies restored from Keychain (\(cookies.count) total cookies)")
@@ -261,28 +262,29 @@ final class CookieArchiveManager {
         )
         if !didInvalidateRestore || !didClearLiveCookies {
             self.logger.error("Failed to fully quarantine an invalid authentication-cookie restore")
+            Telemetry.report("auth.cookie_restore_failed", ["reason": "quarantine_failed"])
         }
         return didInvalidateRestore && didClearLiveCookies
     }
 
     private func clearLiveLoginSessionCookies(expectedGeneration: UInt64) async -> Bool {
-        for _ in 0 ..< 3 {
-            guard self.canContinueAuthCookieOperation(expectedGeneration: expectedGeneration) else { return false }
-            let liveCookies = await self.dataStore.httpCookieStore.allCookies()
-            for cookie in liveCookies where KeychainCookieStorage.isLoginSessionCookie(cookie) {
-                await self.dataStore.httpCookieStore.deleteCookie(cookie)
-            }
-            guard self.canContinueAuthCookieOperation(expectedGeneration: expectedGeneration) else { return false }
-            let remainingCookies = await self.dataStore.httpCookieStore.allCookies()
-            if !remainingCookies.contains(where: KeychainCookieStorage.isLoginSessionCookie) {
-                return true
-            }
-            await Task.yield()
+        let result = await LiveAuthCookieStoreClearer.clear(
+            operations: LiveAuthCookieStoreClearer.Operations(
+                readCookies: {
+                    await self.dataStore.httpCookieStore.allCookies()
+                },
+                deleteCookie: { cookie in
+                    await self.dataStore.httpCookieStore.deleteCookie(cookie)
+                },
+                shouldContinue: {
+                    self.canContinueAuthCookieOperation(expectedGeneration: expectedGeneration)
+                }
+            )
+        )
+        if !result.didClear, self.canContinueAuthCookieOperation(expectedGeneration: expectedGeneration) {
+            self.logger.error("Could not clear live login-session cookies from WebKit")
         }
-
-        guard self.canContinueAuthCookieOperation(expectedGeneration: expectedGeneration) else { return false }
-        self.logger.error("Could not clear live login-session cookies from WebKit")
-        return false
+        return result.didClear
     }
 
     private func canContinueAuthCookieOperation(expectedGeneration: UInt64) -> Bool {

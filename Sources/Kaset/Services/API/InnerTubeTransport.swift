@@ -172,6 +172,14 @@ final class InnerTubeAuthProvider {
     }
 }
 
+// MARK: - SendableJSONDictionary
+
+/// Transfers freshly deserialized Foundation JSON dictionaries across actor boundaries
+/// under Swift 6 strict concurrency.
+struct SendableJSONDictionary: @unchecked Sendable {
+    let value: [String: Any]
+}
+
 // MARK: - InnerTubeTransport
 
 /// Shared transport, context building, and in-flight read coalescing for InnerTube clients.
@@ -183,12 +191,12 @@ final class InnerTubeTransport {
     }
 
     @MainActor
-    private final class InFlightJSONRequest {
+    private final class InFlightRequest<Value> {
         let id = UUID()
         let generation: Int
         var task: Task<Void, Never>?
         var waiters: [Waiter] = []
-        var result: Result<[String: Any], Error>?
+        var result: Result<Value, Error>?
 
         init(generation: Int) {
             self.generation = generation
@@ -199,7 +207,8 @@ final class InnerTubeTransport {
     let authProvider: InnerTubeAuthProvider
     let session: URLSession
     private let logger = DiagnosticsLogger.api
-    private var inFlightJSONRequests: [String: InFlightJSONRequest] = [:]
+    private var inFlightJSONRequests: [String: InFlightRequest<[String: Any]>] = [:]
+    private var inFlightDataRequests: [String: InFlightRequest<Data>] = [:]
 
     init(
         profile: InnerTubeClientProfile,
@@ -213,6 +222,105 @@ final class InnerTubeTransport {
 
     func clearInFlightRequests() {
         self.inFlightJSONRequests.removeAll()
+        self.inFlightDataRequests.removeAll()
+    }
+
+    /// Executes an InnerTube JSON request with shared cache-ticket fencing,
+    /// optional retry, and in-flight read coalescing.
+    func request(
+        _ endpoint: String,
+        body: [String: Any],
+        cache: APICache,
+        ttl: TimeInterval? = nil,
+        retry: Bool = true,
+        bypassCache: Bool = false,
+        authPolicy: InnerTubeAuthPolicy,
+        allowGuestAuthentication: Bool = false,
+        brandId: String? = nil,
+        cacheKeyPrefix: String = "",
+        cacheScope: @MainActor (_ authenticated: Bool) -> String,
+        perform: (@MainActor (_ endpoint: String, _ fullBody: [String: Any], _ requestAuth: InnerTubeAuthHeaders) async throws -> [String: Any])? = nil
+    ) async throws -> [String: Any] {
+        // Capture cache generation and logical request order before any auth or
+        // network await so stale responses cannot win after reentrant work.
+        let cacheGeneration = cache.generation
+        let cacheWriteTicket = ttl.flatMap { _ in
+            cache.prepareWrite(cacheGeneration: cacheGeneration)
+        }
+        defer {
+            if let cacheWriteTicket {
+                cache.finishWrite(cacheWriteTicket)
+            }
+        }
+
+        let requestAuth = try await self.authProvider.buildRequestHeaders(
+            authPolicy: authPolicy,
+            allowGuestAuthentication: allowGuestAuthentication
+        )
+
+        var fullBody = body
+        fullBody["context"] = self.buildContext(
+            authenticated: requestAuth.authenticated,
+            brandId: brandId
+        )
+
+        let cacheKey: String? = ttl.map { _ in
+            let scope = cacheScope(requestAuth.authenticated)
+            return APICache.stableCacheKey(
+                endpoint: cacheKeyPrefix + endpoint,
+                body: fullBody,
+                brandId: scope
+            )
+        }
+
+        if let cacheKey {
+            self.logger.debug("Request \(cacheKeyPrefix)\(endpoint): cacheKey=\(cacheKey)")
+            if !bypassCache, let cached = cache.get(key: cacheKey) {
+                self.logger.debug("Cache hit for \(cacheKeyPrefix)\(endpoint)")
+                return cached
+            }
+        }
+
+        let cacheWrite = cacheKey.flatMap { key in
+            cacheWriteTicket.flatMap { cache.beginWrite(for: key, ticket: $0) }
+        }
+
+        let executeNetworkRequest: @MainActor () async throws -> [String: Any] = { [self] in
+            let performRequest = perform ?? { endpoint, fullBody, requestAuth in
+                try await self.performRequest(endpoint, fullBody: fullBody, requestAuth: requestAuth)
+            }
+            let json: [String: Any] = if retry {
+                try await RetryPolicy.default.execute {
+                    try await performRequest(endpoint, fullBody, requestAuth)
+                }
+            } else {
+                try await performRequest(endpoint, fullBody, requestAuth)
+            }
+
+            if let ttl, let cacheKey, let cacheWrite {
+                cache.setIfCurrent(
+                    key: cacheKey,
+                    data: json,
+                    ttl: ttl,
+                    reservation: cacheWrite
+                )
+            }
+            return json
+        }
+
+        if let cacheKey, !bypassCache {
+            return try await self.coalesceJSONRequest(
+                cacheKey: cacheKey,
+                generation: cacheGeneration,
+                operation: executeNetworkRequest
+            )
+        }
+
+        return try await executeNetworkRequest()
+    }
+
+    private struct UncheckedKeyPath<Root, Value>: @unchecked Sendable {
+        let keyPath: ReferenceWritableKeyPath<Root, Value>
     }
 
     /// Coalesces identical concurrent cacheable JSON read requests by cache key.
@@ -221,27 +329,55 @@ final class InnerTubeTransport {
         generation: Int,
         operation: @MainActor @escaping () async throws -> [String: Any]
     ) async throws -> [String: Any] {
+        try await self.coalesceRequest(
+            cacheKey: cacheKey,
+            generation: generation,
+            storage: UncheckedKeyPath(keyPath: \.inFlightJSONRequests),
+            operation: operation
+        )
+    }
+
+    /// Coalesces identical concurrent cacheable raw-data read requests by cache key.
+    func coalesceDataRequest(
+        cacheKey: String,
+        generation: Int,
+        operation: @MainActor @escaping () async throws -> Data
+    ) async throws -> Data {
+        try await self.coalesceRequest(
+            cacheKey: cacheKey,
+            generation: generation,
+            storage: UncheckedKeyPath(keyPath: \.inFlightDataRequests),
+            operation: operation
+        )
+    }
+
+    private func coalesceRequest<Value>(
+        cacheKey: String,
+        generation: Int,
+        storage: UncheckedKeyPath<InnerTubeTransport, [String: InFlightRequest<Value>]>,
+        operation: @MainActor @escaping () async throws -> Value
+    ) async throws -> Value {
         try Task.checkCancellation()
 
-        let entry: InFlightJSONRequest
-        if let existing = self.inFlightJSONRequests[cacheKey], existing.generation == generation {
+        let entry: InFlightRequest<Value>
+        if let existing = self[keyPath: storage.keyPath][cacheKey], existing.generation == generation {
             self.logger.debug("Coalescing in-flight \(self.profile.logLabel) request for key \(cacheKey)")
             entry = existing
         } else {
-            let newEntry = InFlightJSONRequest(generation: generation)
-            self.inFlightJSONRequests[cacheKey] = newEntry
+            let newEntry = InFlightRequest<Value>(generation: generation)
+            self[keyPath: storage.keyPath][cacheKey] = newEntry
             entry = newEntry
 
             newEntry.task = Task { @MainActor in
-                let result: Result<[String: Any], Error>
+                let result: Result<Value, Error>
                 do {
                     result = try await .success(operation())
                 } catch {
                     result = .failure(error)
                 }
 
-                if self.inFlightJSONRequests[cacheKey]?.id == newEntry.id {
-                    self.inFlightJSONRequests.removeValue(forKey: cacheKey)
+                if self[keyPath: storage.keyPath][cacheKey]?.id == newEntry.id {
+                    self[keyPath: storage.keyPath].removeValue(forKey: cacheKey)
                 }
                 newEntry.result = result
                 let waiters = newEntry.waiters
@@ -255,10 +391,10 @@ final class InnerTubeTransport {
         if entry.result == nil {
             let waiterID = UUID()
             try await withTaskCancellationHandler {
-                try await self.awaitEntry(entry, waiterID: waiterID, cacheKey: cacheKey)
+                try await self.awaitEntry(entry, waiterID: waiterID, cacheKey: cacheKey, storage: storage)
             } onCancel: {
                 Task { @MainActor in
-                    self.cancelWaiter(id: waiterID, for: entry, cacheKey: cacheKey)
+                    self.cancelWaiter(id: waiterID, for: entry, cacheKey: cacheKey, storage: storage)
                 }
             }
         }
@@ -269,15 +405,16 @@ final class InnerTubeTransport {
         return try result.get()
     }
 
-    private func awaitEntry(
-        _ entry: InFlightJSONRequest,
+    private func awaitEntry<Value>(
+        _ entry: InFlightRequest<Value>,
         waiterID: UUID,
-        cacheKey: String
+        cacheKey: String,
+        storage: UncheckedKeyPath<InnerTubeTransport, [String: InFlightRequest<Value>]>
     ) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             if Task.isCancelled {
                 continuation.resume(throwing: CancellationError())
-                self.cancelInFlightEntryIfAbandoned(entry, cacheKey: cacheKey)
+                self.cancelInFlightEntryIfAbandoned(entry, cacheKey: cacheKey, storage: storage)
                 return
             }
             if entry.result != nil {
@@ -288,21 +425,30 @@ final class InnerTubeTransport {
         }
     }
 
-    private func cancelWaiter(id waiterID: UUID, for entry: InFlightJSONRequest, cacheKey: String) {
+    private func cancelWaiter<Value>(
+        id waiterID: UUID,
+        for entry: InFlightRequest<Value>,
+        cacheKey: String,
+        storage: UncheckedKeyPath<InnerTubeTransport, [String: InFlightRequest<Value>]>
+    ) {
         guard let index = entry.waiters.firstIndex(where: { $0.id == waiterID }) else {
             return
         }
         let waiter = entry.waiters.remove(at: index)
         waiter.continuation.resume(throwing: CancellationError())
-        self.cancelInFlightEntryIfAbandoned(entry, cacheKey: cacheKey)
+        self.cancelInFlightEntryIfAbandoned(entry, cacheKey: cacheKey, storage: storage)
     }
 
-    private func cancelInFlightEntryIfAbandoned(_ entry: InFlightJSONRequest, cacheKey: String) {
+    private func cancelInFlightEntryIfAbandoned<Value>(
+        _ entry: InFlightRequest<Value>,
+        cacheKey: String,
+        storage: UncheckedKeyPath<InnerTubeTransport, [String: InFlightRequest<Value>]>
+    ) {
         guard entry.waiters.isEmpty, entry.result == nil else {
             return
         }
-        if self.inFlightJSONRequests[cacheKey]?.id == entry.id {
-            self.inFlightJSONRequests.removeValue(forKey: cacheKey)
+        if self[keyPath: storage.keyPath][cacheKey]?.id == entry.id {
+            self[keyPath: storage.keyPath].removeValue(forKey: cacheKey)
         }
         entry.task?.cancel()
     }
@@ -345,6 +491,16 @@ final class InnerTubeTransport {
         ]
     }
 
+    static func parseOffMain<T: Sendable>(
+        _ data: [String: Any],
+        parse: @Sendable @escaping ([String: Any]) throws -> T
+    ) async throws -> T {
+        let box = SendableJSONDictionary(value: data)
+        return try await Task.detached(priority: .userInitiated) {
+            try parse(box.value)
+        }.value
+    }
+
     func performRequest(
         _ endpoint: String,
         fullBody: [String: Any],
@@ -358,7 +514,14 @@ final class InnerTubeTransport {
             queryItems: queryItems
         )
 
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        let parsed = try await Task.detached(priority: .userInitiated) { () -> SendableJSONDictionary? in
+            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                return nil
+            }
+            return SendableJSONDictionary(value: json)
+        }.value
+
+        guard let json = parsed?.value else {
             if let telemetryPrefix = self.profile.telemetryPrefix {
                 Telemetry.report("\(telemetryPrefix).parse_fail", ["endpoint": endpoint])
             }
@@ -448,28 +611,55 @@ final class InnerTubeTransport {
         request: URLRequest,
         session: URLSession
     ) async throws -> NetworkResult {
-        do {
-            let (data, response) = try await session.data(for: request)
+        let maxRateLimitRetries = 2
 
-            guard let httpResponse = response as? HTTPURLResponse else {
-                return .networkError(URLError(.badServerResponse))
+        for attempt in 0 ... maxRateLimitRetries {
+            do {
+                let (data, response) = try await session.data(for: request)
+
+                guard let httpResponse = response as? HTTPURLResponse else {
+                    return .networkError(URLError(.badServerResponse))
+                }
+
+                if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 {
+                    return .authError(statusCode: httpResponse.statusCode)
+                }
+
+                if httpResponse.statusCode == 429 {
+                    if attempt < maxRateLimitRetries {
+                        let delay = Self.rateLimitDelay(from: httpResponse, attempt: attempt)
+                        try await Task.sleep(for: .seconds(delay))
+                        continue
+                    }
+                    return .httpError(statusCode: 429)
+                }
+
+                guard (200 ... 299).contains(httpResponse.statusCode) else {
+                    return .httpError(statusCode: httpResponse.statusCode)
+                }
+
+                return .success(data)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch let error as URLError where error.code == .cancelled {
+                throw CancellationError()
+            } catch {
+                return .networkError(error)
             }
-
-            if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 {
-                return .authError(statusCode: httpResponse.statusCode)
-            }
-
-            guard (200 ... 299).contains(httpResponse.statusCode) else {
-                return .httpError(statusCode: httpResponse.statusCode)
-            }
-
-            return .success(data)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch let error as URLError where error.code == .cancelled {
-            throw CancellationError()
-        } catch {
-            return .networkError(error)
         }
+
+        return .httpError(statusCode: 429)
+    }
+
+    // swiftlint:disable:next modifier_order
+    private nonisolated static func rateLimitDelay(from response: HTTPURLResponse, attempt: Int) -> TimeInterval {
+        if let retryAfter = response.value(forHTTPHeaderField: "Retry-After")?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           let seconds = TimeInterval(retryAfter),
+           seconds > 0
+        {
+            return min(max(seconds, 0.5), 30.0)
+        }
+        return min(2.0 * pow(2.0, Double(attempt)), 30.0)
     }
 }
