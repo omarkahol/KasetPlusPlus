@@ -396,16 +396,15 @@ actor InnerTubeStreamResolver {
     }
 }
 
-// MARK: - DirectStreamResolver
+// MARK: - BaseDirectStreamResolver
 
-/// Resolves direct audio stream URLs via YouTube's InnerTube player API for low-latency native streaming.
+/// Shared parameterized resolver and bounded LRU + TTL cache backed by `InnerTubeStreamResolver`.
 @MainActor
-final class DirectStreamResolver {
-    static let shared = DirectStreamResolver()
-
-    private struct CachedURL {
+class BaseDirectStreamResolver {
+    struct CachedURL {
         let url: URL
         let expirationDate: Date
+        var lastAccessedOrder: UInt64
     }
 
     private struct InFlightResolution {
@@ -414,32 +413,52 @@ final class DirectStreamResolver {
         let timeoutSeconds: TimeInterval
     }
 
-    /// In-memory cache of resolved stream URLs with expiration (default 3 hours TTL).
+    let defaultTimeoutSeconds: TimeInterval
+    let prefetchTimeoutSeconds: TimeInterval
+    let maxCacheEntries: Int
+    let prewarmsHLSManifest: Bool
+
+    private let streamResolver: InnerTubeStreamResolver
+    private let now: () -> Date
     private var cache: [String: CachedURL] = [:]
+    private var accessCounter: UInt64 = 0
     private var inFlightTasks: [String: InFlightResolution] = [:]
 
-    private init() {}
+    init(
+        defaultTimeoutSeconds: TimeInterval,
+        prefetchTimeoutSeconds: TimeInterval,
+        maxCacheEntries: Int = 200,
+        prewarmsHLSManifest: Bool = false,
+        streamResolver: InnerTubeStreamResolver = .shared,
+        now: @escaping () -> Date = Date.init
+    ) {
+        self.defaultTimeoutSeconds = defaultTimeoutSeconds
+        self.prefetchTimeoutSeconds = prefetchTimeoutSeconds
+        self.maxCacheEntries = max(1, maxCacheEntries)
+        self.prewarmsHLSManifest = prewarmsHLSManifest
+        self.streamResolver = streamResolver
+        self.now = now
+    }
 
     /// Returns a cached direct stream URL synchronously if one is present and unexpired.
     func cachedStreamURL(for videoId: String) -> URL? {
-        guard let cached = self.cache[videoId], cached.expirationDate > Date() else {
+        guard var cached = self.cache[videoId] else {
             return nil
         }
-        return cached.url
-    }
-
-    /// Prewarms a stream URL and its HLS audio playlist only when Fast Native Streaming is enabled.
-    func prewarmIfEnabled(videoId: String) {
-        guard SettingsManager.shared.isFastNativeStreamingEnabled, !UITestConfig.isRunningUnitTests else {
-            return
+        guard cached.expirationDate > self.now() else {
+            self.cache.removeValue(forKey: videoId)
+            return nil
         }
-        self.prewarm(videoId: videoId)
+        self.accessCounter &+= 1
+        cached.lastAccessedOrder = self.accessCounter
+        self.cache[videoId] = cached
+        return cached.url
     }
 
     /// Resolves and caches a stream URL in the background without blocking callers.
     func prewarm(videoId: String) {
         if let cachedURL = self.cachedStreamURL(for: videoId) {
-            if HLSAudioSamplePlayer.isHLSURL(cachedURL) {
+            if self.prewarmsHLSManifest, HLSAudioSamplePlayer.isHLSURL(cachedURL) {
                 Task {
                     await HLSManifestCache.shared.prewarm(multivariantURL: cachedURL)
                 }
@@ -451,6 +470,7 @@ final class DirectStreamResolver {
         }
         Task {
             if let url = await self.resolveStreamURL(videoId: videoId, timeoutSeconds: 8.0),
+               self.prewarmsHLSManifest,
                HLSAudioSamplePlayer.isHLSURL(url)
             {
                 await HLSManifestCache.shared.prewarm(multivariantURL: url)
@@ -458,13 +478,18 @@ final class DirectStreamResolver {
         }
     }
 
+    /// Prefetches a stream URL into memory cache in the background.
+    func prefetchStreamURL(videoId: String) {
+        guard self.cachedStreamURL(for: videoId) == nil, self.inFlightTasks[videoId] == nil else { return }
+        let timeout = self.prefetchTimeoutSeconds
+        Task {
+            _ = await self.resolveStreamURL(videoId: videoId, timeoutSeconds: timeout)
+        }
+    }
+
     /// Attempts to resolve a direct `AVPlayer`-compatible streaming URL for a YouTube/YouTube Music videoId.
-    ///
-    /// - Parameters:
-    ///   - videoId: Target video ID.
-    ///   - timeoutSeconds: Maximum wait time before timing out (default 3.5s).
-    /// - Returns: Direct streaming URL if resolved within the timeout, or `nil` on failure/timeout/DRM.
-    func resolveStreamURL(videoId: String, timeoutSeconds: TimeInterval = 3.5) async -> URL? {
+    func resolveStreamURL(videoId: String, timeoutSeconds: TimeInterval? = nil) async -> URL? {
+        let effectiveTimeout = timeoutSeconds ?? self.defaultTimeoutSeconds
         if let cachedURL = self.cachedStreamURL(for: videoId) {
             return cachedURL
         }
@@ -475,7 +500,8 @@ final class DirectStreamResolver {
             if let existingURL {
                 return existingURL
             }
-            if Task.isCancelled || existing.timeoutSeconds >= timeoutSeconds {
+            // Do not let a cancelled/shorter prefetch timeout poison a full user-initiated resolution.
+            if Task.isCancelled || existing.timeoutSeconds >= effectiveTimeout {
                 return nil
             }
         }
@@ -483,14 +509,15 @@ final class DirectStreamResolver {
         let elapsed = startedAt.duration(to: ContinuousClock.now)
         let elapsedSeconds = Double(elapsed.components.seconds)
             + Double(elapsed.components.attoseconds) / 1_000_000_000_000_000_000.0
-        let remainingBudget = timeoutSeconds - elapsedSeconds
+        let remainingBudget = effectiveTimeout - elapsedSeconds
         guard !Task.isCancelled, remainingBudget > 0.1 else {
             return nil
         }
 
         let taskID = UUID()
+        let resolver = self.streamResolver
         let task: Task<InnerTubeStreamResolver.ResolvedStream?, Never> = Task {
-            await InnerTubeStreamResolver.shared.resolveStream(
+            await resolver.resolveStream(
                 videoId: videoId,
                 timeoutSeconds: remainingBudget
             )
@@ -502,7 +529,7 @@ final class DirectStreamResolver {
         self.inFlightTasks[videoId] = InFlightResolution(
             id: taskID,
             task: wrapperTask,
-            timeoutSeconds: timeoutSeconds
+            timeoutSeconds: effectiveTimeout
         )
         let resolved = await task.value
         if self.inFlightTasks[videoId]?.id == taskID {
@@ -510,13 +537,31 @@ final class DirectStreamResolver {
         }
 
         if let resolved {
-            self.cache[videoId] = CachedURL(
-                url: resolved.url,
-                expirationDate: Date().addingTimeInterval(resolved.ttl)
-            )
+            self.storeInCache(videoId: videoId, url: resolved.url, ttl: resolved.ttl)
         }
 
         return resolved?.url
+    }
+
+    /// Inserts an entry directly (exposed for unit testing LRU/TTL eviction).
+    func storeInCache(videoId: String, url: URL, ttl: TimeInterval) {
+        let currentDate = self.now()
+        self.evictExpiredEntries(asOf: currentDate)
+
+        if self.cache[videoId] == nil, self.cache.count >= self.maxCacheEntries, let lruKey = self.cache.min(by: { $0.value.lastAccessedOrder < $1.value.lastAccessedOrder })?.key {
+            self.cache.removeValue(forKey: lruKey)
+        }
+
+        self.accessCounter &+= 1
+        self.cache[videoId] = CachedURL(
+            url: url,
+            expirationDate: currentDate.addingTimeInterval(ttl),
+            lastAccessedOrder: self.accessCounter
+        )
+    }
+
+    var cachedEntryCount: Int {
+        self.cache.count
     }
 
     /// Invalidates a cached stream URL for a video ID (e.g., if AVPlayer fails to open it).
@@ -527,5 +572,34 @@ final class DirectStreamResolver {
     /// Clears any cached stream URLs.
     func clearCache() {
         self.cache.removeAll()
+    }
+
+    private func evictExpiredEntries(asOf date: Date) {
+        self.cache = self.cache.filter { $0.value.expirationDate > date }
+    }
+}
+
+// MARK: - DirectStreamResolver
+
+/// Resolves direct audio stream URLs via YouTube's InnerTube player API for low-latency native streaming.
+@MainActor
+final class DirectStreamResolver: BaseDirectStreamResolver {
+    static let shared = DirectStreamResolver()
+
+    private init() {
+        super.init(
+            defaultTimeoutSeconds: 3.5,
+            prefetchTimeoutSeconds: 4.0,
+            maxCacheEntries: 200,
+            prewarmsHLSManifest: true
+        )
+    }
+
+    /// Prewarms a stream URL and its HLS audio playlist only when Fast Native Streaming is enabled.
+    func prewarmIfEnabled(videoId: String) {
+        guard SettingsManager.shared.isFastNativeStreamingEnabled, !UITestConfig.isRunningUnitTests else {
+            return
+        }
+        self.prewarm(videoId: videoId)
     }
 }

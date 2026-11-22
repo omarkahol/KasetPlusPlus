@@ -70,7 +70,8 @@ enum URLHandler {
     }
 
     /// Parses regular YouTube video URLs:
-    /// `https://www.youtube.com/watch?v=xxx` and `https://youtu.be/xxx`.
+    /// `https://www.youtube.com/watch?v=xxx`, `https://youtu.be/xxx`,
+    /// `/shorts/<id>`, `/live/<id>`, and `/embed/<id>`.
     private static func parseYouTubeVideoURL(_ url: URL) -> ParsedContent? {
         guard let host = url.host?.lowercased() else { return nil }
 
@@ -90,6 +91,15 @@ enum URLHandler {
             {
                 return .youtubeVideo(videoId: videoId)
             }
+        }
+
+        let pathParts = url.pathComponents.dropFirst()
+        if let section = pathParts.first?.lowercased(),
+           ["shorts", "live", "embed"].contains(section),
+           let videoId = pathParts.dropFirst().first,
+           !videoId.isEmpty, videoId != "/"
+        {
+            return .youtubeVideo(videoId: videoId)
         }
 
         return nil

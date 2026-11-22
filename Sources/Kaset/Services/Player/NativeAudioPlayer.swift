@@ -11,6 +11,14 @@ final class NativeAudioPlayer: BaseAVPlayerController {
 
     private let samplePlayer = HLSAudioSamplePlayer()
     private var isUsingSamplePlayer = false
+    private var outgoingPlayer: AVPlayer?
+    private var outgoingSamplePlayer: HLSAudioSamplePlayer?
+    private var crossfadeTask: Task<Void, Never>?
+    private var hasFiredCrossfadeTrigger = false
+
+    /// Configurable track-to-track audio crossfade.
+    var crossfadeEnabled: Bool = false
+    var crossfadeDuration: TimeInterval = 4.0
 
     private(set) var isPlaying: Bool = false {
         didSet {
@@ -37,9 +45,14 @@ final class NativeAudioPlayer: BaseAVPlayerController {
         set {
             let clamped = max(0.0, min(1.0, newValue))
             self.storedVolume = clamped
-            self.player?.volume = clamped
-            self.samplePlayer.volume = clamped
+            self.applyEffectiveVolume()
         }
+    }
+
+    override func applyEffectiveVolume() {
+        let target = self.effectiveVolume
+        self.player?.volume = target
+        self.samplePlayer.volume = target
     }
 
     // Callbacks for PlayerService integration
@@ -48,6 +61,7 @@ final class NativeAudioPlayer: BaseAVPlayerController {
     var onPlaybackEnded: (@MainActor () -> Void)?
     var onStateChange: (@MainActor (Bool) -> Void)?
     var onNearEnd: (@MainActor (TimeInterval) -> Void)?
+    var onCrossfadeTrigger: (@MainActor () -> Void)?
     var onPlaybackFailed: (@MainActor (String?, (any Error)?) -> Void)?
 
     override private init() {
@@ -59,6 +73,7 @@ final class NativeAudioPlayer: BaseAVPlayerController {
         self.samplePlayer.onProgressUpdate = { [weak self] seconds in
             guard let self, self.isUsingSamplePlayer else { return }
             self.onProgressUpdate?(seconds)
+            self.checkCrossfadeTriggerIfNeeded(at: seconds)
         }
         self.samplePlayer.onDurationResolved = { [weak self] duration in
             guard let self, self.isUsingSamplePlayer else { return }
@@ -91,23 +106,43 @@ final class NativeAudioPlayer: BaseAVPlayerController {
     // MARK: - Controls
 
     /// Starts playback of an audio URL (local file URL or direct remote stream URL).
-    func play(url: URL, videoId: String? = nil) {
-        self.stop()
+    func play(url: URL, videoId: String? = nil, crossfade: Bool = false) {
+        let canCrossfade = crossfade
+            && self.crossfadeEnabled
+            && self.isPlaying
+            && (self.player != nil || self.isUsingSamplePlayer)
+        let rampDuration = min(max(self.crossfadeDuration, 0.5), 12.0)
+
+        if canCrossfade {
+            self.detachCurrentPlayerForCrossfade()
+        } else {
+            self.stop()
+        }
+
+        self.hasFiredCrossfadeTrigger = false
+        let initialVolume: Float = canCrossfade ? 0.0 : self.effectiveVolume
+
         if HLSAudioSamplePlayer.isHLSURL(url) {
             self.currentURL = url
             self.currentVideoId = videoId
             self.isUsingSamplePlayer = true
             self.shouldBePlaying = true
-            self.samplePlayer.volume = self.storedVolume
+            self.samplePlayer.volume = initialVolume
             self.samplePlayer.play(url: url, videoId: videoId)
             self.isPlaying = true
+            if canCrossfade {
+                self.startCrossfadeRamp(duration: rampDuration)
+            }
             return
         }
-        self.playWithAVPlayer(url: url, videoId: videoId)
+        self.playWithAVPlayer(url: url, videoId: videoId, initialVolume: initialVolume)
+        if canCrossfade {
+            self.startCrossfadeRamp(duration: rampDuration)
+        }
     }
 
-    private func playWithAVPlayer(url: URL, videoId: String?) {
-        self.stop()
+    private func playWithAVPlayer(url: URL, videoId: String?, initialVolume: Float? = nil) {
+        self.teardownActiveAVPlayer()
         self.currentURL = url
         self.currentVideoId = videoId
         self.hasFiredNearEnd = false
@@ -126,7 +161,7 @@ final class NativeAudioPlayer: BaseAVPlayerController {
 
         let player = AVPlayer(playerItem: playerItem)
         player.automaticallyWaitsToMinimizeStalling = true
-        player.volume = self.storedVolume
+        player.volume = initialVolume ?? self.effectiveVolume
         self.player = player
         self.shouldBePlaying = true
 
@@ -228,6 +263,7 @@ final class NativeAudioPlayer: BaseAVPlayerController {
                 self.hasFiredNearEnd = true
                 self.onNearEnd?(seconds)
             }
+            self.checkCrossfadeTriggerIfNeeded(at: seconds)
         }
 
         // Observe track completion
@@ -292,18 +328,94 @@ final class NativeAudioPlayer: BaseAVPlayerController {
     /// Stops playback and tears down observers.
     func stop() {
         self.shouldBePlaying = false
+        self.stopCrossfade()
         if self.isUsingSamplePlayer {
             self.samplePlayer.stop()
             self.isUsingSamplePlayer = false
         }
-        self.cancelStartupTimeout()
-        self.removeAVObservers()
-
-        self.player?.pause()
-        self.player = nil
+        self.teardownActiveAVPlayer()
         self.currentURL = nil
         self.currentVideoId = nil
         self.isPlaying = false
         self.hasFiredNearEnd = false
+        self.hasFiredCrossfadeTrigger = false
+    }
+
+    // MARK: - Crossfade Helpers
+
+    private func teardownActiveAVPlayer() {
+        self.cancelStartupTimeout()
+        self.removeAVObservers()
+        self.player?.pause()
+        self.player = nil
+    }
+
+    private func checkCrossfadeTriggerIfNeeded(at seconds: TimeInterval) {
+        guard self.crossfadeEnabled, !self.hasFiredCrossfadeTrigger else { return }
+        let fadeWindow = min(max(self.crossfadeDuration, 0.5), 12.0)
+        let dur = self.duration
+        guard dur > fadeWindow + 2.0, (dur - seconds) <= fadeWindow else { return }
+        self.hasFiredCrossfadeTrigger = true
+        self.onCrossfadeTrigger?()
+    }
+
+    private func detachCurrentPlayerForCrossfade() {
+        self.stopCrossfade()
+        self.cancelStartupTimeout()
+        self.removeAVObservers()
+
+        if self.isUsingSamplePlayer {
+            // Stop sample player cleanly if incoming is also sample player (since samplePlayer is shared),
+            // or let outgoing AVPlayer fade out.
+            self.samplePlayer.stop()
+            self.isUsingSamplePlayer = false
+        } else if let current = self.player {
+            self.outgoingPlayer = current
+            self.player = nil
+        }
+    }
+
+    private func startCrossfadeRamp(duration: TimeInterval) {
+        self.crossfadeTask?.cancel()
+        let steps = max(10, Int(duration * 30))
+        let stepInterval = Duration.milliseconds(Int((duration / Double(steps)) * 1000))
+
+        self.crossfadeTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            for step in 1 ... steps {
+                try? await Task.sleep(for: stepInterval)
+                guard !Task.isCancelled else { return }
+                let t = Float(step) / Float(steps)
+                let targetVol = self.effectiveVolume
+                let incomingVol = targetVol * sin(t * (.pi / 2))
+                let outgoingVol = targetVol * cos(t * (.pi / 2))
+
+                self.outgoingPlayer?.volume = outgoingVol
+                self.outgoingSamplePlayer?.volume = outgoingVol
+                if self.isUsingSamplePlayer {
+                    self.samplePlayer.volume = incomingVol
+                } else {
+                    self.player?.volume = incomingVol
+                }
+            }
+            self.finishCrossfade()
+        }
+    }
+
+    private func finishCrossfade() {
+        self.outgoingPlayer?.pause()
+        self.outgoingPlayer = nil
+        self.outgoingSamplePlayer?.stop()
+        self.outgoingSamplePlayer = nil
+        self.applyEffectiveVolume()
+    }
+
+    private func stopCrossfade() {
+        self.crossfadeTask?.cancel()
+        self.crossfadeTask = nil
+        self.outgoingPlayer?.pause()
+        self.outgoingPlayer = nil
+        self.outgoingSamplePlayer?.stop()
+        self.outgoingSamplePlayer = nil
     }
 }

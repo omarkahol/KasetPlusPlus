@@ -390,10 +390,18 @@ final class NativeVideoPlayer: BaseAVPlayerController {
                 $0.hasMediaCharacteristic(.isOriginalContent)
                     || $0.displayName.localizedCaseInsensitiveContains("original")
             }
+            let hasDubbedAudio = audibleOptions.contains {
+                $0.displayName.localizedCaseInsensitiveContains("dubbed")
+            }
+            let firstNonDubbedOption = hasDubbedAudio
+                ? audibleOptions.first { !$0.displayName.localizedCaseInsensitiveContains("dubbed") }
+                : nil
             let audioTracks: [YouTubeAudioTrack] = audibleOptions.enumerated().map { index, option in
                 let isOriginal = if hasExplicitOriginalAudio {
                     option.hasMediaCharacteristic(.isOriginalContent)
                         || option.displayName.localizedCaseInsensitiveContains("original")
+                } else if hasDubbedAudio {
+                    option == firstNonDubbedOption
                 } else {
                     audibleGroup?.defaultOption == option
                 }

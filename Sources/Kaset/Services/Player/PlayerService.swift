@@ -45,7 +45,12 @@ final class PlayerService: NSObject, PlayerServiceProtocol {
         )
     }
 
-    @ObservationIgnored var queuePersistenceDefaults: UserDefaults = .standard
+    @ObservationIgnored let queuePersistenceStore = QueuePersistenceStore()
+
+    var queuePersistenceDefaults: UserDefaults {
+        get { self.queuePersistenceStore.defaults }
+        set { self.queuePersistenceStore.defaults = newValue }
+    }
 
     @ObservationIgnored var onMusicPlaybackNavigationRequested: ((String, Bool) -> Void)?
 
@@ -137,9 +142,19 @@ final class PlayerService: NSObject, PlayerServiceProtocol {
     /// In-flight task resolving direct audio stream via yt-dlp.
     @ObservationIgnored var directStreamTask: Task<Void, Never>?
 
+    /// Incremented when `currentTrack` metadata (such as title) changes even if `videoId` is unchanged,
+    /// because `Song.==` compares only `videoId` and `@Observable` suppresses same-ID updates.
+    private(set) var currentTrackMetadataRevision: UInt64 = 0
+
     /// Currently playing track.
     var currentTrack: Song? {
         didSet {
+            if oldValue?.title != self.currentTrack?.title
+                || oldValue?.videoId != self.currentTrack?.videoId
+                || oldValue?.thumbnailURL != self.currentTrack?.thumbnailURL
+            {
+                self.currentTrackMetadataRevision &+= 1
+            }
             self.driveNowPlayingTracklistProvider()
         }
     }
@@ -592,13 +607,7 @@ final class PlayerService: NSObject, PlayerServiceProtocol {
     /// UserDefaults key for persisting repeat mode.
     static let repeatModeKey = "playerRepeatMode"
 
-    /// Last playback-session signature written in this process, used to skip redundant UserDefaults writes.
-    @ObservationIgnored var lastSavedPlaybackSessionSignature: Data?
-
     @ObservationIgnored var queuePersistenceWriteCountForTesting = 0
-
-    /// Optional suffix for test-only queue persistence isolation. Production uses the empty suffix.
-    @ObservationIgnored var queuePersistenceKeySuffix = ""
 
     /// Task handle for the one-shot queue metadata enrichment pass, if one is scheduled or running.
     @ObservationIgnored var enrichmentTask: Task<Void, Never>?
@@ -744,6 +753,14 @@ final class PlayerService: NSObject, PlayerServiceProtocol {
             guard let self, self.isPlayingOfflineTrack else { return }
             Task {
                 await self.preloadNextQueueTrack()
+            }
+        }
+        NativeAudioPlayer.shared.onCrossfadeTrigger = { [weak self] in
+            guard let self, self.isPlayingOfflineTrack, self.repeatMode != .one else { return }
+            Task {
+                self.isExplicitPauseIntentActive = false
+                self.shouldResumeAfterInterruption = true
+                await self.next()
             }
         }
         NativeAudioPlayer.shared.onPlaybackFailed = { [weak self] failedVideoId, error in

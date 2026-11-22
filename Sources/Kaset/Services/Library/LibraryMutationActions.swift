@@ -2,11 +2,16 @@
 
 import Foundation
 
+// MARK: - LibraryMutationService
+
 /// Orchestrates Library mutations that need optimistic UI updates, cache invalidation,
 /// and eventual-consistency reconciliation after YouTube Music accepts a change.
 @MainActor
 // swiftlint:disable:next type_body_length
-enum LibraryMutationActions {
+final class LibraryMutationService {
+    static let shared = LibraryMutationService()
+
+    init() {}
     private struct PlaylistDeletionKey: Hashable {
         let playlistId: String
         let owner: MusicAccountMutationOwner?
@@ -73,23 +78,23 @@ enum LibraryMutationActions {
         let onMutationApplied: @MainActor () -> Void
     }
 
-    static var artistReconciliationRetryDelays: [Duration] = [.seconds(2), .seconds(3)]
+    var artistReconciliationRetryDelays: [Duration] = [.seconds(2), .seconds(3)]
 
-    private static var artistReconciliationTasks: [String: PendingArtistReconciliation] = [:]
-    private static var latestArtistReconciliationIDs: [String: String] = [:]
-    private static var pendingPlaylistDeletions: [PlaylistDeletionKey: PendingPlaylistDeletion] = [:]
-    private static var pendingPlaylistMutations: [UUID: PendingPlaylistMutation] = [:]
-    private static var latestPlaylistMutationIDs: [PlaylistMutationKey: UUID] = [:]
-    private static var playlistMutationGenerations: [PlaylistMutationOwner: UInt64] = [:]
-    private static var pendingAlbumMutations: [UUID: PendingAlbumMutation] = [:]
-    private static var latestAlbumMutationIDs: [AlbumMutationKey: UUID] = [:]
-    private static var albumMutationGenerations: [AlbumMutationOwner: UInt64] = [:]
-    private static var accountBoundaryGeneration: UInt64 = 0
-    private static var accountBoundaryDepth: Int = 0
-    private static var pendingAccountBoundaryMutations: [UUID: Task<Void, Error>] = [:]
-    private static var accountBoundaryDrainTask: Task<Void, Never>?
+    private var artistReconciliationTasks: [String: PendingArtistReconciliation] = [:]
+    private var latestArtistReconciliationIDs: [String: String] = [:]
+    private var pendingPlaylistDeletions: [PlaylistDeletionKey: PendingPlaylistDeletion] = [:]
+    private var pendingPlaylistMutations: [UUID: PendingPlaylistMutation] = [:]
+    private var latestPlaylistMutationIDs: [PlaylistMutationKey: UUID] = [:]
+    private var playlistMutationGenerations: [PlaylistMutationOwner: UInt64] = [:]
+    private var pendingAlbumMutations: [UUID: PendingAlbumMutation] = [:]
+    private var latestAlbumMutationIDs: [AlbumMutationKey: UUID] = [:]
+    private var albumMutationGenerations: [AlbumMutationOwner: UInt64] = [:]
+    private var accountBoundaryGeneration: UInt64 = 0
+    private var accountBoundaryDepth: Int = 0
+    private var pendingAccountBoundaryMutations: [UUID: Task<Void, Error>] = [:]
+    private var accountBoundaryDrainTask: Task<Void, Never>?
 
-    static func beginAccountBoundary() {
+    func beginAccountBoundary() {
         self.accountBoundaryDepth += 1
         let throwingTasks = self.pendingPlaylistMutations.values.map(\.task)
             + self.pendingAlbumMutations.values.map(\.task)
@@ -115,12 +120,12 @@ enum LibraryMutationActions {
         }
     }
 
-    static func endAccountBoundary() {
+    func endAccountBoundary() {
         precondition(self.accountBoundaryDepth > 0, "Unbalanced Library account boundary")
         self.accountBoundaryDepth -= 1
     }
 
-    static func awaitAccountBoundaryDrain() async {
+    func awaitAccountBoundaryDrain() async {
         while let drainTask = self.accountBoundaryDrainTask {
             await drainTask.value
             if self.accountBoundaryDrainTask == drainTask {
@@ -129,12 +134,12 @@ enum LibraryMutationActions {
         }
     }
 
-    static func cancelPendingLibraryMutations(for libraryViewModel: LibraryViewModel?) {
+    func cancelPendingLibraryMutations(for libraryViewModel: LibraryViewModel?) {
         self.cancelPendingPlaylistMutations(for: libraryViewModel)
         self.cancelPendingAlbumMutations(for: libraryViewModel)
     }
 
-    static func cancelAllPendingLibraryMutations() {
+    func cancelAllPendingLibraryMutations() {
         self.accountBoundaryGeneration &+= 1
         self.cancelAllPendingPlaylistMutations()
         self.cancelAllPendingAlbumMutations()
@@ -143,7 +148,7 @@ enum LibraryMutationActions {
         self.cancelAllPendingAccountBoundaryMutations()
     }
 
-    static func cancelPendingPlaylistMutations(for libraryViewModel: LibraryViewModel?) {
+    func cancelPendingPlaylistMutations(for libraryViewModel: LibraryViewModel?) {
         let owner = self.playlistMutationOwner(for: libraryViewModel)
         self.playlistMutationGenerations[owner, default: 0] &+= 1
         let matchingIDs = self.pendingPlaylistMutations.compactMap { id, mutation in
@@ -155,7 +160,7 @@ enum LibraryMutationActions {
         }
     }
 
-    static func cancelAllPendingPlaylistMutations() {
+    func cancelAllPendingPlaylistMutations() {
         let owners = Set(self.playlistMutationGenerations.keys)
             .union(self.pendingPlaylistMutations.values.map(\.owner))
             .union([.unscoped])
@@ -171,7 +176,7 @@ enum LibraryMutationActions {
         }
     }
 
-    private static func cancelAllPendingPlaylistDeletions() {
+    private func cancelAllPendingPlaylistDeletions() {
         let tasks = self.pendingPlaylistDeletions.values.map(\.task)
         self.pendingPlaylistDeletions.removeAll()
         for task in tasks {
@@ -179,7 +184,7 @@ enum LibraryMutationActions {
         }
     }
 
-    private static func cancelAllArtistReconciliationTasks() {
+    private func cancelAllArtistReconciliationTasks() {
         let tasks = self.artistReconciliationTasks.values.map(\.task)
         self.artistReconciliationTasks.removeAll()
         self.latestArtistReconciliationIDs.removeAll()
@@ -188,7 +193,7 @@ enum LibraryMutationActions {
         }
     }
 
-    private static func cancelAllPendingAccountBoundaryMutations() {
+    private func cancelAllPendingAccountBoundaryMutations() {
         let tasks = self.pendingAccountBoundaryMutations.values
         self.pendingAccountBoundaryMutations.removeAll()
         for task in tasks {
@@ -196,7 +201,7 @@ enum LibraryMutationActions {
         }
     }
 
-    private static func checkAccountBoundary(_ generation: UInt64) throws {
+    private func checkAccountBoundary(_ generation: UInt64) throws {
         try Task.checkCancellation()
         guard self.accountBoundaryDepth == 0,
               self.accountBoundaryDrainTask == nil,
@@ -204,14 +209,14 @@ enum LibraryMutationActions {
         else { throw CancellationError() }
     }
 
-    private static func isAccountBoundaryCurrent(_ generation: UInt64) -> Bool {
+    private func isAccountBoundaryCurrent(_ generation: UInt64) -> Bool {
         !Task.isCancelled
             && self.accountBoundaryDepth == 0
             && self.accountBoundaryDrainTask == nil
             && generation == self.accountBoundaryGeneration
     }
 
-    private static func runTrackedAccountBoundaryMutation(
+    private func runTrackedAccountBoundaryMutation(
         _ operation: @MainActor @escaping () async throws -> Void
     ) async throws {
         let boundaryGeneration = self.accountBoundaryGeneration
@@ -231,7 +236,7 @@ enum LibraryMutationActions {
         }
     }
 
-    static func withAccountBoundaryTracking<Value>(
+    func withAccountBoundaryTracking<Value>(
         _ operation: @MainActor @escaping () async throws -> Value
     ) async throws -> Value {
         let boundaryGeneration = self.accountBoundaryGeneration
@@ -252,7 +257,7 @@ enum LibraryMutationActions {
         return value
     }
 
-    static func cancelPendingAlbumMutations(for libraryViewModel: LibraryViewModel?) {
+    func cancelPendingAlbumMutations(for libraryViewModel: LibraryViewModel?) {
         let owner = self.albumMutationOwner(for: libraryViewModel)
         self.albumMutationGenerations[owner, default: 0] &+= 1
         let matchingIDs = self.pendingAlbumMutations.compactMap { id, mutation in
@@ -264,7 +269,7 @@ enum LibraryMutationActions {
         }
     }
 
-    static func cancelAllPendingAlbumMutations() {
+    func cancelAllPendingAlbumMutations() {
         let owners = Set(self.albumMutationGenerations.keys)
             .union(self.pendingAlbumMutations.values.map(\.owner))
             .union([.unscoped])
@@ -281,7 +286,7 @@ enum LibraryMutationActions {
     }
 
     /// Adds a song to a playlist.
-    static func addSongToPlaylist(
+    func addSongToPlaylist(
         _ song: Song,
         playlist: AddToPlaylistOption,
         client: any YTMusicClientProtocol
@@ -309,7 +314,7 @@ enum LibraryMutationActions {
 
     /// Removes a song from the playlist currently loaded in `viewModel`. The row is removed
     /// optimistically and restored if the server mutation fails.
-    static func removeSongFromPlaylist(
+    func removeSongFromPlaylist(
         _ song: Song,
         from viewModel: PlaylistDetailViewModel,
         client: any YTMusicClientProtocol
@@ -336,7 +341,7 @@ enum LibraryMutationActions {
                     didMutateRemotely = true
                     viewModel.confirmTrackRemoval(removal)
                     try self.checkAccountBoundary(boundaryGeneration)
-                    Self.invalidateResponseCaches()
+                    self.invalidateResponseCaches()
                     HapticService.success()
                     DiagnosticsLogger.api.info("Removed song '\(song.title)' from playlist")
                 } catch is CancellationError {
@@ -364,7 +369,7 @@ enum LibraryMutationActions {
     }
 
     /// Adds a playlist to the library.
-    static func addPlaylistToLibrary(
+    func addPlaylistToLibrary(
         _ playlist: Playlist,
         client: any YTMusicClientProtocol,
         libraryViewModel: LibraryViewModel?,
@@ -388,7 +393,7 @@ enum LibraryMutationActions {
                 try self.checkPlaylistMutationIsCurrent(context.generation, owner: context.owner)
                 let reconciled = await LibraryMutationBroadcaster.shared.reconcileAddedPlaylist(
                     playlist,
-                    whileValid: { Self.isPlaylistMutationCurrent(context) }
+                    whileValid: { self.isPlaylistMutationCurrent(context) }
                 )
                 guard reconciled else { throw CancellationError() }
                 self.invalidateResponseCaches()
@@ -396,7 +401,7 @@ enum LibraryMutationActions {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                guard Self.isPlaylistMutationCurrent(context) else { throw CancellationError() }
+                guard self.isPlaylistMutationCurrent(context) else { throw CancellationError() }
                 DiagnosticsLogger.api.error("Failed to add playlist to library: \(error.localizedDescription)")
                 throw error
             }
@@ -404,7 +409,7 @@ enum LibraryMutationActions {
     }
 
     /// Removes a playlist from the library.
-    static func removePlaylistFromLibrary(
+    func removePlaylistFromLibrary(
         _ playlist: Playlist,
         client: any YTMusicClientProtocol,
         libraryViewModel: LibraryViewModel?,
@@ -429,7 +434,7 @@ enum LibraryMutationActions {
                 try self.checkPlaylistMutationIsCurrent(context.generation, owner: context.owner)
                 let reconciled = await LibraryMutationBroadcaster.shared.reconcileRemovedPlaylist(
                     playlistId: playlist.id,
-                    whileValid: { Self.isPlaylistMutationCurrent(context) }
+                    whileValid: { self.isPlaylistMutationCurrent(context) }
                 )
                 guard reconciled else { throw CancellationError() }
                 self.invalidateResponseCaches()
@@ -437,14 +442,14 @@ enum LibraryMutationActions {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                guard Self.isPlaylistMutationCurrent(context) else { throw CancellationError() }
+                guard self.isPlaylistMutationCurrent(context) else { throw CancellationError() }
                 DiagnosticsLogger.api.error("Failed to remove playlist from library: \(error.localizedDescription)")
                 throw error
             }
         }
     }
 
-    private static func enqueuePlaylistMutation(
+    private func enqueuePlaylistMutation(
         playlistId: String,
         libraryViewModel: LibraryViewModel?,
         operation: @MainActor @escaping (PlaylistMutationContext) async throws -> Void
@@ -487,7 +492,7 @@ enum LibraryMutationActions {
         }
     }
 
-    private static func checkPlaylistMutationIsCurrent(
+    private func checkPlaylistMutationIsCurrent(
         _ generation: UInt64,
         owner: PlaylistMutationOwner
     ) throws {
@@ -497,18 +502,18 @@ enum LibraryMutationActions {
         }
     }
 
-    private static func isPlaylistMutationCurrent(_ context: PlaylistMutationContext) -> Bool {
+    private func isPlaylistMutationCurrent(_ context: PlaylistMutationContext) -> Bool {
         !Task.isCancelled
             && context.generation == self.playlistMutationGenerations[context.owner, default: 0]
     }
 
-    private static func playlistMutationOwner(for libraryViewModel: LibraryViewModel?) -> PlaylistMutationOwner {
+    private func playlistMutationOwner(for libraryViewModel: LibraryViewModel?) -> PlaylistMutationOwner {
         guard let libraryViewModel else { return .unscoped }
         return .viewModel(ObjectIdentifier(libraryViewModel))
     }
 
     /// Adds an album to the library using its OLAK playlist target.
-    static func addAlbumToLibrary(
+    func addAlbumToLibrary(
         _ album: Album,
         targetPlaylistId: String,
         client: any YTMusicClientProtocol,
@@ -529,11 +534,11 @@ enum LibraryMutationActions {
             targetPlaylistId: targetPlaylistId,
             libraryViewModel: libraryViewModel
         ) { context in
-            try await Self.performAddAlbumToLibrary(request, context: context)
+            try await self.performAddAlbumToLibrary(request, context: context)
         }
     }
 
-    private static func performAddAlbumToLibrary(
+    private func performAddAlbumToLibrary(
         _ request: AlbumMutationRequest,
         context: AlbumMutationContext
     ) async throws {
@@ -559,7 +564,7 @@ enum LibraryMutationActions {
             try self.checkAlbumMutationIsCurrent(context.generation, owner: context.owner)
             let reconciled = await LibraryMutationBroadcaster.shared.reconcileAddedAlbum(
                 libraryAlbum,
-                whileValid: { Self.isAlbumMutationCurrent(context) }
+                whileValid: { self.isAlbumMutationCurrent(context) }
             )
             guard reconciled else { throw CancellationError() }
             self.invalidateResponseCaches()
@@ -574,7 +579,7 @@ enum LibraryMutationActions {
     }
 
     /// Removes an album from the library using its OLAK playlist target.
-    static func removeAlbumFromLibrary(
+    func removeAlbumFromLibrary(
         _ album: Album,
         targetPlaylistId: String,
         client: any YTMusicClientProtocol,
@@ -595,11 +600,11 @@ enum LibraryMutationActions {
             targetPlaylistId: targetPlaylistId,
             libraryViewModel: libraryViewModel
         ) { context in
-            try await Self.performRemoveAlbumFromLibrary(request, context: context)
+            try await self.performRemoveAlbumFromLibrary(request, context: context)
         }
     }
 
-    private static func performRemoveAlbumFromLibrary(
+    private func performRemoveAlbumFromLibrary(
         _ request: AlbumMutationRequest,
         context: AlbumMutationContext
     ) async throws {
@@ -620,7 +625,7 @@ enum LibraryMutationActions {
             let reconciled = await LibraryMutationBroadcaster.shared.reconcileRemovedAlbum(
                 albumId: request.album.id,
                 targetPlaylistId: request.targetPlaylistId,
-                whileValid: { Self.isAlbumMutationCurrent(context) }
+                whileValid: { self.isAlbumMutationCurrent(context) }
             )
             guard reconciled else { throw CancellationError() }
             self.invalidateResponseCaches()
@@ -634,7 +639,7 @@ enum LibraryMutationActions {
         }
     }
 
-    private static func enqueueAlbumMutation(
+    private func enqueueAlbumMutation(
         albumId: String,
         targetPlaylistId: String,
         libraryViewModel: LibraryViewModel?,
@@ -680,7 +685,7 @@ enum LibraryMutationActions {
         }
     }
 
-    private static func checkAlbumMutationIsCurrent(
+    private func checkAlbumMutationIsCurrent(
         _ generation: UInt64,
         owner: AlbumMutationOwner
     ) throws {
@@ -690,18 +695,18 @@ enum LibraryMutationActions {
         }
     }
 
-    private static func isAlbumMutationCurrent(_ context: AlbumMutationContext) -> Bool {
+    private func isAlbumMutationCurrent(_ context: AlbumMutationContext) -> Bool {
         !Task.isCancelled
             && context.generation == self.albumMutationGenerations[context.owner, default: 0]
     }
 
-    private static func albumMutationOwner(for libraryViewModel: LibraryViewModel?) -> AlbumMutationOwner {
+    private func albumMutationOwner(for libraryViewModel: LibraryViewModel?) -> AlbumMutationOwner {
         guard let libraryViewModel else { return .unscoped }
         return .viewModel(ObjectIdentifier(libraryViewModel))
     }
 
     /// Permanently deletes a playlist owned by the user.
-    static func deletePlaylist(
+    func deletePlaylist(
         _ playlist: Playlist,
         client: any YTMusicClientProtocol,
         libraryViewModel: LibraryViewModel?,
@@ -746,7 +751,7 @@ enum LibraryMutationActions {
                 guard isCurrent() else { throw CancellationError() }
                 let reconciled = await LibraryMutationBroadcaster.shared.reconcileRemovedPlaylist(
                     playlistId: playlist.id,
-                    whileValid: { Self.isAccountBoundaryCurrent(boundaryGeneration) && isCurrent() }
+                    whileValid: { self.isAccountBoundaryCurrent(boundaryGeneration) && isCurrent() }
                 )
                 guard reconciled else { throw CancellationError() }
                 self.invalidateResponseCaches()
@@ -798,7 +803,7 @@ enum LibraryMutationActions {
     }
 
     /// Subscribes to a podcast show (adds to library).
-    static func subscribeToPodcast(
+    func subscribeToPodcast(
         _ show: PodcastShow,
         client: any YTMusicClientProtocol,
         libraryViewModel: LibraryViewModel?
@@ -837,7 +842,7 @@ enum LibraryMutationActions {
     }
 
     /// Unsubscribes from a podcast show (removes from library).
-    static func unsubscribeFromPodcast(
+    func unsubscribeFromPodcast(
         _ show: PodcastShow,
         client: any YTMusicClientProtocol,
         libraryViewModel: LibraryViewModel?
@@ -877,7 +882,7 @@ enum LibraryMutationActions {
     }
 
     /// Subscribes to an artist (adds to library).
-    static func subscribeToArtist(
+    func subscribeToArtist(
         _ artist: Artist,
         channelId: String,
         client: any YTMusicClientProtocol,
@@ -897,9 +902,9 @@ enum LibraryMutationActions {
                 try await client.subscribeToArtist(channelId: channelId)
                 didMutateRemotely = true
                 try self.checkAccountBoundary(boundaryGeneration)
-                Self.invalidateResponseCaches()
+                self.invalidateResponseCaches()
                 if let libraryViewModel {
-                    Self.scheduleArtistReconciliation(
+                    self.scheduleArtistReconciliation(
                         artist,
                         channelId: channelId,
                         expectedInLibrary: true,
@@ -913,7 +918,7 @@ enum LibraryMutationActions {
                    let libraryViewModel,
                    libraryViewModel.currentAccountScopeGeneration == accountScopeGeneration
                 {
-                    Self.removeArtistFromLibrary(artist, channelId: channelId, libraryViewModel: libraryViewModel)
+                    self.removeArtistFromLibrary(artist, channelId: channelId, libraryViewModel: libraryViewModel)
                     libraryViewModel.markNeedsReloadOnActivation()
                 }
                 throw CancellationError()
@@ -923,13 +928,13 @@ enum LibraryMutationActions {
                        let libraryViewModel,
                        libraryViewModel.currentAccountScopeGeneration == accountScopeGeneration
                     {
-                        Self.removeArtistFromLibrary(artist, channelId: channelId, libraryViewModel: libraryViewModel)
+                        self.removeArtistFromLibrary(artist, channelId: channelId, libraryViewModel: libraryViewModel)
                         libraryViewModel.markNeedsReloadOnActivation()
                     }
                     throw CancellationError()
                 }
                 if let libraryViewModel {
-                    Self.removeArtistFromLibrary(artist, channelId: channelId, libraryViewModel: libraryViewModel)
+                    self.removeArtistFromLibrary(artist, channelId: channelId, libraryViewModel: libraryViewModel)
                     libraryViewModel.markNeedsReloadOnActivation()
                 }
                 DiagnosticsLogger.api.error("Failed to subscribe to artist: \(error.localizedDescription)")
@@ -939,7 +944,7 @@ enum LibraryMutationActions {
     }
 
     /// Unsubscribes from an artist (removes from library).
-    static func unsubscribeFromArtist(
+    func unsubscribeFromArtist(
         _ artist: Artist,
         channelId: String,
         client: any YTMusicClientProtocol,
@@ -959,9 +964,9 @@ enum LibraryMutationActions {
                 try await client.unsubscribeFromArtist(channelId: channelId)
                 didMutateRemotely = true
                 try self.checkAccountBoundary(boundaryGeneration)
-                Self.invalidateResponseCaches()
+                self.invalidateResponseCaches()
                 if let libraryViewModel {
-                    Self.scheduleArtistReconciliation(
+                    self.scheduleArtistReconciliation(
                         artist,
                         channelId: channelId,
                         expectedInLibrary: false,
@@ -975,7 +980,7 @@ enum LibraryMutationActions {
                    let libraryViewModel,
                    libraryViewModel.currentAccountScopeGeneration == accountScopeGeneration
                 {
-                    Self.addArtistToLibrary(artist, channelId: channelId, libraryViewModel: libraryViewModel)
+                    self.addArtistToLibrary(artist, channelId: channelId, libraryViewModel: libraryViewModel)
                     libraryViewModel.markNeedsReloadOnActivation()
                 }
                 throw CancellationError()
@@ -985,13 +990,13 @@ enum LibraryMutationActions {
                        let libraryViewModel,
                        libraryViewModel.currentAccountScopeGeneration == accountScopeGeneration
                     {
-                        Self.addArtistToLibrary(artist, channelId: channelId, libraryViewModel: libraryViewModel)
+                        self.addArtistToLibrary(artist, channelId: channelId, libraryViewModel: libraryViewModel)
                         libraryViewModel.markNeedsReloadOnActivation()
                     }
                     throw CancellationError()
                 }
                 if let libraryViewModel {
-                    Self.addArtistToLibrary(artist, channelId: channelId, libraryViewModel: libraryViewModel)
+                    self.addArtistToLibrary(artist, channelId: channelId, libraryViewModel: libraryViewModel)
                     libraryViewModel.markNeedsReloadOnActivation()
                 }
                 DiagnosticsLogger.api.error("Failed to unsubscribe from artist: \(error.localizedDescription)")
@@ -1000,13 +1005,13 @@ enum LibraryMutationActions {
         }
     }
 
-    static func invalidateResponseCaches() {
+    func invalidateResponseCaches() {
         // Library mutations can leave stale data in both the app-level cache and URL loading cache.
         APICache.shared.invalidateMutationCaches()
         URLCache.shared.removeAllCachedResponses()
     }
 
-    private static func scheduleArtistReconciliation(
+    private func scheduleArtistReconciliation(
         _ artist: Artist,
         channelId: String,
         expectedInLibrary: Bool,
@@ -1014,38 +1019,38 @@ enum LibraryMutationActions {
         boundaryGeneration: UInt64
     ) {
         let normalizedArtistId = Artist.publicChannelId(for: channelId) ?? channelId
-        if let previousID = Self.latestArtistReconciliationIDs[normalizedArtistId] {
-            Self.artistReconciliationTasks[previousID]?.task.cancel()
+        if let previousID = self.latestArtistReconciliationIDs[normalizedArtistId] {
+            self.artistReconciliationTasks[previousID]?.task.cancel()
         }
         let operationID = UUID().uuidString
         let task = Task { @MainActor in
             defer {
-                Self.artistReconciliationTasks.removeValue(forKey: operationID)
-                if Self.latestArtistReconciliationIDs[normalizedArtistId] == operationID {
-                    Self.latestArtistReconciliationIDs.removeValue(forKey: normalizedArtistId)
+                self.artistReconciliationTasks.removeValue(forKey: operationID)
+                if self.latestArtistReconciliationIDs[normalizedArtistId] == operationID {
+                    self.latestArtistReconciliationIDs.removeValue(forKey: normalizedArtistId)
                 }
             }
 
-            for delay in Self.artistReconciliationRetryDelays {
-                guard Self.isAccountBoundaryCurrent(boundaryGeneration) else { return }
+            for delay in self.artistReconciliationRetryDelays {
+                guard self.isAccountBoundaryCurrent(boundaryGeneration) else { return }
                 do {
                     try await Task.sleep(for: delay)
                 } catch {
                     return
                 }
 
-                guard Self.isAccountBoundaryCurrent(boundaryGeneration) else { return }
+                guard self.isAccountBoundaryCurrent(boundaryGeneration) else { return }
 
-                Self.invalidateResponseCaches()
+                self.invalidateResponseCaches()
                 await libraryViewModel.refresh()
-                guard Self.isAccountBoundaryCurrent(boundaryGeneration) else { return }
-                Self.invalidateResponseCaches()
+                guard self.isAccountBoundaryCurrent(boundaryGeneration) else { return }
+                self.invalidateResponseCaches()
 
                 let needsReconciliation = libraryViewModel.needsArtistLibraryReconciliation(
-                    artistIds: Self.artistLibraryAliases(for: artist, channelId: channelId),
+                    artistIds: self.artistLibraryAliases(for: artist, channelId: channelId),
                     expectedInLibrary: expectedInLibrary
                 )
-                let isInLibrary = Self.isArtistInLibrary(
+                let isInLibrary = self.isArtistInLibrary(
                     artist,
                     channelId: channelId,
                     libraryViewModel: libraryViewModel
@@ -1067,30 +1072,30 @@ enum LibraryMutationActions {
                 }
 
                 if expectedInLibrary {
-                    Self.addArtistToLibrary(artist, channelId: channelId, libraryViewModel: libraryViewModel)
+                    self.addArtistToLibrary(artist, channelId: channelId, libraryViewModel: libraryViewModel)
                 } else {
-                    Self.removeArtistFromLibrary(artist, channelId: channelId, libraryViewModel: libraryViewModel)
+                    self.removeArtistFromLibrary(artist, channelId: channelId, libraryViewModel: libraryViewModel)
                 }
                 libraryViewModel.markNeedsReloadOnActivation()
             }
         }
-        Self.artistReconciliationTasks[operationID] = PendingArtistReconciliation(task: task)
-        Self.latestArtistReconciliationIDs[normalizedArtistId] = operationID
+        self.artistReconciliationTasks[operationID] = PendingArtistReconciliation(task: task)
+        self.latestArtistReconciliationIDs[normalizedArtistId] = operationID
     }
 
-    private static func addArtistToLibrary(
+    private func addArtistToLibrary(
         _ artist: Artist,
         channelId: String,
         libraryViewModel: LibraryViewModel
     ) {
-        let libraryArtistId = Self.preferredLibraryArtistId(for: artist, channelId: channelId)
+        let libraryArtistId = self.preferredLibraryArtistId(for: artist, channelId: channelId)
         libraryViewModel.addToLibrary(artist: artist, libraryArtistId: libraryArtistId)
-        for artistId in Self.artistLibraryAliases(for: artist, channelId: channelId) {
+        for artistId in self.artistLibraryAliases(for: artist, channelId: channelId) {
             libraryViewModel.addToLibrarySet(artistId: artistId)
         }
     }
 
-    private static func removeArtistFromLibrary(
+    private func removeArtistFromLibrary(
         _ artist: Artist,
         channelId: String,
         libraryViewModel: LibraryViewModel
@@ -1100,7 +1105,7 @@ enum LibraryMutationActions {
         }
     }
 
-    private static func isArtistInLibrary(
+    private func isArtistInLibrary(
         _ artist: Artist,
         channelId: String,
         libraryViewModel: LibraryViewModel
@@ -1109,7 +1114,7 @@ enum LibraryMutationActions {
             .contains(where: { libraryViewModel.isInLibrary(artistId: $0) })
     }
 
-    private static func artistLibraryAliases(for artist: Artist, channelId: String) -> [String] {
+    private func artistLibraryAliases(for artist: Artist, channelId: String) -> [String] {
         var ids = Set([channelId, artist.id])
         if let publicChannelId = artist.publicChannelId {
             ids.insert(publicChannelId)
@@ -1117,11 +1122,213 @@ enum LibraryMutationActions {
         return Array(ids)
     }
 
-    private static func preferredLibraryArtistId(for artist: Artist, channelId: String) -> String {
+    private func preferredLibraryArtistId(for artist: Artist, channelId: String) -> String {
         if artist.hasNavigableId {
             return artist.id
         }
 
         return channelId
+    }
+}
+
+// MARK: - LibraryMutationActions
+
+/// Static facade forwarding to `LibraryMutationService.shared` for callers
+/// that have not yet migrated to dependency injection.
+@MainActor
+enum LibraryMutationActions {
+    static var artistReconciliationRetryDelays: [Duration] {
+        get { LibraryMutationService.shared.artistReconciliationRetryDelays }
+        set { LibraryMutationService.shared.artistReconciliationRetryDelays = newValue }
+    }
+
+    static func beginAccountBoundary() {
+        LibraryMutationService.shared.beginAccountBoundary()
+    }
+
+    static func endAccountBoundary() {
+        LibraryMutationService.shared.endAccountBoundary()
+    }
+
+    static func awaitAccountBoundaryDrain() async {
+        await LibraryMutationService.shared.awaitAccountBoundaryDrain()
+    }
+
+    static func cancelPendingLibraryMutations(for libraryViewModel: LibraryViewModel?) {
+        LibraryMutationService.shared.cancelPendingLibraryMutations(for: libraryViewModel)
+    }
+
+    static func cancelAllPendingLibraryMutations() {
+        LibraryMutationService.shared.cancelAllPendingLibraryMutations()
+    }
+
+    static func cancelPendingPlaylistMutations(for libraryViewModel: LibraryViewModel?) {
+        LibraryMutationService.shared.cancelPendingPlaylistMutations(for: libraryViewModel)
+    }
+
+    static func cancelAllPendingPlaylistMutations() {
+        LibraryMutationService.shared.cancelAllPendingPlaylistMutations()
+    }
+
+    static func withAccountBoundaryTracking<Value>(
+        _ operation: @MainActor @escaping () async throws -> Value
+    ) async throws -> Value {
+        try await LibraryMutationService.shared.withAccountBoundaryTracking(operation)
+    }
+
+    static func cancelPendingAlbumMutations(for libraryViewModel: LibraryViewModel?) {
+        LibraryMutationService.shared.cancelPendingAlbumMutations(for: libraryViewModel)
+    }
+
+    static func cancelAllPendingAlbumMutations() {
+        LibraryMutationService.shared.cancelAllPendingAlbumMutations()
+    }
+
+    static func addSongToPlaylist(
+        _ song: Song,
+        playlist: AddToPlaylistOption,
+        client: any YTMusicClientProtocol
+    ) async {
+        await LibraryMutationService.shared.addSongToPlaylist(song, playlist: playlist, client: client)
+    }
+
+    static func removeSongFromPlaylist(
+        _ song: Song,
+        from viewModel: PlaylistDetailViewModel,
+        client: any YTMusicClientProtocol
+    ) async {
+        await LibraryMutationService.shared.removeSongFromPlaylist(song, from: viewModel, client: client)
+    }
+
+    static func addPlaylistToLibrary(
+        _ playlist: Playlist,
+        client: any YTMusicClientProtocol,
+        libraryViewModel: LibraryViewModel?,
+        reconciliationDelay: Duration = .milliseconds(500),
+        onMutationApplied: @MainActor @escaping () -> Void = {}
+    ) async throws {
+        try await LibraryMutationService.shared.addPlaylistToLibrary(
+            playlist,
+            client: client,
+            libraryViewModel: libraryViewModel,
+            reconciliationDelay: reconciliationDelay,
+            onMutationApplied: onMutationApplied
+        )
+    }
+
+    static func removePlaylistFromLibrary(
+        _ playlist: Playlist,
+        client: any YTMusicClientProtocol,
+        libraryViewModel: LibraryViewModel?,
+        reconciliationDelay: Duration = .milliseconds(500),
+        onMutationApplied: @MainActor @escaping () -> Void = {}
+    ) async throws {
+        try await LibraryMutationService.shared.removePlaylistFromLibrary(
+            playlist,
+            client: client,
+            libraryViewModel: libraryViewModel,
+            reconciliationDelay: reconciliationDelay,
+            onMutationApplied: onMutationApplied
+        )
+    }
+
+    static func addAlbumToLibrary(
+        _ album: Album,
+        targetPlaylistId: String,
+        client: any YTMusicClientProtocol,
+        libraryViewModel: LibraryViewModel?,
+        reconciliationDelay: Duration = .milliseconds(500),
+        onMutationApplied: @MainActor @escaping () -> Void = {}
+    ) async throws {
+        try await LibraryMutationService.shared.addAlbumToLibrary(
+            album,
+            targetPlaylistId: targetPlaylistId,
+            client: client,
+            libraryViewModel: libraryViewModel,
+            reconciliationDelay: reconciliationDelay,
+            onMutationApplied: onMutationApplied
+        )
+    }
+
+    static func removeAlbumFromLibrary(
+        _ album: Album,
+        targetPlaylistId: String,
+        client: any YTMusicClientProtocol,
+        libraryViewModel: LibraryViewModel?,
+        reconciliationDelay: Duration = .milliseconds(500),
+        onMutationApplied: @MainActor @escaping () -> Void = {}
+    ) async throws {
+        try await LibraryMutationService.shared.removeAlbumFromLibrary(
+            album,
+            targetPlaylistId: targetPlaylistId,
+            client: client,
+            libraryViewModel: libraryViewModel,
+            reconciliationDelay: reconciliationDelay,
+            onMutationApplied: onMutationApplied
+        )
+    }
+
+    static func deletePlaylist(
+        _ playlist: Playlist,
+        client: any YTMusicClientProtocol,
+        libraryViewModel: LibraryViewModel?,
+        owner: MusicAccountMutationOwner? = nil,
+        whileValid isCurrent: @escaping () -> Bool = { true }
+    ) async throws {
+        try await LibraryMutationService.shared.deletePlaylist(
+            playlist,
+            client: client,
+            libraryViewModel: libraryViewModel,
+            owner: owner,
+            whileValid: isCurrent
+        )
+    }
+
+    static func subscribeToPodcast(
+        _ show: PodcastShow,
+        client: any YTMusicClientProtocol,
+        libraryViewModel: LibraryViewModel?
+    ) async throws {
+        try await LibraryMutationService.shared.subscribeToPodcast(show, client: client, libraryViewModel: libraryViewModel)
+    }
+
+    static func unsubscribeFromPodcast(
+        _ show: PodcastShow,
+        client: any YTMusicClientProtocol,
+        libraryViewModel: LibraryViewModel?
+    ) async throws {
+        try await LibraryMutationService.shared.unsubscribeFromPodcast(show, client: client, libraryViewModel: libraryViewModel)
+    }
+
+    static func subscribeToArtist(
+        _ artist: Artist,
+        channelId: String,
+        client: any YTMusicClientProtocol,
+        libraryViewModel: LibraryViewModel?
+    ) async throws {
+        try await LibraryMutationService.shared.subscribeToArtist(
+            artist,
+            channelId: channelId,
+            client: client,
+            libraryViewModel: libraryViewModel
+        )
+    }
+
+    static func unsubscribeFromArtist(
+        _ artist: Artist,
+        channelId: String,
+        client: any YTMusicClientProtocol,
+        libraryViewModel: LibraryViewModel?
+    ) async throws {
+        try await LibraryMutationService.shared.unsubscribeFromArtist(
+            artist,
+            channelId: channelId,
+            client: client,
+            libraryViewModel: libraryViewModel
+        )
+    }
+
+    static func invalidateResponseCaches() {
+        LibraryMutationService.shared.invalidateResponseCaches()
     }
 }

@@ -1,5 +1,18 @@
 import Foundation
 
+// MARK: - ListenBrainzSettingsProviding
+
+@MainActor
+protocol ListenBrainzSettingsProviding: ScrobblingSettingsProviding {
+    func setServiceEnabled(_ serviceName: String, _ enabled: Bool)
+}
+
+// MARK: - SettingsManager + ListenBrainzSettingsProviding
+
+extension SettingsManager: ListenBrainzSettingsProviding {}
+
+// MARK: - ListenBrainzService
+
 /// ListenBrainz scrobbling service.
 ///
 /// Unlike Last.fm (browser OAuth + a signing proxy), ListenBrainz authenticates
@@ -25,6 +38,7 @@ final class ListenBrainzService: ScrobbleServiceProtocol {
     private let credentialStore: KeychainCredentialStore
     private let session: URLSession
     private let apiBaseURL: URL
+    private let settings: any ListenBrainzSettingsProviding
     private let logger = DiagnosticsLogger.scrobbling
 
     /// The user token used for authenticated submissions.
@@ -33,11 +47,13 @@ final class ListenBrainzService: ScrobbleServiceProtocol {
     init(
         credentialStore: KeychainCredentialStore = KeychainCredentialStore(),
         apiBaseURL: URL = ListenBrainzService.defaultAPIBaseURL,
-        session: URLSession = .shared
+        session: URLSession = .shared,
+        settings: any ListenBrainzSettingsProviding = SettingsManager.shared
     ) {
         self.credentialStore = credentialStore
         self.apiBaseURL = apiBaseURL
         self.session = session
+        self.settings = settings
     }
 
     // MARK: - Authentication
@@ -75,7 +91,7 @@ final class ListenBrainzService: ScrobbleServiceProtocol {
             self.token = trimmed
             self.authState = .connected(username: username)
             // Connecting a token implies the user wants it on.
-            SettingsManager.shared.setServiceEnabled(self.serviceName, true)
+            self.settings.setServiceEnabled(self.serviceName, true)
             self.logger.info("Connected to ListenBrainz as: \(username)")
         } catch {
             let message = (error as? ScrobbleError)?.errorDescription ?? error.localizedDescription

@@ -39,6 +39,7 @@ final class SleepTimerService {
     static let fadeOutDuration: TimeInterval = 30
 
     @ObservationIgnored private var timerTask: Task<Void, Never>?
+    @ObservationIgnored private var observationGeneration: Int = 0
     @ObservationIgnored private var originalVolume: Double?
     @ObservationIgnored private var trackObservationId: String?
     @ObservationIgnored private var isFadingOut: Bool = false
@@ -68,7 +69,8 @@ final class SleepTimerService {
             self.trackObservationId = player?.currentTrack?.videoId
             self.targetEndDate = nil
             self.remainingSeconds = 0
-            self.startEndOfTrackLoop()
+            self.observationGeneration += 1
+            self.observeEndOfTrack(generation: self.observationGeneration)
 
         case .off:
             break
@@ -83,6 +85,7 @@ final class SleepTimerService {
     private func cancelTimer(restoreVolume: Bool) {
         self.timerTask?.cancel()
         self.timerTask = nil
+        self.observationGeneration += 1
 
         if restoreVolume, self.isFadingOut, let originalVolume = self.originalVolume {
             PlayerService.shared?.setVolumeImmediately(originalVolume)
@@ -119,42 +122,60 @@ final class SleepTimerService {
         }
     }
 
-    // MARK: - End of Track Loop
+    // MARK: - End of Track Observation
 
-    private func startEndOfTrackLoop() {
-        self.timerTask = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(500))
-                guard !Task.isCancelled, let self else { break }
-                guard let player = PlayerService.shared else { continue }
+    private func observeEndOfTrack(generation: Int) {
+        guard self.mode == .endOfTrack,
+              self.observationGeneration == generation,
+              let player = PlayerService.shared
+        else { return }
 
-                // Check if track has changed
-                let currentVideoId = player.currentTrack?.videoId
-                if let initialId = self.trackObservationId,
-                   let currentId = currentVideoId,
-                   initialId != currentId
-                {
-                    // Track transitioned to next track -> sleep timer triggered
-                    await self.handleTimerExpired()
-                    break
+        var shouldExpire = false
+        withObservationTracking {
+            let currentVideoId = player.currentTrack?.videoId
+            if let initialId = self.trackObservationId,
+               let currentId = currentVideoId,
+               initialId != currentId
+            {
+                shouldExpire = true
+                return
+            }
+
+            let duration = player.duration
+            let progress = player.progress
+            let state = player.state
+            let remaining = max(0, duration - progress)
+
+            if duration > 0 {
+                self.remainingSeconds = remaining
+                if remaining <= 0.5 || state == .ended {
+                    shouldExpire = true
+                    return
                 }
-
-                // Check remaining playback duration in current track
-                let duration = player.duration
-                let progress = player.progress
-                let remaining = max(0, duration - progress)
-
-                if duration > 0 {
-                    self.remainingSeconds = remaining
-                    if remaining <= 0.5 || player.state == .ended {
-                        await self.handleTimerExpired()
-                        break
-                    }
-
-                    if remaining <= Self.fadeOutDuration {
-                        self.performFadeStep(remaining: remaining, fadeDuration: min(Self.fadeOutDuration, duration))
-                    }
+                if remaining <= Self.fadeOutDuration {
+                    self.performFadeStep(
+                        remaining: remaining,
+                        fadeDuration: min(Self.fadeOutDuration, duration)
+                    )
                 }
+            }
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self,
+                      self.mode == .endOfTrack,
+                      self.observationGeneration == generation
+                else { return }
+                self.observeEndOfTrack(generation: generation)
+            }
+        }
+
+        if shouldExpire {
+            Task { @MainActor [weak self] in
+                guard let self,
+                      self.mode == .endOfTrack,
+                      self.observationGeneration == generation
+                else { return }
+                await self.handleTimerExpired()
             }
         }
     }

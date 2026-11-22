@@ -1,13 +1,12 @@
 import Foundation
+import Observation
 
 // MARK: - DiscordRichPresenceService
 
 /// Publishes what Kaset is playing to the local Discord client (issue #34).
 ///
-/// Polls rather than observing the players: Discord rate-limits presence
-/// updates to roughly 5 per 20 seconds, so a low-frequency poll that only
-/// transmits on change is both simpler and a better fit than reacting to every
-/// 1 Hz playback tick. Nothing in the playback path needs to know we exist.
+/// Uses `withObservationTracking` on the active players when connected, and
+/// only uses a backoff timer when waiting for the local Discord IPC socket.
 @MainActor
 @Observable
 final class DiscordRichPresenceService {
@@ -28,31 +27,32 @@ final class DiscordRichPresenceService {
     private let client = DiscordIPCClient()
     private let logger = DiagnosticsLogger.player
     private var pollTask: Task<Void, Never>?
+    private var observationGeneration: UInt64 = 0
     private var lastSnapshot: DiscordPresenceSnapshot?
     private var isConnected = false
     /// The Application ID the running loop is using, so editing the field
     /// reconnects instead of silently keeping the old identity.
     private var activeApplicationID: String?
 
-    private weak var playerService: PlayerService?
-    private weak var youtubePlayerService: YouTubePlayerService?
+    private weak var playerService: (any PlayerServiceProtocol)?
+    private weak var youtubePlayerService: (any YouTubePlayerServiceProtocol)?
 
-    /// Poll interval. Comfortably under Discord's limit, and slow enough that
-    /// the loop costs nothing while music plays for an hour.
-    private static let pollInterval: Duration = .seconds(5)
     /// Backoff when Discord is not running, so we are not stat-ing ten socket
-    /// paths every five seconds all day.
+    /// paths continuously all day.
     private static let idleRetryInterval: Duration = .seconds(30)
 
     private init() {}
 
-    func configure(playerService: PlayerService, youtubePlayerService: YouTubePlayerService) {
+    func configure(
+        playerService: any PlayerServiceProtocol,
+        youtubePlayerService: any YouTubePlayerServiceProtocol
+    ) {
         self.playerService = playerService
         self.youtubePlayerService = youtubePlayerService
         self.refreshEnablement()
     }
 
-    /// Starts or stops the loop to match the current settings.
+    /// Starts or stops the observation/connection loop to match current settings.
     func refreshEnablement() {
         let settings = SettingsManager.shared
         guard settings.discordRichPresenceEnabled else {
@@ -66,18 +66,21 @@ final class DiscordRichPresenceService {
             self.stop(status: .disabled)
             return
         }
-        if self.pollTask != nil {
+        if self.pollTask != nil || self.isConnected {
             guard self.activeApplicationID != applicationID else { return }
             self.stop(status: .waitingForDiscord)
         }
         self.activeApplicationID = applicationID
         self.status = .waitingForDiscord
+        self.observationGeneration &+= 1
+        let generation = self.observationGeneration
         self.pollTask = Task { [weak self] in
-            await self?.run()
+            await self?.connectAndObserve(generation: generation)
         }
     }
 
     private func stop(status: Status) {
+        self.observationGeneration &+= 1
         self.pollTask?.cancel()
         self.pollTask = nil
         self.lastSnapshot = nil
@@ -88,42 +91,47 @@ final class DiscordRichPresenceService {
         Task { await client.disconnect() }
     }
 
-    // MARK: - Loop
+    // MARK: - Connection & Observation
 
-    private func run() async {
-        while !Task.isCancelled {
-            let interval = await self.tick()
-            try? await Task.sleep(for: interval)
-        }
-    }
-
-    /// One poll. Returns how long to wait before the next one.
-    private func tick() async -> Duration {
-        let applicationID = self.activeApplicationID ?? DiscordPresenceActivity.defaultApplicationID
-
-        if !self.isConnected {
+    private func connectAndObserve(generation: UInt64) async {
+        while !Task.isCancelled, self.observationGeneration == generation {
+            let applicationID = self.activeApplicationID ?? DiscordPresenceActivity.defaultApplicationID
             do {
                 try await self.client.connect(applicationID: applicationID)
+                guard !Task.isCancelled, self.observationGeneration == generation else { return }
                 self.isConnected = true
                 self.status = .connected
                 self.lastSnapshot = nil
+                self.pollTask = nil
+                await self.publishAndObserve(generation: generation)
+                return
             } catch DiscordIPCError.discordNotRunning {
                 self.status = .waitingForDiscord
-                return Self.idleRetryInterval
             } catch let DiscordIPCError.rejected(code, message) {
-                // A wrong Application ID fails identically forever; stop rather
-                // than reconnect in a loop.
                 self.logger.error("Discord rejected the Rich Presence handshake (\(code)): \(message)")
                 self.stop(status: .rejected(message))
-                return Self.idleRetryInterval
+                return
             } catch {
                 self.status = .failed(error.localizedDescription)
-                return Self.idleRetryInterval
+            }
+            try? await Task.sleep(for: Self.idleRetryInterval)
+        }
+    }
+
+    private func publishAndObserve(generation: UInt64) async {
+        guard self.isConnected, self.observationGeneration == generation else { return }
+
+        var snapshot: DiscordPresenceSnapshot?
+        withObservationTracking {
+            snapshot = self.currentSnapshot()
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, self.observationGeneration == generation, self.isConnected else { return }
+                await self.publishAndObserve(generation: generation)
             }
         }
 
-        let snapshot = self.currentSnapshot()
-        guard snapshot != self.lastSnapshot else { return Self.pollInterval }
+        guard snapshot != self.lastSnapshot else { return }
 
         do {
             let payload = snapshot.map(DiscordPresenceActivity.payload)
@@ -137,9 +145,13 @@ final class DiscordRichPresenceService {
             self.lastSnapshot = nil
             self.status = .waitingForDiscord
             await self.client.disconnect()
-            return Self.idleRetryInterval
+            guard self.observationGeneration == generation else { return }
+            self.pollTask = Task { [weak self] in
+                try? await Task.sleep(for: Self.idleRetryInterval)
+                guard let self, !Task.isCancelled, self.observationGeneration == generation else { return }
+                await self.connectAndObserve(generation: generation)
+            }
         }
-        return Self.pollInterval
     }
 
     // MARK: - Snapshot

@@ -210,4 +210,36 @@ struct URLHandlerTests {
 
         #expect(result == nil)
     }
+
+    @Test("YouTube shorts URL parses as a YouTube video")
+    func parseYouTubeShortsURL() throws {
+        let url = try #require(URL(string: "https://www.youtube.com/shorts/dQw4w9WgXcQ"))
+        let result = URLHandler.parse(url)
+
+        #expect(result == .youtubeVideo(videoId: "dQw4w9WgXcQ"))
+    }
+
+    @Test("YouTube live URL parses as a YouTube video")
+    func parseYouTubeLiveURL() throws {
+        let url = try #require(URL(string: "https://m.youtube.com/live/dQw4w9WgXcQ"))
+        let result = URLHandler.parse(url)
+
+        #expect(result == .youtubeVideo(videoId: "dQw4w9WgXcQ"))
+    }
+
+    @Test("YouTube embed URL parses as a YouTube video")
+    func parseYouTubeEmbedURL() throws {
+        let url = try #require(URL(string: "https://youtube.com/embed/dQw4w9WgXcQ"))
+        let result = URLHandler.parse(url)
+
+        #expect(result == .youtubeVideo(videoId: "dQw4w9WgXcQ"))
+    }
+
+    @Test("YouTube shorts/live/embed URL without video ID returns nil")
+    func parseYouTubePathWithoutId() throws {
+        for path in ["shorts", "live", "embed"] {
+            let url = try #require(URL(string: "https://www.youtube.com/\(path)/"))
+            #expect(URLHandler.parse(url) == nil)
+        }
+    }
 }

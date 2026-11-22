@@ -13,12 +13,72 @@ private let playerNotAvailableMessage = "Player service not initialized. Please 
 /// Shared logger for scripting commands.
 private let logger = DiagnosticsLogger.scripting
 
-// MARK: - Helper
+// MARK: - Helpers
 
 /// Checks if PlayerService.shared is available. Must be called from main thread.
 @MainActor
 private func getPlayerService() -> PlayerService? {
     PlayerService.shared
+}
+
+private extension NSScriptCommand {
+    func requirePlayerService(for commandName: String) -> PlayerService? {
+        guard let playerService = MainActor.assumeIsolated({ getPlayerService() }) else {
+            logger.error("\(commandName) command failed: PlayerService.shared is nil")
+            self.scriptErrorNumber = errPlayerNotAvailable
+            self.scriptErrorString = playerNotAvailableMessage
+            return nil
+        }
+        return playerService
+    }
+
+    func performAsyncPlayerCommand(
+        _ commandName: String,
+        action: @escaping @MainActor (PlayerService) async -> Void
+    ) -> Any? {
+        guard let playerService = self.requirePlayerService(for: commandName) else {
+            return nil
+        }
+        logger.info("Executing \(commandName) command")
+        Task { @MainActor in
+            await action(playerService)
+        }
+        return nil
+    }
+
+    func performSyncPlayerCommand(
+        _ commandName: String,
+        action: @MainActor (PlayerService) -> Void
+    ) -> Any? {
+        guard let playerService = self.requirePlayerService(for: commandName) else {
+            return nil
+        }
+        logger.info("Executing \(commandName) command")
+        MainActor.assumeIsolated {
+            action(playerService)
+        }
+        return nil
+    }
+
+    func performJSONPlayerCommand(
+        _ commandName: String,
+        buildInfo: @MainActor (PlayerService) -> [String: Any]
+    ) -> String {
+        guard let playerService = self.requirePlayerService(for: commandName) else {
+            return "{\"error\": \"Player not available\"}"
+        }
+        return MainActor.assumeIsolated {
+            logger.info("Executing \(commandName) command")
+            let info = buildInfo(playerService)
+            if let data = try? JSONSerialization.data(withJSONObject: info, options: [.sortedKeys]),
+               let json = String(data: data, encoding: .utf8)
+            {
+                return json
+            }
+            logger.error("\(commandName) command failed: JSON serialization error")
+            return "{}"
+        }
+    }
 }
 
 // MARK: - PlayCommand
@@ -27,18 +87,9 @@ private func getPlayerService() -> PlayerService? {
 @objc(KasetPlayCommand)
 final class PlayCommand: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
-        // AppleScript commands run on the main thread
-        guard let playerService = MainActor.assumeIsolated({ getPlayerService() }) else {
-            logger.error("Play command failed: PlayerService.shared is nil")
-            scriptErrorNumber = errPlayerNotAvailable
-            scriptErrorString = playerNotAvailableMessage
-            return nil
-        }
-        logger.info("Executing play command")
-        Task { @MainActor in
+        self.performAsyncPlayerCommand("play") { playerService in
             await playerService.resume()
         }
-        return nil
     }
 }
 
@@ -55,14 +106,8 @@ final class PlayVideoCommand: NSScriptCommand {
             return nil
         }
 
-        guard let playerService = MainActor.assumeIsolated({ getPlayerService() }) else {
-            logger.error("PlayVideo command failed: PlayerService.shared is nil")
-            self.scriptErrorNumber = errPlayerNotAvailable
-            self.scriptErrorString = playerNotAvailableMessage
-            return nil
-        }
-        logger.info("Executing play video command with ID: \(videoId)")
-        Task { @MainActor in
+        return self.performAsyncPlayerCommand("playVideo") { playerService in
+            logger.info("Playing video ID: \(videoId)")
             let song = Song(
                 id: videoId,
                 title: "Loading...",
@@ -71,7 +116,6 @@ final class PlayVideoCommand: NSScriptCommand {
             )
             await playerService.playWithRadio(song: song)
         }
-        return nil
     }
 }
 
@@ -81,17 +125,9 @@ final class PlayVideoCommand: NSScriptCommand {
 @objc(KasetPauseCommand)
 final class PauseCommand: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
-        guard let playerService = MainActor.assumeIsolated({ getPlayerService() }) else {
-            logger.error("Pause command failed: PlayerService.shared is nil")
-            scriptErrorNumber = errPlayerNotAvailable
-            scriptErrorString = playerNotAvailableMessage
-            return nil
-        }
-        logger.info("Executing pause command")
-        Task { @MainActor in
+        self.performAsyncPlayerCommand("pause") { playerService in
             await playerService.pause()
         }
-        return nil
     }
 }
 
@@ -101,17 +137,9 @@ final class PauseCommand: NSScriptCommand {
 @objc(KasetPlayPauseCommand)
 final class PlayPauseCommand: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
-        guard let playerService = MainActor.assumeIsolated({ getPlayerService() }) else {
-            logger.error("PlayPause command failed: PlayerService.shared is nil")
-            scriptErrorNumber = errPlayerNotAvailable
-            scriptErrorString = playerNotAvailableMessage
-            return nil
-        }
-        logger.info("Executing playPause command")
-        Task { @MainActor in
+        self.performAsyncPlayerCommand("playPause") { playerService in
             await playerService.playPause()
         }
-        return nil
     }
 }
 
@@ -121,17 +149,9 @@ final class PlayPauseCommand: NSScriptCommand {
 @objc(KasetNextTrackCommand)
 final class NextTrackCommand: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
-        guard let playerService = MainActor.assumeIsolated({ getPlayerService() }) else {
-            logger.error("NextTrack command failed: PlayerService.shared is nil")
-            scriptErrorNumber = errPlayerNotAvailable
-            scriptErrorString = playerNotAvailableMessage
-            return nil
-        }
-        logger.info("Executing next track command")
-        Task { @MainActor in
+        self.performAsyncPlayerCommand("nextTrack") { playerService in
             await playerService.next()
         }
-        return nil
     }
 }
 
@@ -141,17 +161,9 @@ final class NextTrackCommand: NSScriptCommand {
 @objc(KasetPreviousTrackCommand)
 final class PreviousTrackCommand: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
-        guard let playerService = MainActor.assumeIsolated({ getPlayerService() }) else {
-            logger.error("PreviousTrack command failed: PlayerService.shared is nil")
-            scriptErrorNumber = errPlayerNotAvailable
-            scriptErrorString = playerNotAvailableMessage
-            return nil
-        }
-        logger.info("Executing previous track command")
-        Task { @MainActor in
+        self.performAsyncPlayerCommand("previousTrack") { playerService in
             await playerService.previous()
         }
-        return nil
     }
 }
 
@@ -163,24 +175,15 @@ final class SetVolumeCommand: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
         guard let volumeValue = directParameter as? Int else {
             logger.error("SetVolume command failed: invalid volume parameter")
-            scriptErrorNumber = errAECoercionFail
-            scriptErrorString = "Volume must be an integer between 0 and 100."
+            self.scriptErrorNumber = errAECoercionFail
+            self.scriptErrorString = "Volume must be an integer between 0 and 100."
             return nil
         }
 
         let normalizedVolume = Double(max(0, min(100, volumeValue))) / 100.0
-
-        guard let playerService = MainActor.assumeIsolated({ getPlayerService() }) else {
-            logger.error("SetVolume command failed: PlayerService.shared is nil")
-            scriptErrorNumber = errPlayerNotAvailable
-            scriptErrorString = playerNotAvailableMessage
-            return nil
-        }
-        logger.info("Executing setVolume command with value: \(volumeValue)")
-        Task { @MainActor in
+        return self.performAsyncPlayerCommand("setVolume") { playerService in
             await playerService.setVolume(normalizedVolume)
         }
-        return nil
     }
 }
 
@@ -191,17 +194,9 @@ final class SetVolumeCommand: NSScriptCommand {
 @objc(KasetToggleShuffleCommand)
 final class ToggleShuffleCommand: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
-        guard let playerService = MainActor.assumeIsolated({ getPlayerService() }) else {
-            logger.error("ToggleShuffle command failed: PlayerService.shared is nil")
-            scriptErrorNumber = errPlayerNotAvailable
-            scriptErrorString = playerNotAvailableMessage
-            return nil
-        }
-        logger.info("Executing toggleShuffle command")
-        MainActor.assumeIsolated {
+        self.performSyncPlayerCommand("toggleShuffle") { playerService in
             playerService.toggleShuffle()
         }
-        return nil
     }
 }
 
@@ -212,17 +207,9 @@ final class ToggleShuffleCommand: NSScriptCommand {
 @objc(KasetCycleRepeatCommand)
 final class CycleRepeatCommand: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
-        guard let playerService = MainActor.assumeIsolated({ getPlayerService() }) else {
-            logger.error("CycleRepeat command failed: PlayerService.shared is nil")
-            scriptErrorNumber = errPlayerNotAvailable
-            scriptErrorString = playerNotAvailableMessage
-            return nil
-        }
-        logger.info("Executing cycleRepeat command")
-        MainActor.assumeIsolated {
+        self.performSyncPlayerCommand("cycleRepeat") { playerService in
             playerService.cycleRepeatMode()
         }
-        return nil
     }
 }
 
@@ -232,17 +219,9 @@ final class CycleRepeatCommand: NSScriptCommand {
 @objc(KasetToggleMuteCommand)
 final class ToggleMuteCommand: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
-        guard let playerService = MainActor.assumeIsolated({ getPlayerService() }) else {
-            logger.error("ToggleMute command failed: PlayerService.shared is nil")
-            scriptErrorNumber = errPlayerNotAvailable
-            scriptErrorString = playerNotAvailableMessage
-            return nil
-        }
-        logger.info("Executing toggleMute command")
-        Task { @MainActor in
+        self.performAsyncPlayerCommand("toggleMute") { playerService in
             await playerService.toggleMute()
         }
-        return nil
     }
 }
 
@@ -253,15 +232,7 @@ final class ToggleMuteCommand: NSScriptCommand {
 @objc(KasetGetPlayerInfoCommand)
 final class GetPlayerInfoCommand: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
-        // AppleScript runs on main thread, so we can assume MainActor isolation
-        let result = MainActor.assumeIsolated { () -> String in
-            guard let playerService = getPlayerService() else {
-                logger.error("GetPlayerInfo command failed: PlayerService.shared is nil")
-                return "{\"error\": \"Player not available\"}"
-            }
-
-            logger.info("Executing getPlayerInfo command")
-
+        self.performJSONPlayerCommand("getPlayerInfo") { playerService in
             let track = playerService.currentTrack
             let repeatMode = switch playerService.repeatMode {
             case .off: "off"
@@ -297,24 +268,8 @@ final class GetPlayerInfoCommand: NSScriptCommand {
                     "artworkURL": track.thumbnailURL?.absoluteString ?? "",
                 ]
             }
-
-            if let data = try? JSONSerialization.data(withJSONObject: info, options: [.sortedKeys]),
-               let json = String(data: data, encoding: .utf8)
-            {
-                return json
-            }
-
-            logger.error("GetPlayerInfo command failed: JSON serialization error")
-            return "{}"
+            return info
         }
-
-        // Set error if player wasn't available (check by looking at result)
-        if result.hasPrefix("{\"error\"") {
-            scriptErrorNumber = errPlayerNotAvailable
-            scriptErrorString = playerNotAvailableMessage
-        }
-
-        return result
     }
 }
 
@@ -325,17 +280,9 @@ final class GetPlayerInfoCommand: NSScriptCommand {
 @objc(KasetLikeTrackCommand)
 final class LikeTrackCommand: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
-        guard let playerService = MainActor.assumeIsolated({ getPlayerService() }) else {
-            logger.error("LikeTrack command failed: PlayerService.shared is nil")
-            scriptErrorNumber = errPlayerNotAvailable
-            scriptErrorString = playerNotAvailableMessage
-            return nil
-        }
-        logger.info("Executing likeTrack command")
-        MainActor.assumeIsolated {
+        self.performSyncPlayerCommand("likeTrack") { playerService in
             playerService.likeCurrentTrack()
         }
-        return nil
     }
 }
 
@@ -346,17 +293,9 @@ final class LikeTrackCommand: NSScriptCommand {
 @objc(KasetDislikeTrackCommand)
 final class DislikeTrackCommand: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
-        guard let playerService = MainActor.assumeIsolated({ getPlayerService() }) else {
-            logger.error("DislikeTrack command failed: PlayerService.shared is nil")
-            scriptErrorNumber = errPlayerNotAvailable
-            scriptErrorString = playerNotAvailableMessage
-            return nil
-        }
-        logger.info("Executing dislikeTrack command")
-        MainActor.assumeIsolated {
+        self.performSyncPlayerCommand("dislikeTrack") { playerService in
             playerService.dislikeCurrentTrack()
         }
-        return nil
     }
 }
 
@@ -367,14 +306,7 @@ final class DislikeTrackCommand: NSScriptCommand {
 @objc(KasetGetPlayQueueCommand)
 final class GetPlayQueueCommand: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
-        let result = MainActor.assumeIsolated { () -> String in
-            guard let playerService = getPlayerService() else {
-                logger.error("GetPlayQueue command failed: PlayerService.shared is nil")
-                return "{\"error\": \"Player not available\"}"
-            }
-
-            logger.info("Executing getPlayQueue command")
-
+        self.performJSONPlayerCommand("getPlayQueue") { playerService in
             let tracks = playerService.queue.map { track -> [String: Any] in
                 [
                     "name": track.title,
@@ -387,27 +319,11 @@ final class GetPlayQueueCommand: NSScriptCommand {
                 ]
             }
 
-            let info: [String: Any] = [
+            return [
                 "currentIndex": playerService.activePlaybackQueueIndex.map { $0 + 1 } ?? 0,
                 "tracks": tracks,
             ]
-
-            if let data = try? JSONSerialization.data(withJSONObject: info, options: [.sortedKeys]),
-               let json = String(data: data, encoding: .utf8)
-            {
-                return json
-            }
-
-            logger.error("GetPlayQueue command failed: JSON serialization error")
-            return "{}"
         }
-
-        if result.hasPrefix("{\"error\"") {
-            self.scriptErrorNumber = errPlayerNotAvailable
-            self.scriptErrorString = playerNotAvailableMessage
-        }
-
-        return result
     }
 }
 
@@ -424,10 +340,7 @@ final class PlayTrackAtIndexCommand: NSScriptCommand {
             return nil
         }
 
-        guard let playerService = MainActor.assumeIsolated({ getPlayerService() }) else {
-            logger.error("PlayTrackAtIndex command failed: PlayerService.shared is nil")
-            self.scriptErrorNumber = errPlayerNotAvailable
-            self.scriptErrorString = playerNotAvailableMessage
+        guard let playerService = self.requirePlayerService(for: "playTrackAtIndex") else {
             return nil
         }
 

@@ -258,7 +258,11 @@ extension PlayerService {
         self.currentTimeMs = Int(self.progress * 1000)
         self.duration = song.duration ?? 0
 
-        NativeAudioPlayer.shared.play(url: fileURL, videoId: song.videoId)
+        let shouldCrossfade = !startsPaused
+            && restoreClock == nil
+            && NativeAudioPlayer.shared.crossfadeEnabled
+            && NativeAudioPlayer.shared.isPlaying
+        NativeAudioPlayer.shared.play(url: fileURL, videoId: song.videoId, crossfade: shouldCrossfade)
         NativeAudioPlayer.shared.setVolume(self.volume)
 
         if let initialDuration = song.duration, initialDuration > 0 {

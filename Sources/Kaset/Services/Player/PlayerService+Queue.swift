@@ -1001,7 +1001,7 @@ extension PlayerService {
     // MARK: - Queue Persistence
 
     /// Serialized playback session persisted across launches.
-    private struct PersistedPlaybackSession: Codable, Hashable {
+    struct PersistedPlaybackSession: Codable, Hashable {
         let queue: [Song]
         let entrySources: [QueueEntry.Source]?
         let currentIndex: Int
@@ -1016,34 +1016,11 @@ extension PlayerService {
         let preShuffleEntryIndices: [Int]?
     }
 
-    /// UserDefaults keys for queue persistence (no expiry; saved queue is kept until overwritten or cleared).
-    private static let savedQueueKey = "kaset.saved.queue"
-    private static let savedQueueIndexKey = "kaset.saved.queueIndex"
-    private static let savedPlaybackSessionKey = "kaset.saved.playbackSession"
-
-    private var savedQueueKey: String {
-        Self.savedQueueKey + self.queuePersistenceKeySuffix
-    }
-
-    private var savedQueueIndexKey: String {
-        Self.savedQueueIndexKey + self.queuePersistenceKeySuffix
-    }
-
-    private var savedPlaybackSessionKey: String {
-        Self.savedPlaybackSessionKey + self.queuePersistenceKeySuffix
-    }
-
     #if DEBUG
         func useQueuePersistenceNamespaceForTesting(_ namespace: String) {
-            self.queuePersistenceKeySuffix = namespace.isEmpty ? "" : ".\(namespace)"
+            self.queuePersistenceStore.setNamespace(namespace)
         }
     #endif
-
-    private func hasPersistedPlaybackSessionPayload() -> Bool {
-        self.queuePersistenceDefaults.data(forKey: self.savedQueueKey) != nil &&
-            self.queuePersistenceDefaults.object(forKey: self.savedQueueIndexKey) != nil &&
-            self.queuePersistenceDefaults.data(forKey: self.savedPlaybackSessionKey) != nil
-    }
 
     // swiftlint:disable function_body_length
     /// Saves the current queue to UserDefaults for restoration on next launch.
@@ -1111,7 +1088,6 @@ extension PlayerService {
         }
 
         do {
-            let encoder = Self.persistenceEncoder()
             let safeIndex = self.persistedCurrentIndex(currentID: currentID, entries: persistedEntries)
             let currentVideoId = self.currentTrack?.videoId ?? persistableQueue[safe: safeIndex]?.videoId
             let queuedTrack = persistableQueue[safe: safeIndex]
@@ -1156,17 +1132,17 @@ extension PlayerService {
                 },
                 preShuffleEntryIndices: preShuffleEntryIndices
             )
-            let queueData = try encoder.encode(persistedQueue)
-            let sessionData = try encoder.encode(session)
-            if self.lastSavedPlaybackSessionSignature == sessionData, self.hasPersistedPlaybackSessionPayload() {
+
+            let didSave = try self.queuePersistenceStore.save(
+                queue: persistedQueue,
+                currentIndex: safeIndex,
+                session: session
+            )
+            guard didSave else {
                 self.logger.debug("Skipped unchanged playback session persistence")
                 return
             }
 
-            self.queuePersistenceDefaults.set(queueData, forKey: self.savedQueueKey)
-            self.queuePersistenceDefaults.set(safeIndex, forKey: self.savedQueueIndexKey)
-            self.queuePersistenceDefaults.set(sessionData, forKey: self.savedPlaybackSessionKey)
-            self.lastSavedPlaybackSessionSignature = sessionData
             self.queuePersistenceWriteCountForTesting += 1
             self.restoredPlaybackSessionOwnerScope = ownerScope
             self.logger.info("Saved playback session with \(persistedQueue.count) songs at index \(safeIndex)")
@@ -1176,12 +1152,6 @@ extension PlayerService {
     }
 
     // swiftlint:enable function_body_length
-
-    private static func persistenceEncoder() -> JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        return encoder
-    }
 
     private func persistedCurrentIndex(currentID: UUID?, entries: [QueueEntry]) -> Int {
         if let currentID, let index = entries.firstIndex(where: { $0.id == currentID }) {
@@ -1259,28 +1229,23 @@ extension PlayerService {
         guard !self.shouldPreserveRestoredPlaybackOwnership else { return }
         self.restoredPlaybackSessionOwnerScope = ownerScope
 
-        guard let sessionData = self.queuePersistenceDefaults.data(forKey: self.savedPlaybackSessionKey) else { return }
-
         do {
-            let decoder = JSONDecoder()
-            let savedSession = try decoder.decode(PersistedPlaybackSession.self, from: sessionData)
-            let updatedSession = PersistedPlaybackSession(
-                queue: savedSession.queue,
-                entrySources: savedSession.entrySources,
-                currentIndex: savedSession.currentIndex,
-                currentVideoId: savedSession.currentVideoId,
-                progress: savedSession.progress,
-                duration: savedSession.duration,
-                ownerScope: ownerScope,
-                shuffleMode: savedSession.shuffleMode,
-                preShuffleQueue: savedSession.preShuffleQueue,
-                preShuffleEntrySources: savedSession.preShuffleEntrySources,
-                preShuffleActiveIndex: savedSession.preShuffleActiveIndex,
-                preShuffleEntryIndices: savedSession.preShuffleEntryIndices
-            )
-            let sessionData = try JSONEncoder().encode(updatedSession)
-            self.queuePersistenceDefaults.set(sessionData, forKey: self.savedPlaybackSessionKey)
-            self.lastSavedPlaybackSessionSignature = nil
+            try self.queuePersistenceStore.updateSession { savedSession in
+                PersistedPlaybackSession(
+                    queue: savedSession.queue,
+                    entrySources: savedSession.entrySources,
+                    currentIndex: savedSession.currentIndex,
+                    currentVideoId: savedSession.currentVideoId,
+                    progress: savedSession.progress,
+                    duration: savedSession.duration,
+                    ownerScope: ownerScope,
+                    shuffleMode: savedSession.shuffleMode,
+                    preShuffleQueue: savedSession.preShuffleQueue,
+                    preShuffleEntrySources: savedSession.preShuffleEntrySources,
+                    preShuffleActiveIndex: savedSession.preShuffleActiveIndex,
+                    preShuffleEntryIndices: savedSession.preShuffleEntryIndices
+                )
+            }
         } catch {
             self.logger.error("Failed to update playback session owner scope: \(error.localizedDescription)")
         }
@@ -1290,18 +1255,15 @@ extension PlayerService {
     /// - Returns: True if queue was restored, false otherwise.
     @discardableResult
     func restoreQueueFromPersistence() -> Bool {
-        let decoder = JSONDecoder()
-
-        if let sessionData = self.queuePersistenceDefaults.data(forKey: self.savedPlaybackSessionKey) {
-            do {
-                let savedSession = try decoder.decode(PersistedPlaybackSession.self, from: sessionData)
+        do {
+            if let savedSession = try self.queuePersistenceStore.loadSession() {
                 let restoredQueue = savedSession.ownerScope == Self.playbackSessionScopeGuest
                     ? Self.queueWithoutAccountMetadata(savedSession.queue)
                     : savedSession.queue
                 guard !restoredQueue.isEmpty else {
                     self.logger.info("Saved playback session is empty")
-                    self.queuePersistenceDefaults.removeObject(forKey: self.savedPlaybackSessionKey)
-                    return self.restoreLegacyQueueFromPersistence(using: decoder)
+                    self.queuePersistenceStore.removeSessionOnly()
+                    return self.restoreLegacyQueueFromPersistence()
                 }
 
                 let resolvedIndex = self.resolvedPersistedQueueIndex(
@@ -1334,13 +1296,13 @@ extension PlayerService {
                 )
                 self.fillSmartShuffleWindowAfterRestoreIfNeeded()
                 return true
-            } catch {
-                self.logger.error("Failed to restore playback session: \(error.localizedDescription)")
-                self.queuePersistenceDefaults.removeObject(forKey: self.savedPlaybackSessionKey)
             }
+        } catch {
+            self.logger.error("Failed to restore playback session: \(error.localizedDescription)")
+            self.queuePersistenceStore.removeSessionOnly()
         }
 
-        return self.restoreLegacyQueueFromPersistence(using: decoder)
+        return self.restoreLegacyQueueFromPersistence()
     }
 
     private func reconstructedPreShuffleEntries(
@@ -1415,16 +1377,12 @@ extension PlayerService {
     }
 
     /// Restores the legacy queue/index payload when no playback session is available.
-    private func restoreLegacyQueueFromPersistence(using decoder: JSONDecoder) -> Bool {
-        guard let queueData = self.queuePersistenceDefaults.data(forKey: self.savedQueueKey),
-              let savedIndex = self.queuePersistenceDefaults.object(forKey: self.savedQueueIndexKey) as? Int
-        else {
-            self.logger.info("No saved queue found")
-            return false
-        }
-
+    private func restoreLegacyQueueFromPersistence() -> Bool {
         do {
-            let savedQueue = try decoder.decode([Song].self, from: queueData)
+            guard let (savedQueue, savedIndex) = try self.queuePersistenceStore.loadLegacyQueue() else {
+                self.logger.info("No saved queue found")
+                return false
+            }
             guard !savedQueue.isEmpty else {
                 self.logger.info("Saved queue is empty")
                 self.clearSavedQueue()
@@ -1457,11 +1415,8 @@ extension PlayerService {
 
     /// Removes all persisted queue/session payloads.
     private func removeSavedPlaybackSession() {
-        self.queuePersistenceDefaults.removeObject(forKey: self.savedQueueKey)
-        self.queuePersistenceDefaults.removeObject(forKey: self.savedQueueIndexKey)
-        self.queuePersistenceDefaults.removeObject(forKey: self.savedPlaybackSessionKey)
+        self.queuePersistenceStore.removeAll()
         self.restoredPlaybackSessionOwnerScope = nil
-        self.lastSavedPlaybackSessionSignature = nil
     }
 
     /// Resolves the queue index from saved metadata.

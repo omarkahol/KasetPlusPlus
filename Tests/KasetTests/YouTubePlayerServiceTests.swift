@@ -2678,4 +2678,106 @@ struct PlaybackArbiterTests {
         #expect(playerService.queue.isEmpty)
         #expect(playerService.currentTrack == nil)
     }
+
+    @Test("preferredOriginalAudioTrack falls back to non-dubbed track when isOriginal is omitted")
+    func preferredOriginalAudioTrackFallbackHeuristic() {
+        let tracks = [
+            YouTubeAudioTrack(id: "0", displayName: "English (auto-dubbed)", isOriginal: false),
+            YouTubeAudioTrack(id: "1", displayName: "Japanese", isOriginal: false),
+        ]
+        let selected = YouTubePlayerService.preferredOriginalAudioTrack(in: tracks)
+        #expect(selected?.id == "1")
+    }
+
+    @Test("Force original audio retries when only a single dubbed track is initially populated")
+    func forceOriginalAudioRetriesWhenSingleTrackPopulatesFirst() async {
+        let controller = MockYouTubeWatchPlaybackController()
+        var callCount = 0
+        controller.activeAudioTrackId = "0"
+        controller.onAvailableAudioTracks = {
+            callCount += 1
+            if callCount == 1 {
+                return [
+                    YouTubeAudioTrack(id: "0", displayName: "English (auto-dubbed)", isOriginal: false),
+                ]
+            }
+            return [
+                YouTubeAudioTrack(id: "0", displayName: "English (auto-dubbed)", isOriginal: false),
+                YouTubeAudioTrack(id: "1", displayName: "Japanese (Original)", isOriginal: true),
+            ]
+        }
+        controller.onSetAudioTrack = { id in
+            controller.activeAudioTrackId = id
+        }
+
+        let service = YouTubePlayerService(
+            playbackController: controller,
+            shouldForceOriginalAudioLanguage: { true },
+            prefersNativeVideoStreaming: false
+        )
+        let video = MockYouTubeClient.makeVideo(videoId: "delayed-single")
+        service.play(video: video)
+        service.updatePlaybackState(.init(
+            isPlaying: true,
+            progress: 1,
+            duration: 200,
+            hasReadyMedia: true,
+            videoId: video.videoId,
+            boundVideoId: video.videoId,
+            isAd: false
+        ))
+
+        for _ in 0 ..< 150 where controller.selectedAudioTrackId != "1" {
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+
+        #expect(controller.selectedAudioTrackId == "1")
+        #expect(service.activeAudioTrackId == "1")
+    }
+
+    @Test("Force original audio triggers when ad finishes even before playback resumes")
+    func forceOriginalAudioTriggersOnAdFinishWhenPaused() async {
+        let controller = MockYouTubeWatchPlaybackController()
+        controller.audioTracks = [
+            YouTubeAudioTrack(id: "0", displayName: "English (auto-dubbed)", isOriginal: false),
+            YouTubeAudioTrack(id: "1", displayName: "Korean (Original)", isOriginal: true),
+        ]
+        controller.activeAudioTrackId = "0"
+        controller.onSetAudioTrack = { id in
+            controller.activeAudioTrackId = id
+        }
+
+        let service = YouTubePlayerService(
+            playbackController: controller,
+            shouldForceOriginalAudioLanguage: { true },
+            prefersNativeVideoStreaming: false
+        )
+        let video = MockYouTubeClient.makeVideo(videoId: "ad-paused-transition")
+        service.play(video: video)
+        service.updatePlaybackState(.init(
+            isPlaying: true,
+            progress: 2,
+            duration: 15,
+            hasReadyMedia: true,
+            videoId: video.videoId,
+            boundVideoId: video.videoId,
+            isAd: true
+        ))
+        service.updatePlaybackState(.init(
+            isPlaying: false,
+            progress: 0,
+            duration: 180,
+            hasReadyMedia: true,
+            videoId: video.videoId,
+            boundVideoId: video.videoId,
+            isAd: false
+        ))
+
+        for _ in 0 ..< 100 where controller.selectedAudioTrackId != "1" {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+
+        #expect(controller.selectedAudioTrackId == "1")
+        #expect(service.activeAudioTrackId == "1")
+    }
 }

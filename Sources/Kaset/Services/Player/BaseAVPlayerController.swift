@@ -19,6 +19,33 @@ class BaseAVPlayerController: NSObject {
     var storedVolume: Float = 1.0
     var hasFiredNearEnd = false
 
+    /// Optional loudness normalization (ReplayGain / Sound Check) gain applied to output volume.
+    var loudnessNormalizationEnabled: Bool = false {
+        didSet {
+            self.applyEffectiveVolume()
+        }
+    }
+
+    var loudnessGainDB: Float = 0.0 {
+        didSet {
+            self.applyEffectiveVolume()
+        }
+    }
+
+    /// Effective linear output volume after applying optional loudness normalization.
+    var effectiveVolume: Float {
+        guard self.loudnessNormalizationEnabled else {
+            return self.storedVolume
+        }
+        let clampedDB = min(max(self.loudnessGainDB, -24.0), 12.0)
+        let gainLinear = powf(10.0, clampedDB / 20.0)
+        return min(1.0, max(0.0, self.storedVolume * gainLinear))
+    }
+
+    func applyEffectiveVolume() {
+        self.player?.volume = self.effectiveVolume
+    }
+
     /// Preloaded next item to provide gapless transitions.
     private(set) var preloadedItem: AVPlayerItem?
     private(set) var preloadedVideoId: String?
