@@ -74,6 +74,8 @@ jobs:
         # Suites share process-wide app singletons, including the playback
         # WebView. Serialize the runner so another suite cannot invalidate
         # a test's document generation while its bridge events are queued.
+        env:
+          SWIFT_TESTING_ENABLED: "1"
         run: swift test -q --filter KasetTests --disable-xctest --no-parallel
 
       - name: Run YouTubeAskCoreTests and APIExplorerTests (parallel)
