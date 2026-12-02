@@ -132,7 +132,8 @@ struct YouTubePlayerLoadingTimeoutTests {
         let controller = MockYouTubeWatchPlaybackController()
         let service = YouTubePlayerService(
             playbackController: controller,
-            playbackLoadingTimeout: .seconds(1)
+            playbackLoadingTimeout: .seconds(1),
+            prefersNativeVideoStreaming: false
         )
         service.play(video: MockYouTubeClient.makeVideo(videoId: "a"))
         service.updatePlaybackState(.init(
@@ -259,7 +260,8 @@ struct YouTubePlayerLoadingTimeoutTests {
         let controller = MockYouTubeWatchPlaybackController()
         let service = YouTubePlayerService(
             playbackController: controller,
-            playbackLoadingTimeout: .seconds(1)
+            playbackLoadingTimeout: .seconds(1),
+            prefersNativeVideoStreaming: false
         )
         service.play(video: MockYouTubeClient.makeVideo(videoId: "abc"))
 

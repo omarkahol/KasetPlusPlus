@@ -1,6 +1,7 @@
 /* Regenerated from Localizable.xcstrings by Scripts/sync-lproj.py — do not edit by hand. */
 
 "" = "";
+"\"%@\" was created with %lld songs." = "\"%@\" was created with %lld songs.";
 "\"Keep Playing in the Player Bar\" takes precedence: the video keeps playing docked with no pop-out window, and you return to it from the bar. Otherwise, when \"Pop Out\" is off, navigating back from a playing video stops it. The pop-out and full-view buttons still work." = "\"Keep Playing in the Player Bar\" takes precedence: the video keeps playing docked with no pop-out window, and you return to it from the bar. Otherwise, when \"Pop Out\" is off, navigating back from a playing video stops it. The pop-out and full-view buttons still work.";
 "\"Live\" shifts the colors as the video plays; the others stay constant" = "\"Live\" mengubah warna saat video diputar; yang lain tetap konstan";
 "%@ %@" = "%1$@ %2$@";
@@ -28,6 +29,7 @@
 "Add Extension…" = "Tambahkan Ekstensi…";
 "Add a WebKit-compatible extension to get started." = "Tambahkan ekstensi yang kompatibel dengan WebKit untuk memulai.";
 "Add a comment…" = "Tambahkan komentar…";
+"Add this playlist to the end of the queue" = "Add this playlist to the end of the queue";
 "Add to Favorites" = "Tambah ke Favorit";
 "Add to Library" = "Tambah ke Pustaka";
 "Add to Playlist" = "Tambahkan ke Playlist";
@@ -80,6 +82,7 @@
 "Automatically check for updates" = "Periksa pembaruan secara otomatis";
 "Autoplay" = "Autoplay";
 "Available" = "Tersedia";
+"Back" = "Back";
 "Back 30 seconds" = "Mundur 30 detik";
 "Background Playback" = "Putar di Latar Belakang";
 "Bands" = "Band";
@@ -91,10 +94,13 @@
 "Browse and join community discussions" = "Jelajahi dan ikuti diskusi komunitas";
 "Browse without personalization" = "Telusuri tanpa personalisasi";
 "Built with SwiftUI for a true macOS experience" = "Dibangun dengan SwiftUI untuk pengalaman macOS yang sesungguhnya";
+"By %@" = "By %@";
 "Calculating..." = "Menghitung...";
 "Cancel" = "Batal";
 "Card" = "Kartu";
 "Category" = "Kategori";
+"Change Cover" = "Change Cover";
+"Change Playlist Cover" = "Change Playlist Cover";
 "Change your system language to English or another supported language." = "Ubah bahasa sistem Anda ke bahasa Inggris atau bahasa yang didukung lainnya.";
 "Channels" = "Channel";
 "Chapter" = "Bab";
@@ -104,6 +110,9 @@
 "Check Now" = "Periksa Sekarang";
 "Check for Updates" = "Periksa Pembaruan";
 "Check for Updates..." = "Periksa Pembaruan...";
+"Choose Another…" = "Choose Another…";
+"Choose Image…" = "Choose Image…";
+"Choose an image from your Mac" = "Choose an image from your Mac";
 "Choose the language for content and search results from YouTube Music" = "Pilih bahasa untuk konten dan hasil pencarian dari YouTube Music";
 "Choose the preferred audio quality for YouTube Music playback" = "Pilih kualitas audio yang disukai untuk pemutaran YouTube Music";
 "Choose which buttons appear in the Now Playing widget in Control Center" = "Pilih tombol yang muncul di widget Sedang Diputar di Pusat Kontrol";
@@ -141,8 +150,11 @@
 "Continue" = "Lanjutkan";
 "Continue Watching" = "Lanjutkan Menonton";
 "Control playback with your keyboard" = "Kendalikan pemutaran dengan keyboard Anda";
+"Could Not Rename Playlist" = "Could Not Rename Playlist";
 "Could not create AI session" = "Tidak dapat membuat sesi AI";
+"Could not open the selected image file." = "Could not open the selected image file.";
 "Could not reach Discord: %@" = "Could not reach Discord: %@";
+"Could not read Spotify playlist data: %@" = "Could not read Spotify playlist data: %@";
 "Couldn't capture Kaset++'s audio (status %arg). Check Screen & System Audio Recording permission in System Settings." = "Tidak dapat menangkap audio Kaset++ (status %arg). Periksa izin Rekaman Layar & Audio Sistem di Pengaturan Sistem.";
 "Couldn't capture Kaset++'s audio (status %d). Check Screen & System Audio Recording permission in System Settings." = "Tidak dapat menangkap audio Kaset++ (status %d). Periksa izin Perekaman Layar & Audio Sistem di Pengaturan Sistem.";
 "Couldn't configure the audio unit (%lld)." = "Tidak dapat mengonfigurasi unit audio (%lld).";
@@ -158,6 +170,7 @@
 "Couldn't summarize this video." = "Tidak dapat meringkas video ini.";
 "Couldn’t reach the server — try again." = "Tidak dapat terhubung dengan server — coba lagi.";
 "Create Playlist" = "Buat Playlist";
+"Create Playlist (%lld)" = "Create Playlist (%lld)";
 "Create or save playlists on YouTube Music to see them here." = "Buat atau simpan daftar putar di YouTube Music untuk melihatnya di sini.";
 "Custom" = "Kustom";
 "Dance" = "Dance";
@@ -173,6 +186,7 @@
 "Default Page on Launch" = "Halaman Default Saat Buka";
 "Delete Playlist…" = "Hapus Playlist…";
 "Description" = "Deskripsi";
+"Deselect All" = "Deselect All";
 "Disables Liquid Glass, the Command Bar, and Apple Intelligence UI surfaces until toggled off." = "Menonaktifkan Liquid Glass, Command Bar, dan permukaan UI Apple Intelligence sampai dimatikan kembali.";
 "Disconnect" = "Putuskan";
 "Discord Rich Presence" = "Discord Rich Presence";
@@ -195,6 +209,7 @@
 "Downloading" = "Mengunduh";
 "Downvote title" = "Downvote title";
 "Drag to reorder" = "Seret untuk mengurutkan ulang";
+"Drag to reposition" = "Drag to reposition";
 "E" = "E";
 "Edit" = "Edit";
 "Electronic" = "Elektronik";
@@ -206,6 +221,8 @@
 "Enable Smart Shuffle" = "Aktifkan Acak Cerdas";
 "Enable Synced Lyrics" = "Aktifkan Lirik Tersinkron";
 "Engine error" = "Kesalahan mesin";
+"Enter a new name for this playlist." = "Enter a new name for this playlist.";
+"Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…)." = "Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…).";
 "Episode" = "Episode";
 "Episodes" = "Episode";
 "Equalizer" = "Equalizer";
@@ -222,12 +239,15 @@
 "Failed to load" = "Gagal memuat";
 "Failed to load accounts" = "Gagal memuat akun";
 "Failed to load accounts. Please try again." = "Gagal memuat akun. Silakan coba lagi.";
+"Failed to process image." = "Failed to process image.";
 "Failed to switch account. Please try again." = "Gagal mengganti akun. Silakan coba lagi.";
 "Fans might also like" = "Penggemar mungkin juga menyukai";
 "Fashion & Beauty" = "Mode & Kecantikan";
 "Favorites" = "Favorit";
 "Featured playlists" = "Daftar putar unggulan";
+"Fetch Playlist" = "Fetch Playlist";
 "Fetch and display real-time synced lyrics when available" = "Ambil dan tampilkan lirik tersinkron waktu nyata jika tersedia";
+"Fetching Spotify playlist…" = "Fetching Spotify playlist…";
 "Fetching formats..." = "Format Fetching...";
 "Filler" = "Filler";
 "Filter" = "Filter";
@@ -266,6 +286,11 @@
 "Hz" = "Hz";
 "I couldn't understand that request" = "Saya tidak dapat memahami permintaan itu";
 "Image Cache" = "Cache Gambar";
+"Import from Spotify" = "Import from Spotify";
+"Import from Spotify…" = "Import from Spotify…";
+"Imported Spotify Playlist" = "Imported Spotify Playlist";
+"Imported from Spotify" = "Imported from Spotify";
+"Imported from Spotify (by %@)" = "Imported from Spotify (by %@)";
 "In Library" = "Di Pustaka";
 "In Sidebar" = "Di Bilah Samping";
 "Insert a suggestion every" = "Sisipkan saran setiap";
@@ -342,6 +367,8 @@
 "Lounge" = "Ruang tunggu";
 "Lyrics" = "Lirik";
 "MP3 (audio only)" = "MP3 (hanya audio)";
+"Matched %lld of %lld tracks (%lld selected)" = "Matched %lld of %lld tracks (%lld selected)";
+"Matching tracks on YouTube Music: %lld of %lld…" = "Matching tracks on YouTube Music: %lld of %lld…";
 "Media Keys" = "Tombol Media";
 "Minimize" = "Minimalkan";
 "Mix" = "Mix";
@@ -356,9 +383,11 @@
 "Music" = "Musik";
 "Mute" = "Bisukan";
 "Native Interface" = "Antarmuka Asli";
+"Network error: %@" = "Network error: %@";
 "Never checked" = "Belum pernah diperiksa";
 "New Ask Gemini chat ready" = "Chat Tanya Gemini baru siap";
 "New Chat" = "Chat Baru";
+"New Playlist" = "New Playlist";
 "New Releases" = "Rilis Baru";
 "News" = "Berita";
 "Next" = "Berikutnya";
@@ -403,6 +432,7 @@
 "Not Supported" = "Tidak Didukung";
 "Not connected" = "Tidak terhubung";
 "Not disliked" = "Belum ditandai tidak suka";
+"Not found" = "Not found";
 "Not liked" = "Belum disukai";
 "Not signed in" = "Belum masuk";
 "Note: If passkeys don't work, use \"Try another way\" to sign in with password." = "Catatan: Jika passkey tidak berfungsi, gunakan \"Try another way\" untuk masuk dengan kata sandi.";
@@ -426,6 +456,7 @@
 "Open Settings" = "Buka Pengaturan";
 "Open System Settings → Privacy & Security → Screen & System Audio Recording and enable Kaset++, then retry playback or toggle the equalizer off and on." = "Buka Pengaturan Sistem → Privasi & Keamanan → Perekaman Layar & Audio Sistem, lalu aktifkan Kaset++. Setelah itu, coba putar lagi atau nonaktifkan lalu aktifkan kembali ekualiser.";
 "Open System Settings → Privacy & Security → Screen & System Audio Recording and enable Kaset++, then toggle the equalizer on again." = "Buka Pengaturan Sistem → Privasi & Keamanan → Perekaman Layar & Audio Sistem dan aktifkan Kaset++, lalu aktifkan kembali equalizer.";
+"Open in Library" = "Open in Library";
 "Open queue in side panel" = "Buka antrean di panel samping";
 "Open the command bar to control music with natural language. Try saying \"play something chill\" or \"add jazz to queue\"." = "Buka Command Bar untuk mengontrol musik dengan bahasa alami. Coba ucapkan \"play something chill\" atau \"add jazz to queue\".";
 "Options…" = "Opsi…";
@@ -433,10 +464,14 @@
 "Original Kaset" = "Original Kaset";
 "Original YouTube Title" = "Original YouTube Title";
 "Output" = "Keluaran";
+"Output Size" = "Output Size";
 "Outro" = "Outro";
+"Paste" = "Paste";
+"Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music." = "Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music.";
 "Pause" = "Jeda";
 "Paused" = "Paused";
 "Paused:" = "Dihentikan:";
+"Permanently delete this playlist" = "Permanently delete this playlist";
 "Permission needed" = "Izin diperlukan";
 "Piano" = "Piano";
 "Picture in Picture" = "Mode Picture in Picture";
@@ -445,8 +480,10 @@
 "Play Latest" = "Putar Terbaru";
 "Play Next" = "Putar Berikutnya";
 "Play a song to view its lyrics here." = "Putar sebuah lagu untuk melihat liriknya di sini.";
+"Play all tracks in this playlist" = "Play all tracks in this playlist";
 "Play now" = "Play now";
 "Play songs from a playlist or album to build your queue." = "Putar lagu dari daftar putar atau album untuk membangun antrean Anda.";
+"Play this playlist right after the current song" = "Play this playlist right after the current song";
 "Play video" = "Putar video";
 "Playback" = "Pemutaran";
 "Playback Audio Quality" = "Kualitas Audio Pemutaran";
@@ -456,6 +493,8 @@
 "Playing" = "Memutar";
 "Playing:" = "Memainkan:";
 "Playlist" = "Daftar putar";
+"Playlist Imported" = "Playlist Imported";
+"Playlist name" = "Playlist name";
 "Playlist not found" = "Daftar putar tidak ditemukan";
 "Playlists" = "Daftar putar";
 "Playlists you create or save appear here." = "Playlist yang Anda buat atau simpan akan muncul di sini.";
@@ -476,13 +515,16 @@
 "Previous" = "Sebelumnya";
 "Previous track" = "Lagu sebelumnya";
 "Privacy" = "Privasi";
+"Private" = "Private";
 "Processes Kaset++'s audio output through a 6-band equalizer." = "Memproses output audio Kaset++ melalui equalizer 6-band.";
 "Processing..." = "Memproses...";
 "Profile" = "Profil";
 "Profiles" = "Profil";
 "Provide tactile feedback for actions on Force Touch trackpads" = "Berikan umpan balik haptik untuk tindakan di trackpad Force Touch";
+"Public" = "Public";
 "Publishes what you are playing to the Discord app running on this Mac, so your profile reads \"Listening to Kaset++\". Nothing is sent anywhere else, and the presence clears when playback stops." = "Publishes what you are playing to the Discord app running on this Mac, so your profile reads \"Listening to Kaset++\". Nothing is sent anywhere else, and the presence clears when playback stops.";
 "Queue" = "Antrean";
+"Queued" = "Queued";
 "Quick Access" = "Akses Cepat";
 "R&B" = "R&B";
 "Received an invalid response from DeArrow." = "Received an invalid response from DeArrow.";
@@ -501,9 +543,13 @@
 "Remove Like" = "Hapus Suka";
 "Remove extension" = "Hapus ekstensi";
 "Remove from Favorites" = "Hapus dari Favorit";
+"Remove from Library" = "Hapus dari Pustaka";
 "Remove from Playlist" = "Hapus dari Playlist";
 "Remove from Queue" = "Hapus dari Antrean";
 "Remove from Sidebar" = "Hapus dari Bilah Samping";
+"Rename" = "Rename";
+"Rename Playlist" = "Rename Playlist";
+"Rename this playlist" = "Rename this playlist";
 "Repeat" = "Ulangi";
 "Repeat All" = "Ulangi Semua";
 "Repeat Off" = "Ulangi Mati";
@@ -522,6 +568,7 @@
 "Return to video" = "Return to video";
 "Rock" = "Rock";
 "Romanize Lyrics" = "Romanisasi Lirik";
+"Save Cover" = "Save Cover";
 "Save albums on YouTube Music to see them here." = "Simpan album di YouTube Music untuk melihatnya di sini.";
 "Save playlists and subscribe to podcasts on YouTube Music to see them here." = "Simpan daftar putar dan berlangganan podcast di YouTube Music untuk melihatnya di sini.";
 "Save playlists, follow artists, and subscribe to podcasts on YouTube Music to see them here." = "Simpan daftar putar, ikuti artis, dan berlangganan podcast di YouTube Music untuk melihatnya di sini.";
@@ -545,7 +592,9 @@
 "Search songs, albums, artists..." = "Cari lagu, album, artis...";
 "Searching..." = "Mencari...";
 "See all" = "Lihat semua";
+"Select All" = "Select All";
 "Select an item from the sidebar" = "Pilih item dari bilah samping";
+"Select at least one matched track to create a playlist." = "Select at least one matched track to create a playlist.";
 "Selected" = "Dipilih";
 "Self-promotion" = "Promosi diri";
 "Send" = "Kirim";
@@ -611,6 +660,7 @@
 "Sponsor" = "Sponsor";
 "SponsorBlock" = "SponsorBlock";
 "Sports" = "Olahraga";
+"Spotify Playlist URL" = "Spotify Playlist URL";
 "Start Radio" = "Mulai Radio";
 "Start a discussion" = "Mulai diskusi";
 "Start a new chat to continue." = "Mulai chat baru untuk melanjutkan.";
@@ -628,6 +678,7 @@
 "Suggestions per insertion" = "Saran per penyisipan";
 "Support Kaset++ on Ko-fi" = "Dukung Kaset++ di Ko-fi";
 "Support on Ko-fi" = "Dukung di Ko-fi";
+"Supports public Spotify playlists (up to 100 tracks)." = "Supports public Spotify playlists (up to 100 tracks).";
 "Switch Account" = "Ganti Akun";
 "Switch back to your account" = "Kembali ke akun Anda";
 "Switch to Mini Player" = "Beralih ke Mini Player";
@@ -645,6 +696,8 @@
 "The system didn't report a valid audio format for Kaset++'s output. Try disabling the equalizer, starting playback, then enabling it again." = "Sistem tidak melaporkan format audio yang valid untuk output Kaset++. Coba nonaktifkan equalizer, mulai pemutaran, lalu aktifkan kembali.";
 "There aren't any lyrics available for this song." = "Tidak ada lirik yang tersedia untuk lagu ini.";
 "This Mac doesn't support Apple Intelligence. An Apple Silicon Mac is required." = "Mac ini tidak mendukung Apple Intelligence. Diperlukan Mac dengan chip Apple Silicon.";
+"This Spotify playlist could not be found or is private." = "This Spotify playlist could not be found or is private.";
+"This Spotify playlist has no tracks to import." = "This Spotify playlist has no tracks to import.";
 "This list is empty." = "Daftar ini kosong.";
 "This video is playing in the pop-out player." = "Video ini sedang diputar di pemutar pop-out.";
 "Title" = "Judul";
@@ -667,14 +720,17 @@
 "Unknown" = "Tidak diketahui";
 "Unknown Artist" = "Artis Tidak Dikenal";
 "Unlike" = "Batal suka";
+"Unlisted" = "Unlisted";
 "Unmute" = "Bunyikan";
 "Unsubscribe" = "Berhenti Berlangganan";
 "Up Next" = "Berikutnya";
 "Updates" = "Pembaruan";
+"Upload and crop a custom cover image for this playlist" = "Upload and crop a custom cover image for this playlist";
 "Upload songs to YouTube Music to browse them here." = "Unggah lagu ke YouTube Music untuk menelusurinya di sini.";
 "Uploads" = "Unggahan";
 "Upvote the ideas that matter to you" = "Dukung ide yang penting bagi Anda dengan upvote";
 "Upvote title" = "Upvote title";
+"Use Apple Intelligence to refine this playlist" = "Use Apple Intelligence to refine this playlist";
 "Use Legacy macOS 15 UI" = "Gunakan UI macOS 15 Legacy";
 "Verification isn’t available yet." = "Verifikasi belum tersedia.";
 "Verified — thank you! 💗" = "Terverifikasi! — terima kasih! 💗";
@@ -722,73 +778,12 @@
 "YouTube video" = "Video YouTube";
 "Your Library" = "Pustaka Anda";
 "Your library is empty" = "Pustaka Anda kosong";
+"Zoom" = "Zoom";
 "and" = "dan";
 "e.g., Remove slow songs, reorder by energy..." = "mis. Hapus lagu lambat, urutkan ulang berdasarkan energi...";
+"https://open.spotify.com/playlist/…" = "https://open.spotify.com/playlist/…";
 "songs" = "lagu";
 "tracks" = "trek";
 "yt-dlp not found." = "yt-dlp tidak ditemukan.";
 "•" = "•";
 "⌘K" = "⌘K";
-
-// Spotify Playlist Import
-"Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…)." = "Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…).";
-"This Spotify playlist could not be found or is private." = "This Spotify playlist could not be found or is private.";
-"This Spotify playlist has no tracks to import." = "This Spotify playlist has no tracks to import.";
-"Network error: %@" = "Network error: %@";
-"Could not read Spotify playlist data: %@" = "Could not read Spotify playlist data: %@";
-"Imported Spotify Playlist" = "Imported Spotify Playlist";
-"Select at least one matched track to create a playlist." = "Select at least one matched track to create a playlist.";
-"Imported from Spotify (by %@)" = "Imported from Spotify (by %@)";
-"Imported from Spotify" = "Imported from Spotify";
-"Import from Spotify" = "Import from Spotify";
-"Import from Spotify…" = "Import from Spotify…";
-"Spotify Playlist URL" = "Spotify Playlist URL";
-"Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music." = "Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music.";
-"https://open.spotify.com/playlist/…" = "https://open.spotify.com/playlist/…";
-"Paste" = "Paste";
-"Supports public Spotify playlists (up to 100 tracks)." = "Supports public Spotify playlists (up to 100 tracks).";
-"Fetch Playlist" = "Fetch Playlist";
-"Fetching Spotify playlist…" = "Fetching Spotify playlist…";
-"Playlist name" = "Playlist name";
-"By %@" = "By %@";
-"Private" = "Private";
-"Unlisted" = "Unlisted";
-"Public" = "Public";
-"Matching tracks on YouTube Music: %lld of %lld…" = "Matching tracks on YouTube Music: %lld of %lld…";
-"Matched %lld of %lld tracks (%lld selected)" = "Matched %lld of %lld tracks (%lld selected)";
-"Select All" = "Select All";
-"Deselect All" = "Deselect All";
-"Queued" = "Queued";
-"Not found" = "Not found";
-"Back" = "Back";
-"Create Playlist (%lld)" = "Create Playlist (%lld)";
-"Playlist Imported" = "Playlist Imported";
-"\"%@\" was created with %lld songs." = "\"%@\" was created with %lld songs.";
-"Open in Library" = "Open in Library";
-"New Playlist" = "New Playlist";
-
-// Playlist Cover Editor
-"Change Cover" = "Change Cover";
-"Change Playlist Cover" = "Change Playlist Cover";
-"Choose an image from your Mac" = "Choose an image from your Mac";
-"Choose Image…" = "Choose Image…";
-"Drag to reposition" = "Drag to reposition";
-"Zoom" = "Zoom";
-"Choose Another…" = "Choose Another…";
-"Output Size" = "Output Size";
-"Save Cover" = "Save Cover";
-"Could not open the selected image file." = "Could not open the selected image file.";
-"Failed to process image." = "Failed to process image.";
-
-// Playlist Rename & Header Tooltips
-"Rename" = "Rename";
-"Rename Playlist" = "Rename Playlist";
-"Enter a new name for this playlist." = "Enter a new name for this playlist.";
-"Could Not Rename Playlist" = "Could Not Rename Playlist";
-"Rename this playlist" = "Rename this playlist";
-"Play all tracks in this playlist" = "Play all tracks in this playlist";
-"Play this playlist right after the current song" = "Play this playlist right after the current song";
-"Add this playlist to the end of the queue" = "Add this playlist to the end of the queue";
-"Upload and crop a custom cover image for this playlist" = "Upload and crop a custom cover image for this playlist";
-"Use Apple Intelligence to refine this playlist" = "Use Apple Intelligence to refine this playlist";
-"Permanently delete this playlist" = "Permanently delete this playlist";

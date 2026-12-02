@@ -1,6 +1,7 @@
 /* Regenerated from Localizable.xcstrings by Scripts/sync-lproj.py — do not edit by hand. */
 
 "" = "";
+"\"%@\" was created with %lld songs." = "\"%@\" was created with %lld songs.";
 "\"Keep Playing in the Player Bar\" takes precedence: the video keeps playing docked with no pop-out window, and you return to it from the bar. Otherwise, when \"Pop Out\" is off, navigating back from a playing video stops it. The pop-out and full-view buttons still work." = "\"Keep Playing in the Player Bar\" takes precedence: the video keeps playing docked with no pop-out window, and you return to it from the bar. Otherwise, when \"Pop Out\" is off, navigating back from a playing video stops it. The pop-out and full-view buttons still work.";
 "\"Live\" shifts the colors as the video plays; the others stay constant" = "\"Наживо\" змінює кольори під час відтворення відео; інші варіанти залишаються сталими";
 "%@ %@" = "%1$@ %2$@";
@@ -28,6 +29,7 @@
 "Add Extension…" = "Додати розширення…";
 "Add a WebKit-compatible extension to get started." = "Щоб почати, додайте розширення, сумісне з WebKit.";
 "Add a comment…" = "Додати коментар…";
+"Add this playlist to the end of the queue" = "Add this playlist to the end of the queue";
 "Add to Favorites" = "Додати до обраного";
 "Add to Library" = "Додати до бібліотеки";
 "Add to Playlist" = "Додати до плейлиста";
@@ -80,6 +82,7 @@
 "Automatically check for updates" = "Автоматично перевіряти оновлення";
 "Autoplay" = "Autoplay";
 "Available" = "Доступно";
+"Back" = "Back";
 "Back 30 seconds" = "Назад на 30 секунд";
 "Background Playback" = "Відтворення у фоновому режимі";
 "Bands" = "Смуги";
@@ -91,10 +94,13 @@
 "Browse and join community discussions" = "Переглянути та приєднатися до обговорення спільноти";
 "Browse without personalization" = "Переглядати без персоналізації";
 "Built with SwiftUI for a true macOS experience" = "Створено зі SwiftUI для справжнього досвіду macOS";
+"By %@" = "By %@";
 "Calculating..." = "Обчислення...";
 "Cancel" = "Скасувати";
 "Card" = "Картка";
 "Category" = "Категорія";
+"Change Cover" = "Change Cover";
+"Change Playlist Cover" = "Change Playlist Cover";
 "Change your system language to English or another supported language." = "Змініть мову системи на англійську або іншу підтримувану мову.";
 "Channels" = "Канали";
 "Chapter" = "Розділ";
@@ -104,6 +110,9 @@
 "Check Now" = "Перевірити зараз";
 "Check for Updates" = "Перевірити оновлення";
 "Check for Updates..." = "Перевірити оновлення...";
+"Choose Another…" = "Choose Another…";
+"Choose Image…" = "Choose Image…";
+"Choose an image from your Mac" = "Choose an image from your Mac";
 "Choose the language for content and search results from YouTube Music" = "Виберіть мову контенту та результатів пошуку в YouTube Music";
 "Choose the preferred audio quality for YouTube Music playback" = "Виберіть бажану якість звуку для відтворення в YouTube Music";
 "Choose which buttons appear in the Now Playing widget in Control Center" = "Виберіть кнопки у віджеті «Зараз грає» в Центрі керування";
@@ -141,8 +150,11 @@
 "Continue" = "Продовжити";
 "Continue Watching" = "Продовжити перегляд";
 "Control playback with your keyboard" = "Керуйте відтворенням за допомогою клавіатури";
+"Could Not Rename Playlist" = "Could Not Rename Playlist";
 "Could not create AI session" = "Не вдалося створити сеанс ШІ";
+"Could not open the selected image file." = "Could not open the selected image file.";
 "Could not reach Discord: %@" = "Could not reach Discord: %@";
+"Could not read Spotify playlist data: %@" = "Could not read Spotify playlist data: %@";
 "Couldn't capture Kaset++'s audio (status %arg). Check Screen & System Audio Recording permission in System Settings." = "Couldn't capture Kaset++'s audio (status %arg). Check Screen & System Audio Recording permission in System Settings.";
 "Couldn't capture Kaset++'s audio (status %d). Check Screen & System Audio Recording permission in System Settings." = "Не вдалося захопити звук Kaset++ (стан %d). Перевірте дозвіл на запис екрана й системного аудіо в Системних параметрах.";
 "Couldn't configure the audio unit (%lld)." = "Не вдалося налаштувати аудіомодуль (%lld).";
@@ -158,6 +170,7 @@
 "Couldn't summarize this video." = "Не вдалося узагальнити це відео.";
 "Couldn’t reach the server — try again." = "Не вдалося підключитися до сервера - спробуйте ще раз.";
 "Create Playlist" = "Створити список відтворення";
+"Create Playlist (%lld)" = "Create Playlist (%lld)";
 "Create or save playlists on YouTube Music to see them here." = "Створіть або збережіть плейлисти в YouTube Music, щоб побачити їх тут.";
 "Custom" = "Власний";
 "Dance" = "Танцювальний";
@@ -173,6 +186,7 @@
 "Default Page on Launch" = "Сторінка за замовчуванням під час запуску";
 "Delete Playlist…" = "Видалити плейлист…";
 "Description" = "Опис";
+"Deselect All" = "Deselect All";
 "Disables Liquid Glass, the Command Bar, and Apple Intelligence UI surfaces until toggled off." = "Вимикає Liquid Glass, панель команд і елементи інтерфейсу Apple Intelligence, доки цей параметр не буде вимкнено.";
 "Disconnect" = "Відключити";
 "Discord Rich Presence" = "Discord Rich Presence";
@@ -195,6 +209,7 @@
 "Downloading" = "Завантаження";
 "Downvote title" = "Downvote title";
 "Drag to reorder" = "Перетягніть, щоб змінити порядок";
+"Drag to reposition" = "Drag to reposition";
 "E" = "Мі";
 "Edit" = "Редагувати";
 "Electronic" = "Електроніка";
@@ -206,6 +221,8 @@
 "Enable Smart Shuffle" = "Увімкнути розумне перемішування";
 "Enable Synced Lyrics" = "Увімкнути синхронізований текст пісні";
 "Engine error" = "Помилка модуля";
+"Enter a new name for this playlist." = "Enter a new name for this playlist.";
+"Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…)." = "Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…).";
 "Episode" = "Епізод";
 "Episodes" = "Епізоди";
 "Equalizer" = "Еквалайзер";
@@ -222,12 +239,15 @@
 "Failed to load" = "Не вдалося завантажити";
 "Failed to load accounts" = "Не вдалося завантажити облікові записи";
 "Failed to load accounts. Please try again." = "Не вдалося завантажити облікові записи. Спробуйте ще раз.";
+"Failed to process image." = "Failed to process image.";
 "Failed to switch account. Please try again." = "Не вдалося змінити обліковий запис. Спробуйте ще раз.";
 "Fans might also like" = "Шанувальникам також може сподобатися";
 "Fashion & Beauty" = "Мода й краса";
 "Favorites" = "Обране";
 "Featured playlists" = "Рекомендовані плейлисти";
+"Fetch Playlist" = "Fetch Playlist";
 "Fetch and display real-time synced lyrics when available" = "Отримувати та показувати синхронізований текст пісні в реальному часі, коли він доступний";
+"Fetching Spotify playlist…" = "Fetching Spotify playlist…";
 "Fetching formats..." = "Отримання форматів...";
 "Filler" = "Філер";
 "Filter" = "Фільтр";
@@ -266,6 +286,11 @@
 "Hz" = "Гц";
 "I couldn't understand that request" = "Я не зміг зрозуміти цей запит";
 "Image Cache" = "Кеш зображень";
+"Import from Spotify" = "Import from Spotify";
+"Import from Spotify…" = "Import from Spotify…";
+"Imported Spotify Playlist" = "Imported Spotify Playlist";
+"Imported from Spotify" = "Imported from Spotify";
+"Imported from Spotify (by %@)" = "Imported from Spotify (by %@)";
 "In Library" = "У бібліотеці";
 "In Sidebar" = "На бічній панелі";
 "Insert a suggestion every" = "Додавати пропозицію кожні";
@@ -342,6 +367,8 @@
 "Lounge" = "Кімната відпочинку";
 "Lyrics" = "Текст пісні";
 "MP3 (audio only)" = "MP3 (тільки аудіо)";
+"Matched %lld of %lld tracks (%lld selected)" = "Matched %lld of %lld tracks (%lld selected)";
+"Matching tracks on YouTube Music: %lld of %lld…" = "Matching tracks on YouTube Music: %lld of %lld…";
 "Media Keys" = "Мультимедійні клавіші";
 "Minimize" = "Згорнути";
 "Mix" = "Змішати";
@@ -356,9 +383,11 @@
 "Music" = "Музика";
 "Mute" = "Вимкнути звук";
 "Native Interface" = "Нативний інтерфейс";
+"Network error: %@" = "Network error: %@";
 "Never checked" = "Ніколи не перевірялося";
 "New Ask Gemini chat ready" = "Новий чат «Запитати Gemini» готовий";
 "New Chat" = "Новий чат";
+"New Playlist" = "New Playlist";
 "New Releases" = "Нові релізи";
 "News" = "Новини";
 "Next" = "Далі";
@@ -403,6 +432,7 @@
 "Not Supported" = "Не підтримується";
 "Not connected" = "Не підключено";
 "Not disliked" = "Не позначено як «не подобається»";
+"Not found" = "Not found";
 "Not liked" = "Не вподобано";
 "Not signed in" = "Вхід не виконано";
 "Note: If passkeys don't work, use \"Try another way\" to sign in with password." = "Примітка: якщо ключі доступу не працюють, скористайтеся \"Try another way\", щоб увійти за паролем.";
@@ -426,6 +456,7 @@
 "Open Settings" = "Відкрити налаштування";
 "Open System Settings → Privacy & Security → Screen & System Audio Recording and enable Kaset++, then retry playback or toggle the equalizer off and on." = "Open System Settings → Privacy & Security → Screen & System Audio Recording and enable Kaset++, then retry playback or toggle the equalizer off and on.";
 "Open System Settings → Privacy & Security → Screen & System Audio Recording and enable Kaset++, then toggle the equalizer on again." = "Відкрийте Системні налаштування → Конфіденційність і безпека → Запис екрана та системного звуку, увімкніть Kaset++, а потім знову увімкніть еквалайзер.";
+"Open in Library" = "Open in Library";
 "Open queue in side panel" = "Відкрити чергу на бічній панелі";
 "Open the command bar to control music with natural language. Try saying \"play something chill\" or \"add jazz to queue\"." = "Відкрийте панель команд, щоб керувати музикою природною мовою. Спробуйте сказати \"play something chill\" або \"add jazz to queue\".";
 "Options…" = "Параметри…";
@@ -433,10 +464,14 @@
 "Original Kaset" = "Original Kaset";
 "Original YouTube Title" = "Original YouTube Title";
 "Output" = "Вихід";
+"Output Size" = "Output Size";
 "Outro" = "Outro";
+"Paste" = "Paste";
+"Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music." = "Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music.";
 "Pause" = "Пауза";
 "Paused" = "Paused";
 "Paused:" = "Призупинено:";
+"Permanently delete this playlist" = "Permanently delete this playlist";
 "Permission needed" = "Потрібен дозвіл";
 "Piano" = "Фортепіано";
 "Picture in Picture" = "Картинка в картинці";
@@ -445,8 +480,10 @@
 "Play Latest" = "Грати останнє";
 "Play Next" = "Грати далі";
 "Play a song to view its lyrics here." = "Увімкніть пісню, щоб побачити її текст тут.";
+"Play all tracks in this playlist" = "Play all tracks in this playlist";
 "Play now" = "Play now";
 "Play songs from a playlist or album to build your queue." = "Грайте пісні з плейлиста або альбому, щоб сформувати чергу.";
+"Play this playlist right after the current song" = "Play this playlist right after the current song";
 "Play video" = "Відтворити відео";
 "Playback" = "Відтворення";
 "Playback Audio Quality" = "Якість звуку відтворення";
@@ -456,6 +493,8 @@
 "Playing" = "Грає";
 "Playing:" = "Грає:";
 "Playlist" = "Плейлист";
+"Playlist Imported" = "Playlist Imported";
+"Playlist name" = "Playlist name";
 "Playlist not found" = "Плейлист не знайдено";
 "Playlists" = "Плейлисти";
 "Playlists you create or save appear here." = "Створені або збережені вами плейлисти з’являться тут.";
@@ -476,13 +515,16 @@
 "Previous" = "Назад";
 "Previous track" = "Попередній трек";
 "Privacy" = "Конфіденційність";
+"Private" = "Private";
 "Processes Kaset++'s audio output through a 6-band equalizer." = "Обробляє звуковий вихід Kaset++ за допомогою 6-смугового еквалайзера.";
 "Processing..." = "Обробка...";
 "Profile" = "Профіль";
 "Profiles" = "Профілі";
 "Provide tactile feedback for actions on Force Touch trackpads" = "Надавати тактильний відгук для дій на трекпадах Force Touch";
+"Public" = "Public";
 "Publishes what you are playing to the Discord app running on this Mac, so your profile reads \"Listening to Kaset++\". Nothing is sent anywhere else, and the presence clears when playback stops." = "Publishes what you are playing to the Discord app running on this Mac, so your profile reads \"Listening to Kaset++\". Nothing is sent anywhere else, and the presence clears when playback stops.";
 "Queue" = "Черга";
+"Queued" = "Queued";
 "Quick Access" = "Швидкий доступ";
 "R&B" = "Р&Б";
 "Received an invalid response from DeArrow." = "Received an invalid response from DeArrow.";
@@ -501,9 +543,13 @@
 "Remove Like" = "Прибрати вподобання";
 "Remove extension" = "Видалити розширення";
 "Remove from Favorites" = "Вилучити з обраного";
+"Remove from Library" = "Вилучити з бібліотеки";
 "Remove from Playlist" = "Видалити з плейлиста";
 "Remove from Queue" = "Вилучити з черги";
 "Remove from Sidebar" = "Прибрати з бічної панелі";
+"Rename" = "Rename";
+"Rename Playlist" = "Rename Playlist";
+"Rename this playlist" = "Rename this playlist";
 "Repeat" = "Повтор";
 "Repeat All" = "Повторювати все";
 "Repeat Off" = "Повтор вимкнено";
@@ -522,6 +568,7 @@
 "Return to video" = "Return to video";
 "Rock" = "Скеля";
 "Romanize Lyrics" = "Романізувати текст пісні";
+"Save Cover" = "Save Cover";
 "Save albums on YouTube Music to see them here." = "Зберігайте альбоми в YouTube Music, щоб побачити їх тут.";
 "Save playlists and subscribe to podcasts on YouTube Music to see them here." = "Зберігайте плейлисти та підписуйтеся на подкасти в YouTube Music, щоб побачити їх тут.";
 "Save playlists, follow artists, and subscribe to podcasts on YouTube Music to see them here." = "Зберігайте плейлисти, підписуйтеся на виконавців і подкасти в YouTube Music, щоб побачити їх тут.";
@@ -545,7 +592,9 @@
 "Search songs, albums, artists..." = "Шукати пісні, альбоми, виконавців...";
 "Searching..." = "Пошук...";
 "See all" = "Переглянути все";
+"Select All" = "Select All";
 "Select an item from the sidebar" = "Виберіть елемент на бічній панелі";
+"Select at least one matched track to create a playlist." = "Select at least one matched track to create a playlist.";
 "Selected" = "Вибрано";
 "Self-promotion" = "Самозаохочення";
 "Send" = "Надіслати";
@@ -611,6 +660,7 @@
 "Sponsor" = "Спонсорство";
 "SponsorBlock" = "Блок-спонсора";
 "Sports" = "Спорт";
+"Spotify Playlist URL" = "Spotify Playlist URL";
 "Start Radio" = "Запустити радіо";
 "Start a discussion" = "Розпочати дискусію";
 "Start a new chat to continue." = "Почніть новий чат, щоб продовжити.";
@@ -628,6 +678,7 @@
 "Suggestions per insertion" = "Пропозицій на вставку";
 "Support Kaset++ on Ko-fi" = "Підтримка Kaset++ на Ko-fi";
 "Support on Ko-fi" = "Підтримка в Ko-fi";
+"Supports public Spotify playlists (up to 100 tracks)." = "Supports public Spotify playlists (up to 100 tracks).";
 "Switch Account" = "Змінити обліковий запис";
 "Switch back to your account" = "Перемкнутися назад на свій обліковий запис";
 "Switch to Mini Player" = "Перемкнутися на мініпрогравач";
@@ -645,6 +696,8 @@
 "The system didn't report a valid audio format for Kaset++'s output. Try disabling the equalizer, starting playback, then enabling it again." = "Система не повідомила дійсний аудіоформат для виходу Kaset++. Спробуйте вимкнути еквалайзер, почати відтворення, а потім увімкнути його знову.";
 "There aren't any lyrics available for this song." = "Для цієї пісні немає доступного тексту.";
 "This Mac doesn't support Apple Intelligence. An Apple Silicon Mac is required." = "Цей Mac не підтримує Apple Intelligence. Потрібен Mac з чіпом Apple Silicon.";
+"This Spotify playlist could not be found or is private." = "This Spotify playlist could not be found or is private.";
+"This Spotify playlist has no tracks to import." = "This Spotify playlist has no tracks to import.";
 "This list is empty." = "Цей список порожній.";
 "This video is playing in the pop-out player." = "Це відео відтворюється у відокремленому програвачі.";
 "Title" = "Найменування";
@@ -667,14 +720,17 @@
 "Unknown" = "Невідомо";
 "Unknown Artist" = "Невідомий виконавець";
 "Unlike" = "Прибрати «подобається»";
+"Unlisted" = "Unlisted";
 "Unmute" = "Увімкнути звук";
 "Unsubscribe" = "Unsubscribe";
 "Up Next" = "Далі";
 "Updates" = "Оновлення";
+"Upload and crop a custom cover image for this playlist" = "Upload and crop a custom cover image for this playlist";
 "Upload songs to YouTube Music to browse them here." = "Завантажте пісні в YouTube Music, щоб переглядати їх тут.";
 "Uploads" = "Завантаження";
 "Upvote the ideas that matter to you" = "Проголосувати за ідеї, що мають значення для вас";
 "Upvote title" = "Upvote title";
+"Use Apple Intelligence to refine this playlist" = "Use Apple Intelligence to refine this playlist";
 "Use Legacy macOS 15 UI" = "Використовувати застарілий інтерфейс macOS 15";
 "Verification isn’t available yet." = "Верифікація поки не доступна.";
 "Verified — thank you! 💗" = "Перевірено - дякую! 💗";
@@ -722,73 +778,12 @@
 "YouTube video" = "Відео YouTube";
 "Your Library" = "Ваша бібліотека";
 "Your library is empty" = "Ваша бібліотека порожня";
+"Zoom" = "Zoom";
 "and" = "and";
 "e.g., Remove slow songs, reorder by energy..." = "напр., прибрати повільні пісні, змінити порядок за енергією...";
+"https://open.spotify.com/playlist/…" = "https://open.spotify.com/playlist/…";
 "songs" = "пісень";
 "tracks" = "треків";
 "yt-dlp not found." = "yt-dlp не знайдено.";
 "•" = "•";
 "⌘K" = "Км";
-
-// Spotify Playlist Import
-"Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…)." = "Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…).";
-"This Spotify playlist could not be found or is private." = "This Spotify playlist could not be found or is private.";
-"This Spotify playlist has no tracks to import." = "This Spotify playlist has no tracks to import.";
-"Network error: %@" = "Network error: %@";
-"Could not read Spotify playlist data: %@" = "Could not read Spotify playlist data: %@";
-"Imported Spotify Playlist" = "Imported Spotify Playlist";
-"Select at least one matched track to create a playlist." = "Select at least one matched track to create a playlist.";
-"Imported from Spotify (by %@)" = "Imported from Spotify (by %@)";
-"Imported from Spotify" = "Imported from Spotify";
-"Import from Spotify" = "Import from Spotify";
-"Import from Spotify…" = "Import from Spotify…";
-"Spotify Playlist URL" = "Spotify Playlist URL";
-"Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music." = "Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music.";
-"https://open.spotify.com/playlist/…" = "https://open.spotify.com/playlist/…";
-"Paste" = "Paste";
-"Supports public Spotify playlists (up to 100 tracks)." = "Supports public Spotify playlists (up to 100 tracks).";
-"Fetch Playlist" = "Fetch Playlist";
-"Fetching Spotify playlist…" = "Fetching Spotify playlist…";
-"Playlist name" = "Playlist name";
-"By %@" = "By %@";
-"Private" = "Private";
-"Unlisted" = "Unlisted";
-"Public" = "Public";
-"Matching tracks on YouTube Music: %lld of %lld…" = "Matching tracks on YouTube Music: %lld of %lld…";
-"Matched %lld of %lld tracks (%lld selected)" = "Matched %lld of %lld tracks (%lld selected)";
-"Select All" = "Select All";
-"Deselect All" = "Deselect All";
-"Queued" = "Queued";
-"Not found" = "Not found";
-"Back" = "Back";
-"Create Playlist (%lld)" = "Create Playlist (%lld)";
-"Playlist Imported" = "Playlist Imported";
-"\"%@\" was created with %lld songs." = "\"%@\" was created with %lld songs.";
-"Open in Library" = "Open in Library";
-"New Playlist" = "New Playlist";
-
-// Playlist Cover Editor
-"Change Cover" = "Change Cover";
-"Change Playlist Cover" = "Change Playlist Cover";
-"Choose an image from your Mac" = "Choose an image from your Mac";
-"Choose Image…" = "Choose Image…";
-"Drag to reposition" = "Drag to reposition";
-"Zoom" = "Zoom";
-"Choose Another…" = "Choose Another…";
-"Output Size" = "Output Size";
-"Save Cover" = "Save Cover";
-"Could not open the selected image file." = "Could not open the selected image file.";
-"Failed to process image." = "Failed to process image.";
-
-// Playlist Rename & Header Tooltips
-"Rename" = "Rename";
-"Rename Playlist" = "Rename Playlist";
-"Enter a new name for this playlist." = "Enter a new name for this playlist.";
-"Could Not Rename Playlist" = "Could Not Rename Playlist";
-"Rename this playlist" = "Rename this playlist";
-"Play all tracks in this playlist" = "Play all tracks in this playlist";
-"Play this playlist right after the current song" = "Play this playlist right after the current song";
-"Add this playlist to the end of the queue" = "Add this playlist to the end of the queue";
-"Upload and crop a custom cover image for this playlist" = "Upload and crop a custom cover image for this playlist";
-"Use Apple Intelligence to refine this playlist" = "Use Apple Intelligence to refine this playlist";
-"Permanently delete this playlist" = "Permanently delete this playlist";

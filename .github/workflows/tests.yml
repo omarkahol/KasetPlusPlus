@@ -10,8 +10,10 @@ on:
     paths:
       - "**.swift"
       - "Package.swift"
+      - "Package.resolved"
       - "Info.plist"
       - "Kaset.entitlements"
+      - "KasetUITests.xcodeproj/**"
       - "Sources/**"
       - "Scripts/**"
       - "Tests/**"
@@ -21,8 +23,10 @@ on:
     paths:
       - "**.swift"
       - "Package.swift"
+      - "Package.resolved"
       - "Info.plist"
       - "Kaset.entitlements"
+      - "KasetUITests.xcodeproj/**"
       - "Sources/**"
       - "Scripts/**"
       - "Tests/**"

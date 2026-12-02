@@ -1,6 +1,7 @@
 /* Regenerated from Localizable.xcstrings by Scripts/sync-lproj.py — do not edit by hand. */
 
 "" = "";
+"\"%@\" was created with %lld songs." = "\"%@\" was created with %lld songs.";
 "\"Keep Playing in the Player Bar\" takes precedence: the video keeps playing docked with no pop-out window, and you return to it from the bar. Otherwise, when \"Pop Out\" is off, navigating back from a playing video stops it. The pop-out and full-view buttons still work." = "\"Keep Playing in the Player Bar\" takes precedence: the video keeps playing docked with no pop-out window, and you return to it from the bar. Otherwise, when \"Pop Out\" is off, navigating back from a playing video stops it. The pop-out and full-view buttons still work.";
 "\"Live\" shifts the colors as the video plays; the others stay constant" = "\"В эфире\" меняет цвета по мере воспроизведения видео; остальные остаются постоянными";
 "%@ %@" = "%1$@ %2$@";
@@ -28,6 +29,7 @@
 "Add Extension…" = "Добавить расширение…";
 "Add a WebKit-compatible extension to get started." = "Чтобы начать, добавьте расширение, совместимое с WebKit.";
 "Add a comment…" = "Добавить комментарий…";
+"Add this playlist to the end of the queue" = "Add this playlist to the end of the queue";
 "Add to Favorites" = "Добавить в избранное";
 "Add to Library" = "Добавить в медиатеку";
 "Add to Playlist" = "Добавить в плейлист";
@@ -80,6 +82,7 @@
 "Automatically check for updates" = "Автоматически проверять обновления";
 "Autoplay" = "Autoplay";
 "Available" = "Доступно";
+"Back" = "Back";
 "Back 30 seconds" = "Назад на 30 секунд";
 "Background Playback" = "Фоновое воспроизведение";
 "Bands" = "Полосы";
@@ -91,10 +94,13 @@
 "Browse and join community discussions" = "Просмотреть и присоединиться к обсуждениям в сообществе";
 "Browse without personalization" = "Просматривать без персонализации";
 "Built with SwiftUI for a true macOS experience" = "Создано на SwiftUI для настоящего опыта macOS";
+"By %@" = "By %@";
 "Calculating..." = "Вычисление…";
 "Cancel" = "Отменить";
 "Card" = "Карта";
 "Category" = "Категория";
+"Change Cover" = "Change Cover";
+"Change Playlist Cover" = "Change Playlist Cover";
 "Change your system language to English or another supported language." = "Измените язык системы на английский или другой поддерживаемый язык.";
 "Channels" = "Каналы";
 "Chapter" = "Глава";
@@ -104,6 +110,9 @@
 "Check Now" = "Проверить сейчас";
 "Check for Updates" = "Проверить обновления";
 "Check for Updates..." = "Проверить обновления…";
+"Choose Another…" = "Choose Another…";
+"Choose Image…" = "Choose Image…";
+"Choose an image from your Mac" = "Choose an image from your Mac";
 "Choose the language for content and search results from YouTube Music" = "Выберите язык контента и результатов поиска YouTube Music";
 "Choose the preferred audio quality for YouTube Music playback" = "Выберите предпочтительное качество звука для воспроизведения в YouTube Music";
 "Choose which buttons appear in the Now Playing widget in Control Center" = "Выберите, какие кнопки отображаются в виджете «Сейчас играет» в Пункте управления";
@@ -141,8 +150,11 @@
 "Continue" = "Продолжить";
 "Continue Watching" = "Продолжить просмотр";
 "Control playback with your keyboard" = "Управляйте воспроизведением с помощью клавиатуры";
+"Could Not Rename Playlist" = "Could Not Rename Playlist";
 "Could not create AI session" = "Не удалось создать сеанс AI";
+"Could not open the selected image file." = "Could not open the selected image file.";
 "Could not reach Discord: %@" = "Could not reach Discord: %@";
+"Could not read Spotify playlist data: %@" = "Could not read Spotify playlist data: %@";
 "Couldn't capture Kaset++'s audio (status %arg). Check Screen & System Audio Recording permission in System Settings." = "Couldn't capture Kaset++'s audio (status %arg). Check Screen & System Audio Recording permission in System Settings.";
 "Couldn't capture Kaset++'s audio (status %d). Check Screen & System Audio Recording permission in System Settings." = "Не удалось захватить звук Kaset++ (статус %d). Проверьте разрешение на запись экрана и системного звука в Системных настройках.";
 "Couldn't configure the audio unit (%lld)." = "Не удалось настроить аудиомодуль (%lld).";
@@ -158,6 +170,7 @@
 "Couldn't summarize this video." = "Не удалось обобщить это видео.";
 "Couldn’t reach the server — try again." = "Не удалось подключиться к серверу — попробуйте еще раз.";
 "Create Playlist" = "Создать плейлист";
+"Create Playlist (%lld)" = "Create Playlist (%lld)";
 "Create or save playlists on YouTube Music to see them here." = "Создайте или сохраните плейлисты в YouTube Music, чтобы видеть их здесь.";
 "Custom" = "Настраиваемый";
 "Dance" = "Танец";
@@ -173,6 +186,7 @@
 "Default Page on Launch" = "Страница по умолчанию при запуске";
 "Delete Playlist…" = "Удалить плейлист…";
 "Description" = "Описание";
+"Deselect All" = "Deselect All";
 "Disables Liquid Glass, the Command Bar, and Apple Intelligence UI surfaces until toggled off." = "Отключает Liquid Glass, панель команд и элементы интерфейса Apple Intelligence, пока параметр не будет выключен.";
 "Disconnect" = "Отключить";
 "Discord Rich Presence" = "Discord Rich Presence";
@@ -195,6 +209,7 @@
 "Downloading" = "Загрузка";
 "Downvote title" = "Downvote title";
 "Drag to reorder" = "Перетащите, чтобы изменить порядок";
+"Drag to reposition" = "Drag to reposition";
 "E" = "В";
 "Edit" = "Правка";
 "Electronic" = "Электроника";
@@ -206,6 +221,8 @@
 "Enable Smart Shuffle" = "Включить умное перемешивание";
 "Enable Synced Lyrics" = "Включить синхронизированные тексты";
 "Engine error" = "Ошибка движка";
+"Enter a new name for this playlist." = "Enter a new name for this playlist.";
+"Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…)." = "Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…).";
 "Episode" = "Выпуск";
 "Episodes" = "Выпуски";
 "Equalizer" = "Эквалайзер";
@@ -222,12 +239,15 @@
 "Failed to load" = "Не удалось загрузить";
 "Failed to load accounts" = "Не удалось загрузить учетные записи";
 "Failed to load accounts. Please try again." = "Не удалось загрузить учетные записи. Попробуйте еще раз.";
+"Failed to process image." = "Failed to process image.";
 "Failed to switch account. Please try again." = "Не удалось переключить учетную запись. Попробуйте еще раз.";
 "Fans might also like" = "Поклонникам также может понравиться";
 "Fashion & Beauty" = "Мода и красота";
 "Favorites" = "Избранное";
 "Featured playlists" = "Рекомендуемые плейлисты";
+"Fetch Playlist" = "Fetch Playlist";
 "Fetch and display real-time synced lyrics when available" = "Получать и показывать синхронизированные тексты в реальном времени, когда они доступны";
+"Fetching Spotify playlist…" = "Fetching Spotify playlist…";
 "Fetching formats..." = "Загрузка форматов...";
 "Filler" = "Заполнитель";
 "Filter" = "Фильтр";
@@ -266,6 +286,11 @@
 "Hz" = "Гц";
 "I couldn't understand that request" = "Я не смог понять этот запрос";
 "Image Cache" = "Кэш изображений";
+"Import from Spotify" = "Import from Spotify";
+"Import from Spotify…" = "Import from Spotify…";
+"Imported Spotify Playlist" = "Imported Spotify Playlist";
+"Imported from Spotify" = "Imported from Spotify";
+"Imported from Spotify (by %@)" = "Imported from Spotify (by %@)";
 "In Library" = "В медиатеке";
 "In Sidebar" = "На боковой панели";
 "Insert a suggestion every" = "Вставлять рекомендацию каждые";
@@ -342,6 +367,8 @@
 "Lounge" = "Лаунж";
 "Lyrics" = "Текст";
 "MP3 (audio only)" = "MP3 (только аудио)";
+"Matched %lld of %lld tracks (%lld selected)" = "Matched %lld of %lld tracks (%lld selected)";
+"Matching tracks on YouTube Music: %lld of %lld…" = "Matching tracks on YouTube Music: %lld of %lld…";
 "Media Keys" = "Мультимедийные клавиши";
 "Minimize" = "Свернуть";
 "Mix" = "Микс";
@@ -356,9 +383,11 @@
 "Music" = "Музыка";
 "Mute" = "Выключить звук";
 "Native Interface" = "Нативный интерфейс";
+"Network error: %@" = "Network error: %@";
 "Never checked" = "Никогда не проверялось";
 "New Ask Gemini chat ready" = "Новый чат «Спросить Gemini» готов";
 "New Chat" = "Новый чат";
+"New Playlist" = "New Playlist";
 "New Releases" = "Новые релизы";
 "News" = "Новости";
 "Next" = "Далее";
@@ -403,6 +432,7 @@
 "Not Supported" = "Не поддерживается";
 "Not connected" = "Не подключено";
 "Not disliked" = "Не отмечено как «не нравится»";
+"Not found" = "Not found";
 "Not liked" = "Не отмечено как «нравится»";
 "Not signed in" = "Вход не выполнен";
 "Note: If passkeys don't work, use \"Try another way\" to sign in with password." = "Примечание: если ключи доступа не работают, используйте \"Try another way\", чтобы войти с паролем.";
@@ -426,6 +456,7 @@
 "Open Settings" = "Открыть настройки";
 "Open System Settings → Privacy & Security → Screen & System Audio Recording and enable Kaset++, then retry playback or toggle the equalizer off and on." = "Open System Settings → Privacy & Security → Screen & System Audio Recording and enable Kaset++, then retry playback or toggle the equalizer off and on.";
 "Open System Settings → Privacy & Security → Screen & System Audio Recording and enable Kaset++, then toggle the equalizer on again." = "Откройте Системные настройки → Конфиденциальность и безопасность → Запись экрана и системного аудио и включите Kaset++, затем снова включите эквалайзер.";
+"Open in Library" = "Open in Library";
 "Open queue in side panel" = "Открыть очередь в боковой панели";
 "Open the command bar to control music with natural language. Try saying \"play something chill\" or \"add jazz to queue\"." = "Откройте панель команд, чтобы управлять музыкой естественным языком. Попробуйте сказать \"play something chill\" или \"add jazz to queue\".";
 "Options…" = "Параметры…";
@@ -433,10 +464,14 @@
 "Original Kaset" = "Original Kaset";
 "Original YouTube Title" = "Original YouTube Title";
 "Output" = "Выход";
+"Output Size" = "Output Size";
 "Outro" = "Outro";
+"Paste" = "Paste";
+"Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music." = "Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music.";
 "Pause" = "Пауза";
 "Paused" = "Paused";
 "Paused:" = "Пауза:";
+"Permanently delete this playlist" = "Permanently delete this playlist";
 "Permission needed" = "Требуется разрешение";
 "Piano" = "Пианино";
 "Picture in Picture" = "Картинка в картинке";
@@ -445,8 +480,10 @@
 "Play Latest" = "Воспроизвести последнее";
 "Play Next" = "Воспроизвести следующим";
 "Play a song to view its lyrics here." = "Воспроизведите трек, чтобы увидеть здесь его текст.";
+"Play all tracks in this playlist" = "Play all tracks in this playlist";
 "Play now" = "Play now";
 "Play songs from a playlist or album to build your queue." = "Воспроизводите треки из плейлиста или альбома, чтобы собрать свою очередь.";
+"Play this playlist right after the current song" = "Play this playlist right after the current song";
 "Play video" = "Воспроизвести видео";
 "Playback" = "Воспроизведение";
 "Playback Audio Quality" = "Качество звука при воспроизведении";
@@ -456,6 +493,8 @@
 "Playing" = "Воспроизводится";
 "Playing:" = "Играет:";
 "Playlist" = "Плейлист";
+"Playlist Imported" = "Playlist Imported";
+"Playlist name" = "Playlist name";
 "Playlist not found" = "Плейлист не найден";
 "Playlists" = "Плейлисты";
 "Playlists you create or save appear here." = "Созданные или сохранённые вами плейлисты появятся здесь.";
@@ -476,13 +515,16 @@
 "Previous" = "Назад";
 "Previous track" = "Предыдущий трек";
 "Privacy" = "Приватность";
+"Private" = "Private";
 "Processes Kaset++'s audio output through a 6-band equalizer." = "Обрабатывает аудиовыход Kaset++ через 6-полосный эквалайзер.";
 "Processing..." = "Обработка…";
 "Profile" = "Профиль";
 "Profiles" = "Профили";
 "Provide tactile feedback for actions on Force Touch trackpads" = "Обеспечивать тактильную отдачу для действий на трекпадах Force Touch";
+"Public" = "Public";
 "Publishes what you are playing to the Discord app running on this Mac, so your profile reads \"Listening to Kaset++\". Nothing is sent anywhere else, and the presence clears when playback stops." = "Publishes what you are playing to the Discord app running on this Mac, so your profile reads \"Listening to Kaset++\". Nothing is sent anywhere else, and the presence clears when playback stops.";
 "Queue" = "Очередь";
+"Queued" = "Queued";
 "Quick Access" = "Быстрый доступ";
 "R&B" = "Р&Б";
 "Received an invalid response from DeArrow." = "Received an invalid response from DeArrow.";
@@ -501,9 +543,13 @@
 "Remove Like" = "Убрать отметку \"Нравится\"";
 "Remove extension" = "Удалить расширение";
 "Remove from Favorites" = "Удалить из избранного";
+"Remove from Library" = "Удалить из медиатеки";
 "Remove from Playlist" = "Удалить из плейлиста";
 "Remove from Queue" = "Удалить из очереди";
 "Remove from Sidebar" = "Убрать с боковой панели";
+"Rename" = "Rename";
+"Rename Playlist" = "Rename Playlist";
+"Rename this playlist" = "Rename this playlist";
 "Repeat" = "Повтор";
 "Repeat All" = "Повторять все";
 "Repeat Off" = "Повтор выключен";
@@ -522,6 +568,7 @@
 "Return to video" = "Return to video";
 "Rock" = "Камень";
 "Romanize Lyrics" = "Романизировать текст";
+"Save Cover" = "Save Cover";
 "Save albums on YouTube Music to see them here." = "Сохраняйте альбомы в YouTube Music, чтобы видеть их здесь.";
 "Save playlists and subscribe to podcasts on YouTube Music to see them here." = "Сохраняйте плейлисты и подписывайтесь на подкасты в YouTube Music, чтобы видеть их здесь.";
 "Save playlists, follow artists, and subscribe to podcasts on YouTube Music to see them here." = "Сохраняйте плейлисты, подписывайтесь на исполнителей и подкасты в YouTube Music, чтобы видеть их здесь.";
@@ -545,7 +592,9 @@
 "Search songs, albums, artists..." = "Искать треки, альбомы, исполнителей…";
 "Searching..." = "Поиск…";
 "See all" = "Показать все";
+"Select All" = "Select All";
 "Select an item from the sidebar" = "Выберите элемент на боковой панели";
+"Select at least one matched track to create a playlist." = "Select at least one matched track to create a playlist.";
 "Selected" = "Выбрано";
 "Self-promotion" = "Самореклама";
 "Send" = "Отправить";
@@ -611,6 +660,7 @@
 "Sponsor" = "Спонсор";
 "SponsorBlock" = "СпонсорБлок";
 "Sports" = "Спорт";
+"Spotify Playlist URL" = "Spotify Playlist URL";
 "Start Radio" = "Запустить радио";
 "Start a discussion" = "Начать обсуждение";
 "Start a new chat to continue." = "Начните новый чат, чтобы продолжить.";
@@ -628,6 +678,7 @@
 "Suggestions per insertion" = "Рекомендаций за вставку";
 "Support Kaset++ on Ko-fi" = "Поддержать Kaset++ на Ko-fi";
 "Support on Ko-fi" = "Поддержка Ko-fi";
+"Supports public Spotify playlists (up to 100 tracks)." = "Supports public Spotify playlists (up to 100 tracks).";
 "Switch Account" = "Сменить учетную запись";
 "Switch back to your account" = "Переключиться обратно на свой аккаунт";
 "Switch to Mini Player" = "Переключиться на мини-проигрыватель";
@@ -645,6 +696,8 @@
 "The system didn't report a valid audio format for Kaset++'s output. Try disabling the equalizer, starting playback, then enabling it again." = "Система не сообщила допустимый аудиоформат для выхода Kaset++. Попробуйте отключить эквалайзер, начать воспроизведение, а затем включить его снова.";
 "There aren't any lyrics available for this song." = "Для этого трека нет доступного текста.";
 "This Mac doesn't support Apple Intelligence. An Apple Silicon Mac is required." = "Этот Mac не поддерживает Apple Intelligence. Требуется Mac с Apple Silicon.";
+"This Spotify playlist could not be found or is private." = "This Spotify playlist could not be found or is private.";
+"This Spotify playlist has no tracks to import." = "This Spotify playlist has no tracks to import.";
 "This list is empty." = "Этот список пуст.";
 "This video is playing in the pop-out player." = "Это видео воспроизводится во всплывающем проигрывателе.";
 "Title" = "Заголовок";
@@ -667,14 +720,17 @@
 "Unknown" = "Неизвестно";
 "Unknown Artist" = "Неизвестный исполнитель";
 "Unlike" = "Убрать «нравится»";
+"Unlisted" = "Unlisted";
 "Unmute" = "Включить звук";
 "Unsubscribe" = "Unsubscribe";
 "Up Next" = "Далее";
 "Updates" = "Обновления";
+"Upload and crop a custom cover image for this playlist" = "Upload and crop a custom cover image for this playlist";
 "Upload songs to YouTube Music to browse them here." = "Загрузите песни в YouTube Music, чтобы просматривать их здесь.";
 "Uploads" = "Загрузки";
 "Upvote the ideas that matter to you" = "Голосуйте идеи, имеющие значение для вас";
 "Upvote title" = "Upvote title";
+"Use Apple Intelligence to refine this playlist" = "Use Apple Intelligence to refine this playlist";
 "Use Legacy macOS 15 UI" = "Использовать устаревший интерфейс macOS 15";
 "Verification isn’t available yet." = "Проверка еще не доступна.";
 "Verified — thank you! 💗" = "Подтверждено — спасибо! 💗";
@@ -722,73 +778,12 @@
 "YouTube video" = "Видео YouTube";
 "Your Library" = "Ваша медиатека";
 "Your library is empty" = "Ваша медиатека пуста";
+"Zoom" = "Zoom";
 "and" = "and";
 "e.g., Remove slow songs, reorder by energy..." = "например, убрать медленные треки, перестроить по энергии…";
+"https://open.spotify.com/playlist/…" = "https://open.spotify.com/playlist/…";
 "songs" = "треков";
 "tracks" = "треков";
 "yt-dlp not found." = "yt-dlp не найден.";
 "•" = "•";
 "⌘K" = "<unk> К";
-
-// Spotify Playlist Import
-"Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…)." = "Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…).";
-"This Spotify playlist could not be found or is private." = "This Spotify playlist could not be found or is private.";
-"This Spotify playlist has no tracks to import." = "This Spotify playlist has no tracks to import.";
-"Network error: %@" = "Network error: %@";
-"Could not read Spotify playlist data: %@" = "Could not read Spotify playlist data: %@";
-"Imported Spotify Playlist" = "Imported Spotify Playlist";
-"Select at least one matched track to create a playlist." = "Select at least one matched track to create a playlist.";
-"Imported from Spotify (by %@)" = "Imported from Spotify (by %@)";
-"Imported from Spotify" = "Imported from Spotify";
-"Import from Spotify" = "Import from Spotify";
-"Import from Spotify…" = "Import from Spotify…";
-"Spotify Playlist URL" = "Spotify Playlist URL";
-"Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music." = "Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music.";
-"https://open.spotify.com/playlist/…" = "https://open.spotify.com/playlist/…";
-"Paste" = "Paste";
-"Supports public Spotify playlists (up to 100 tracks)." = "Supports public Spotify playlists (up to 100 tracks).";
-"Fetch Playlist" = "Fetch Playlist";
-"Fetching Spotify playlist…" = "Fetching Spotify playlist…";
-"Playlist name" = "Playlist name";
-"By %@" = "By %@";
-"Private" = "Private";
-"Unlisted" = "Unlisted";
-"Public" = "Public";
-"Matching tracks on YouTube Music: %lld of %lld…" = "Matching tracks on YouTube Music: %lld of %lld…";
-"Matched %lld of %lld tracks (%lld selected)" = "Matched %lld of %lld tracks (%lld selected)";
-"Select All" = "Select All";
-"Deselect All" = "Deselect All";
-"Queued" = "Queued";
-"Not found" = "Not found";
-"Back" = "Back";
-"Create Playlist (%lld)" = "Create Playlist (%lld)";
-"Playlist Imported" = "Playlist Imported";
-"\"%@\" was created with %lld songs." = "\"%@\" was created with %lld songs.";
-"Open in Library" = "Open in Library";
-"New Playlist" = "New Playlist";
-
-// Playlist Cover Editor
-"Change Cover" = "Change Cover";
-"Change Playlist Cover" = "Change Playlist Cover";
-"Choose an image from your Mac" = "Choose an image from your Mac";
-"Choose Image…" = "Choose Image…";
-"Drag to reposition" = "Drag to reposition";
-"Zoom" = "Zoom";
-"Choose Another…" = "Choose Another…";
-"Output Size" = "Output Size";
-"Save Cover" = "Save Cover";
-"Could not open the selected image file." = "Could not open the selected image file.";
-"Failed to process image." = "Failed to process image.";
-
-// Playlist Rename & Header Tooltips
-"Rename" = "Rename";
-"Rename Playlist" = "Rename Playlist";
-"Enter a new name for this playlist." = "Enter a new name for this playlist.";
-"Could Not Rename Playlist" = "Could Not Rename Playlist";
-"Rename this playlist" = "Rename this playlist";
-"Play all tracks in this playlist" = "Play all tracks in this playlist";
-"Play this playlist right after the current song" = "Play this playlist right after the current song";
-"Add this playlist to the end of the queue" = "Add this playlist to the end of the queue";
-"Upload and crop a custom cover image for this playlist" = "Upload and crop a custom cover image for this playlist";
-"Use Apple Intelligence to refine this playlist" = "Use Apple Intelligence to refine this playlist";
-"Permanently delete this playlist" = "Permanently delete this playlist";

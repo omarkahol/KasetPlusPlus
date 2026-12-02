@@ -1,6 +1,7 @@
 /* Regenerated from Localizable.xcstrings by Scripts/sync-lproj.py — do not edit by hand. */
 
 "" = "";
+"\"%@\" was created with %lld songs." = "\"%@\" was created with %lld songs.";
 "\"Keep Playing in the Player Bar\" takes precedence: the video keeps playing docked with no pop-out window, and you return to it from the bar. Otherwise, when \"Pop Out\" is off, navigating back from a playing video stops it. The pop-out and full-view buttons still work." = "\"Keep Playing in the Player Bar\" takes precedence: the video keeps playing docked with no pop-out window, and you return to it from the bar. Otherwise, when \"Pop Out\" is off, navigating back from a playing video stops it. The pop-out and full-view buttons still work.";
 "\"Live\" shifts the colors as the video plays; the others stay constant" = "يغيّر \"مباشر\" الألوان أثناء تشغيل الفيديو؛ بينما تبقى الخيارات الأخرى ثابتة";
 "%@ %@" = "%1$@ %2$@";
@@ -28,6 +29,7 @@
 "Add Extension…" = "إضافة إضافة…";
 "Add a WebKit-compatible extension to get started." = "أضف إضافة متوافقة مع WebKit للبدء.";
 "Add a comment…" = "إضافة تعليق…";
+"Add this playlist to the end of the queue" = "Add this playlist to the end of the queue";
 "Add to Favorites" = "إضافة إلى المفضلة";
 "Add to Library" = "إضافة إلى المكتبة";
 "Add to Playlist" = "إضافة إلى قائمة تشغيل";
@@ -80,6 +82,7 @@
 "Automatically check for updates" = "التحقق تلقائيًا من التحديثات";
 "Autoplay" = "Autoplay";
 "Available" = "متاح";
+"Back" = "Back";
 "Back 30 seconds" = "رجوع 30 ثانية";
 "Background Playback" = "التشغيل في الخلفية";
 "Bands" = "النطاقات";
@@ -91,10 +94,13 @@
 "Browse and join community discussions" = "تصفح وانضم إلى مناقشات المجتمع";
 "Browse without personalization" = "تصفّح من دون تخصيص";
 "Built with SwiftUI for a true macOS experience" = "مبنية بـ SwiftUI لتجربة macOS حقيقية";
+"By %@" = "By %@";
 "Calculating..." = "جارٍ الحساب...";
 "Cancel" = "إلغاء";
 "Card" = "بطاقة";
 "Category" = "الفئة";
+"Change Cover" = "Change Cover";
+"Change Playlist Cover" = "Change Playlist Cover";
 "Change your system language to English or another supported language." = "غيّر لغة النظام إلى الإنجليزية أو لغة مدعومة أخرى.";
 "Channels" = "القنوات";
 "Chapter" = "الفصل";
@@ -104,6 +110,9 @@
 "Check Now" = "تحقق الآن";
 "Check for Updates" = "التحقق من التحديثات";
 "Check for Updates..." = "التحقق من التحديثات...";
+"Choose Another…" = "Choose Another…";
+"Choose Image…" = "Choose Image…";
+"Choose an image from your Mac" = "Choose an image from your Mac";
 "Choose the language for content and search results from YouTube Music" = "اختر لغة المحتوى ونتائج البحث من YouTube Music";
 "Choose the preferred audio quality for YouTube Music playback" = "اختر جودة الصوت المفضلة لتشغيل YouTube Music";
 "Choose which buttons appear in the Now Playing widget in Control Center" = "اختر الأزرار التي تظهر في أداة التشغيل الحالي في مركز التحكم";
@@ -141,8 +150,11 @@
 "Continue" = "متابعة";
 "Continue Watching" = "متابعة المشاهدة";
 "Control playback with your keyboard" = "تحكم في التشغيل باستخدام لوحة المفاتيح";
+"Could Not Rename Playlist" = "Could Not Rename Playlist";
 "Could not create AI session" = "تعذّر إنشاء جلسة الذكاء الاصطناعي";
+"Could not open the selected image file." = "Could not open the selected image file.";
 "Could not reach Discord: %@" = "Could not reach Discord: %@";
+"Could not read Spotify playlist data: %@" = "Could not read Spotify playlist data: %@";
 "Couldn't capture Kaset++'s audio (status %arg). Check Screen & System Audio Recording permission in System Settings." = "Couldn't capture Kaset++'s audio (status %arg). Check Screen & System Audio Recording permission in System Settings.";
 "Couldn't capture Kaset++'s audio (status %d). Check Screen & System Audio Recording permission in System Settings." = "تعذر التقاط صوت Kaset++ (الحالة %d). تحقق من إذن تسجيل الشاشة وصوت النظام في إعدادات النظام.";
 "Couldn't configure the audio unit (%lld)." = "تعذر تكوين وحدة الصوت (%lld).";
@@ -158,6 +170,7 @@
 "Couldn't summarize this video." = "تعذر تلخيص هذا الفيديو.";
 "Couldn’t reach the server — try again." = "تعذر الوصول إلى الخادم - حاول مرة أخرى.";
 "Create Playlist" = "إنشاء قائمة تشغيل";
+"Create Playlist (%lld)" = "Create Playlist (%lld)";
 "Create or save playlists on YouTube Music to see them here." = "أنشئ أو احفظ قوائم التشغيل على YouTube Music لتراها هنا.";
 "Custom" = "مخصص";
 "Dance" = "رقص";
@@ -173,6 +186,7 @@
 "Default Page on Launch" = "الصفحة الافتراضية عند التشغيل";
 "Delete Playlist…" = "حذف قائمة التشغيل…";
 "Description" = "الوصف";
+"Deselect All" = "Deselect All";
 "Disables Liquid Glass, the Command Bar, and Apple Intelligence UI surfaces until toggled off." = "يعطّل Liquid Glass وشريط الأوامر وواجهات Apple Intelligence حتى يتم إيقاف هذا الخيار.";
 "Disconnect" = "قطع الاتصال";
 "Discord Rich Presence" = "Discord Rich Presence";
@@ -195,6 +209,7 @@
 "Downloading" = "جارٍ التنزيل";
 "Downvote title" = "Downvote title";
 "Drag to reorder" = "اسحب لإعادة الترتيب";
+"Drag to reposition" = "Drag to reposition";
 "E" = "ه";
 "Edit" = "تعديل";
 "Electronic" = "إلكتروني";
@@ -206,6 +221,8 @@
 "Enable Smart Shuffle" = "تفعيل الخلط الذكي";
 "Enable Synced Lyrics" = "تفعيل كلمات الأغاني المتزامنة";
 "Engine error" = "خطأ في المحرك";
+"Enter a new name for this playlist." = "Enter a new name for this playlist.";
+"Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…)." = "Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…).";
 "Episode" = "حلقة";
 "Episodes" = "الحلقات";
 "Equalizer" = "المعادل";
@@ -222,12 +239,15 @@
 "Failed to load" = "فشل التحميل";
 "Failed to load accounts" = "فشل تحميل الحسابات";
 "Failed to load accounts. Please try again." = "فشل تحميل الحسابات. يرجى المحاولة مرة أخرى.";
+"Failed to process image." = "Failed to process image.";
 "Failed to switch account. Please try again." = "فشل تبديل الحساب. يرجى المحاولة مرة أخرى.";
 "Fans might also like" = "قد يعجب المعجبين أيضًا";
 "Fashion & Beauty" = "الموضة والجمال";
 "Favorites" = "المفضلة";
 "Featured playlists" = "قوائم تشغيل مميزة";
+"Fetch Playlist" = "Fetch Playlist";
 "Fetch and display real-time synced lyrics when available" = "جلب وعرض كلمات الأغاني المتزامنة في الوقت الفعلي عند توفرها";
+"Fetching Spotify playlist…" = "Fetching Spotify playlist…";
 "Fetching formats..." = "جلب التنسيقات...";
 "Filler" = "تصفية";
 "Filter" = "تصفية";
@@ -266,6 +286,11 @@
 "Hz" = "هرتز";
 "I couldn't understand that request" = "لم أتمكن من فهم ذلك الطلب";
 "Image Cache" = "ذاكرة التخزين المؤقت للصور";
+"Import from Spotify" = "Import from Spotify";
+"Import from Spotify…" = "Import from Spotify…";
+"Imported Spotify Playlist" = "Imported Spotify Playlist";
+"Imported from Spotify" = "Imported from Spotify";
+"Imported from Spotify (by %@)" = "Imported from Spotify (by %@)";
 "In Library" = "في المكتبة";
 "In Sidebar" = "في الشريط الجانبي";
 "Insert a suggestion every" = "إدراج اقتراح كل";
@@ -342,6 +367,8 @@
 "Lounge" = "لاونج";
 "Lyrics" = "كلمات الأغنية";
 "MP3 (audio only)" = "MP3 (صوت فقط)";
+"Matched %lld of %lld tracks (%lld selected)" = "Matched %lld of %lld tracks (%lld selected)";
+"Matching tracks on YouTube Music: %lld of %lld…" = "Matching tracks on YouTube Music: %lld of %lld…";
 "Media Keys" = "مفاتيح الوسائط";
 "Minimize" = "تصغير";
 "Mix" = "مزيج";
@@ -356,9 +383,11 @@
 "Music" = "الموسيقى";
 "Mute" = "كتم الصوت";
 "Native Interface" = "واجهة أصلية";
+"Network error: %@" = "Network error: %@";
 "Never checked" = "لم يتم التحقق مطلقًا";
 "New Ask Gemini chat ready" = "محادثة «اسأل Gemini» الجديدة جاهزة";
 "New Chat" = "محادثة جديدة";
+"New Playlist" = "New Playlist";
 "New Releases" = "إصدارات جديدة";
 "News" = "الأخبار";
 "Next" = "التالي";
@@ -403,6 +432,7 @@
 "Not Supported" = "غير مدعوم";
 "Not connected" = "غير متصل";
 "Not disliked" = "غير مرفوض";
+"Not found" = "Not found";
 "Not liked" = "غير معجب به";
 "Not signed in" = "لم يتم تسجيل الدخول";
 "Note: If passkeys don't work, use \"Try another way\" to sign in with password." = "ملاحظة: إذا لم تعمل مفاتيح المرور، فاستخدم \"جرّب طريقة أخرى\" لتسجيل الدخول بكلمة المرور.";
@@ -426,6 +456,7 @@
 "Open Settings" = "فتح الإعدادات";
 "Open System Settings → Privacy & Security → Screen & System Audio Recording and enable Kaset++, then retry playback or toggle the equalizer off and on." = "Open System Settings → Privacy & Security → Screen & System Audio Recording and enable Kaset++, then retry playback or toggle the equalizer off and on.";
 "Open System Settings → Privacy & Security → Screen & System Audio Recording and enable Kaset++, then toggle the equalizer on again." = "افتح إعدادات النظام ← الخصوصية والأمان ← تسجيل الشاشة وصوت النظام وقم بتفعيل Kaset++، ثم أعد تشغيل المعادل.";
+"Open in Library" = "Open in Library";
 "Open queue in side panel" = "فتح قائمة الانتظار في اللوحة الجانبية";
 "Open the command bar to control music with natural language. Try saying \"play something chill\" or \"add jazz to queue\"." = "افتح شريط الأوامر للتحكم في الموسيقى باللغة الطبيعية. جرّب قول \"play something chill\" أو \"add jazz to queue\".";
 "Options…" = "الخيارات…";
@@ -433,10 +464,14 @@
 "Original Kaset" = "Original Kaset";
 "Original YouTube Title" = "Original YouTube Title";
 "Output" = "الإخراج";
+"Output Size" = "Output Size";
 "Outro" = "Outro";
+"Paste" = "Paste";
+"Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music." = "Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music.";
 "Pause" = "إيقاف مؤقت";
 "Paused" = "Paused";
 "Paused:" = "متوقف عن:";
+"Permanently delete this playlist" = "Permanently delete this playlist";
 "Permission needed" = "الإذن مطلوب";
 "Piano" = "بيانو";
 "Picture in Picture" = "صورة داخل صورة";
@@ -445,8 +480,10 @@
 "Play Latest" = "تشغيل الأحدث";
 "Play Next" = "تشغيل التالي";
 "Play a song to view its lyrics here." = "شغّل أغنية لعرض كلماتها هنا.";
+"Play all tracks in this playlist" = "Play all tracks in this playlist";
 "Play now" = "Play now";
 "Play songs from a playlist or album to build your queue." = "شغّل أغاني من قائمة تشغيل أو ألبوم لبناء قائمة الانتظار.";
+"Play this playlist right after the current song" = "Play this playlist right after the current song";
 "Play video" = "تشغيل الفيديو";
 "Playback" = "التشغيل";
 "Playback Audio Quality" = "جودة صوت التشغيل";
@@ -456,6 +493,8 @@
 "Playing" = "قيد التشغيل";
 "Playing:" = "تشغيل:";
 "Playlist" = "قائمة تشغيل";
+"Playlist Imported" = "Playlist Imported";
+"Playlist name" = "Playlist name";
 "Playlist not found" = "قائمة التشغيل غير موجودة";
 "Playlists" = "قوائم التشغيل";
 "Playlists you create or save appear here." = "تظهر هنا قوائم التشغيل التي تنشئها أو تحفظها.";
@@ -476,13 +515,16 @@
 "Previous" = "السابق";
 "Previous track" = "المقطع السابق";
 "Privacy" = "الخصوصية";
+"Private" = "Private";
 "Processes Kaset++'s audio output through a 6-band equalizer." = "يعالج إخراج الصوت من Kaset++ باستخدام معادل من 6 نطاقات.";
 "Processing..." = "جارٍ المعالجة...";
 "Profile" = "الملف الشخصي";
 "Profiles" = "الملفات الشخصية";
 "Provide tactile feedback for actions on Force Touch trackpads" = "تقديم استجابة لمسية للإجراءات على لوحات التتبع Force Touch";
+"Public" = "Public";
 "Publishes what you are playing to the Discord app running on this Mac, so your profile reads \"Listening to Kaset++\". Nothing is sent anywhere else, and the presence clears when playback stops." = "Publishes what you are playing to the Discord app running on this Mac, so your profile reads \"Listening to Kaset++\". Nothing is sent anywhere else, and the presence clears when playback stops.";
 "Queue" = "قائمة الانتظار";
+"Queued" = "Queued";
 "Quick Access" = "وصول سريع";
 "R&B" = "R&B";
 "Received an invalid response from DeArrow." = "Received an invalid response from DeArrow.";
@@ -501,9 +543,13 @@
 "Remove Like" = "إزالة الإعجاب";
 "Remove extension" = "إزالة الإضافة";
 "Remove from Favorites" = "إزالة من المفضلة";
+"Remove from Library" = "إزالة من المكتبة";
 "Remove from Playlist" = "إزالة من قائمة التشغيل";
 "Remove from Queue" = "إزالة من قائمة الانتظار";
 "Remove from Sidebar" = "إزالة من الشريط الجانبي";
+"Rename" = "Rename";
+"Rename Playlist" = "Rename Playlist";
+"Rename this playlist" = "Rename this playlist";
 "Repeat" = "تكرار";
 "Repeat All" = "تكرار الكل";
 "Repeat Off" = "إيقاف التكرار";
@@ -522,6 +568,7 @@
 "Return to video" = "Return to video";
 "Rock" = "روك";
 "Romanize Lyrics" = "رومنة كلمات الأغاني";
+"Save Cover" = "Save Cover";
 "Save albums on YouTube Music to see them here." = "احفظ الألبومات على YouTube Music لتراها هنا.";
 "Save playlists and subscribe to podcasts on YouTube Music to see them here." = "احفظ قوائم التشغيل واشترك في البودكاست على YouTube Music لتراها هنا.";
 "Save playlists, follow artists, and subscribe to podcasts on YouTube Music to see them here." = "احفظ قوائم التشغيل، وتابع الفنانين، واشترك في البودكاست على YouTube Music لتراها هنا.";
@@ -545,7 +592,9 @@
 "Search songs, albums, artists..." = "البحث عن أغاني، ألبومات، فنانين...";
 "Searching..." = "جارٍ البحث...";
 "See all" = "عرض الكل";
+"Select All" = "Select All";
 "Select an item from the sidebar" = "اختر عنصرًا من الشريط الجانبي";
+"Select at least one matched track to create a playlist." = "Select at least one matched track to create a playlist.";
 "Selected" = "محدد";
 "Self-promotion" = "تعزيز الذات";
 "Send" = "إرسال";
@@ -611,6 +660,7 @@
 "Sponsor" = "الراعي";
 "SponsorBlock" = "راعي الكتلة";
 "Sports" = "الرياضة";
+"Spotify Playlist URL" = "Spotify Playlist URL";
 "Start Radio" = "بدء الراديو";
 "Start a discussion" = "بدء مناقشة";
 "Start a new chat to continue." = "ابدأ محادثة جديدة للمتابعة.";
@@ -628,6 +678,7 @@
 "Suggestions per insertion" = "الاقتراحات لكل إدراج";
 "Support Kaset++ on Ko-fi" = "دعم كاستبلس على Ko-fi";
 "Support on Ko-fi" = "الدعم في Ko-fi";
+"Supports public Spotify playlists (up to 100 tracks)." = "Supports public Spotify playlists (up to 100 tracks).";
 "Switch Account" = "تبديل الحساب";
 "Switch back to your account" = "العودة إلى حسابك";
 "Switch to Mini Player" = "التبديل إلى المشغّل المصغّر";
@@ -645,6 +696,8 @@
 "The system didn't report a valid audio format for Kaset++'s output. Try disabling the equalizer, starting playback, then enabling it again." = "لم يُبلّغ النظام عن تنسيق صوت صالح لإخراج Kaset++. حاول إيقاف المعادل وبدء التشغيل ثم إعادة تشغيله.";
 "There aren't any lyrics available for this song." = "لا تتوفر كلمات لهذه الأغنية.";
 "This Mac doesn't support Apple Intelligence. An Apple Silicon Mac is required." = "هذا الـ Mac لا يدعم ذكاء Apple. يتطلب Mac بمعالج Apple Silicon.";
+"This Spotify playlist could not be found or is private." = "This Spotify playlist could not be found or is private.";
+"This Spotify playlist has no tracks to import." = "This Spotify playlist has no tracks to import.";
 "This list is empty." = "هذه القائمة فارغة.";
 "This video is playing in the pop-out player." = "يتم تشغيل هذا الفيديو في المشغّل المنبثق.";
 "Title" = "العنوان";
@@ -667,14 +720,17 @@
 "Unknown" = "غير معروف";
 "Unknown Artist" = "فنان غير معروف";
 "Unlike" = "إلغاء الإعجاب";
+"Unlisted" = "Unlisted";
 "Unmute" = "إلغاء كتم الصوت";
 "Unsubscribe" = "Unsubscribe";
 "Up Next" = "التالي";
 "Updates" = "التحديثات";
+"Upload and crop a custom cover image for this playlist" = "Upload and crop a custom cover image for this playlist";
 "Upload songs to YouTube Music to browse them here." = "ارفع الأغاني إلى YouTube Music لتصفحها هنا.";
 "Uploads" = "التحميلات";
 "Upvote the ideas that matter to you" = "قم بالتصويت على الأفكار التي تهمك";
 "Upvote title" = "Upvote title";
+"Use Apple Intelligence to refine this playlist" = "Use Apple Intelligence to refine this playlist";
 "Use Legacy macOS 15 UI" = "استخدام واجهة macOS 15 القديمة";
 "Verification isn’t available yet." = "التحقق غير متوفر بعد.";
 "Verified — thank you! 💗" = "تحقق — شكرا لك! 💗";
@@ -722,73 +778,12 @@
 "YouTube video" = "فيديو YouTube";
 "Your Library" = "مكتبتك";
 "Your library is empty" = "مكتبتك فارغة";
+"Zoom" = "Zoom";
 "and" = "and";
 "e.g., Remove slow songs, reorder by energy..." = "مثال: أزل الأغاني البطيئة، أعد الترتيب حسب الحيوية...";
+"https://open.spotify.com/playlist/…" = "https://open.spotify.com/playlist/…";
 "songs" = "أغانٍ";
 "tracks" = "مقطوعات";
 "yt-dlp not found." = "لم يتم العثور على yt-dlp";
 "•" = "•";
 "⌘K" = "<unk> ك";
-
-// Spotify Playlist Import
-"Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…)." = "Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…).";
-"This Spotify playlist could not be found or is private." = "This Spotify playlist could not be found or is private.";
-"This Spotify playlist has no tracks to import." = "This Spotify playlist has no tracks to import.";
-"Network error: %@" = "Network error: %@";
-"Could not read Spotify playlist data: %@" = "Could not read Spotify playlist data: %@";
-"Imported Spotify Playlist" = "Imported Spotify Playlist";
-"Select at least one matched track to create a playlist." = "Select at least one matched track to create a playlist.";
-"Imported from Spotify (by %@)" = "Imported from Spotify (by %@)";
-"Imported from Spotify" = "Imported from Spotify";
-"Import from Spotify" = "Import from Spotify";
-"Import from Spotify…" = "Import from Spotify…";
-"Spotify Playlist URL" = "Spotify Playlist URL";
-"Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music." = "Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music.";
-"https://open.spotify.com/playlist/…" = "https://open.spotify.com/playlist/…";
-"Paste" = "Paste";
-"Supports public Spotify playlists (up to 100 tracks)." = "Supports public Spotify playlists (up to 100 tracks).";
-"Fetch Playlist" = "Fetch Playlist";
-"Fetching Spotify playlist…" = "Fetching Spotify playlist…";
-"Playlist name" = "Playlist name";
-"By %@" = "By %@";
-"Private" = "Private";
-"Unlisted" = "Unlisted";
-"Public" = "Public";
-"Matching tracks on YouTube Music: %lld of %lld…" = "Matching tracks on YouTube Music: %lld of %lld…";
-"Matched %lld of %lld tracks (%lld selected)" = "Matched %lld of %lld tracks (%lld selected)";
-"Select All" = "Select All";
-"Deselect All" = "Deselect All";
-"Queued" = "Queued";
-"Not found" = "Not found";
-"Back" = "Back";
-"Create Playlist (%lld)" = "Create Playlist (%lld)";
-"Playlist Imported" = "Playlist Imported";
-"\"%@\" was created with %lld songs." = "\"%@\" was created with %lld songs.";
-"Open in Library" = "Open in Library";
-"New Playlist" = "New Playlist";
-
-// Playlist Cover Editor
-"Change Cover" = "Change Cover";
-"Change Playlist Cover" = "Change Playlist Cover";
-"Choose an image from your Mac" = "Choose an image from your Mac";
-"Choose Image…" = "Choose Image…";
-"Drag to reposition" = "Drag to reposition";
-"Zoom" = "Zoom";
-"Choose Another…" = "Choose Another…";
-"Output Size" = "Output Size";
-"Save Cover" = "Save Cover";
-"Could not open the selected image file." = "Could not open the selected image file.";
-"Failed to process image." = "Failed to process image.";
-
-// Playlist Rename & Header Tooltips
-"Rename" = "Rename";
-"Rename Playlist" = "Rename Playlist";
-"Enter a new name for this playlist." = "Enter a new name for this playlist.";
-"Could Not Rename Playlist" = "Could Not Rename Playlist";
-"Rename this playlist" = "Rename this playlist";
-"Play all tracks in this playlist" = "Play all tracks in this playlist";
-"Play this playlist right after the current song" = "Play this playlist right after the current song";
-"Add this playlist to the end of the queue" = "Add this playlist to the end of the queue";
-"Upload and crop a custom cover image for this playlist" = "Upload and crop a custom cover image for this playlist";
-"Use Apple Intelligence to refine this playlist" = "Use Apple Intelligence to refine this playlist";
-"Permanently delete this playlist" = "Permanently delete this playlist";

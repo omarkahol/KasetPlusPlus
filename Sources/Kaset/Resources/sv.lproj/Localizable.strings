@@ -1,6 +1,7 @@
 /* Regenerated from Localizable.xcstrings by Scripts/sync-lproj.py — do not edit by hand. */
 
 "" = "";
+"\"%@\" was created with %lld songs." = "\"%@\" was created with %lld songs.";
 "\"Keep Playing in the Player Bar\" takes precedence: the video keeps playing docked with no pop-out window, and you return to it from the bar. Otherwise, when \"Pop Out\" is off, navigating back from a playing video stops it. The pop-out and full-view buttons still work." = "\"Keep Playing in the Player Bar\" takes precedence: the video keeps playing docked with no pop-out window, and you return to it from the bar. Otherwise, when \"Pop Out\" is off, navigating back from a playing video stops it. The pop-out and full-view buttons still work.";
 "\"Live\" shifts the colors as the video plays; the others stay constant" = "\"Live\" skiftar färgerna medan videon spelas; de andra förblir oförändrade";
 "%@ %@" = "%1$@ %2$@";
@@ -28,6 +29,7 @@
 "Add Extension…" = "Lägg till tillägg…";
 "Add a WebKit-compatible extension to get started." = "Lägg till ett WebKit-kompatibelt tillägg för att komma igång.";
 "Add a comment…" = "Lägg till en kommentar…";
+"Add this playlist to the end of the queue" = "Add this playlist to the end of the queue";
 "Add to Favorites" = "Lägg till i favoriter";
 "Add to Library" = "Lägg till i biblioteket";
 "Add to Playlist" = "Lägg till i spellista";
@@ -80,6 +82,7 @@
 "Automatically check for updates" = "Sök efter uppdateringar automatiskt";
 "Autoplay" = "Autoplay";
 "Available" = "Tillgänglig";
+"Back" = "Back";
 "Back 30 seconds" = "Tillbaka 30 sekunder";
 "Background Playback" = "Uppspelning i bakgrunden";
 "Bands" = "Band";
@@ -91,10 +94,13 @@
 "Browse and join community discussions" = "Bläddra och gå med i gemenskapens diskussioner";
 "Browse without personalization" = "Bläddra utan anpassning";
 "Built with SwiftUI for a true macOS experience" = "Byggd med SwiftUI för en äkta macOS-upplevelse";
+"By %@" = "By %@";
 "Calculating..." = "Beräknar…";
 "Cancel" = "Avbryt";
 "Card" = "Kort";
 "Category" = "Kategori";
+"Change Cover" = "Change Cover";
+"Change Playlist Cover" = "Change Playlist Cover";
 "Change your system language to English or another supported language." = "Byt systemspråk till engelska eller ett annat språk som stöds.";
 "Channels" = "Kanaler";
 "Chapter" = "Kapitel";
@@ -104,6 +110,9 @@
 "Check Now" = "Sök nu";
 "Check for Updates" = "Sök efter uppdateringar";
 "Check for Updates..." = "Sök efter uppdateringar…";
+"Choose Another…" = "Choose Another…";
+"Choose Image…" = "Choose Image…";
+"Choose an image from your Mac" = "Choose an image from your Mac";
 "Choose the language for content and search results from YouTube Music" = "Välj språk för innehåll och sökresultat från YouTube Music";
 "Choose the preferred audio quality for YouTube Music playback" = "Välj önskad ljudkvalitet för uppspelning i YouTube Music";
 "Choose which buttons appear in the Now Playing widget in Control Center" = "Välj vilka knappar som visas i widgeten Spelas nu i Kontrollcenter";
@@ -141,8 +150,11 @@
 "Continue" = "Fortsätt";
 "Continue Watching" = "Fortsätt titta";
 "Control playback with your keyboard" = "Styr uppspelningen med tangentbordet";
+"Could Not Rename Playlist" = "Could Not Rename Playlist";
 "Could not create AI session" = "Kunde inte skapa AI-session";
+"Could not open the selected image file." = "Could not open the selected image file.";
 "Could not reach Discord: %@" = "Could not reach Discord: %@";
+"Could not read Spotify playlist data: %@" = "Could not read Spotify playlist data: %@";
 "Couldn't capture Kaset++'s audio (status %arg). Check Screen & System Audio Recording permission in System Settings." = "Couldn't capture Kaset++'s audio (status %arg). Check Screen & System Audio Recording permission in System Settings.";
 "Couldn't capture Kaset++'s audio (status %d). Check Screen & System Audio Recording permission in System Settings." = "Det gick inte att fånga Kaset++s ljud (status %d). Kontrollera behörigheten för skärm- och systemljudinspelning i Systeminställningar.";
 "Couldn't configure the audio unit (%lld)." = "Kunde inte konfigurera ljudenheten (%lld).";
@@ -158,6 +170,7 @@
 "Couldn't summarize this video." = "Kunde inte sammanfatta den här videon.";
 "Couldn’t reach the server — try again." = "Det gick inte att nå servern — försök igen.";
 "Create Playlist" = "Skapa spellista";
+"Create Playlist (%lld)" = "Create Playlist (%lld)";
 "Create or save playlists on YouTube Music to see them here." = "Skapa eller spara spellistor i YouTube Music för att se dem här.";
 "Custom" = "Anpassad";
 "Dance" = "Dans";
@@ -173,6 +186,7 @@
 "Default Page on Launch" = "Standardsida vid start";
 "Delete Playlist…" = "Radera spellista…";
 "Description" = "Beskrivning";
+"Deselect All" = "Deselect All";
 "Disables Liquid Glass, the Command Bar, and Apple Intelligence UI surfaces until toggled off." = "Stänger av Liquid Glass, kommandofältet och Apple Intelligence-gränssnitt tills det stängs av igen.";
 "Disconnect" = "Koppla från";
 "Discord Rich Presence" = "Discord Rich Presence";
@@ -195,6 +209,7 @@
 "Downloading" = "Laddar ned";
 "Downvote title" = "Downvote title";
 "Drag to reorder" = "Dra för att ändra ordning";
+"Drag to reposition" = "Drag to reposition";
 "E" = "E";
 "Edit" = "Redigera";
 "Electronic" = "Elektronisk";
@@ -206,6 +221,8 @@
 "Enable Smart Shuffle" = "Aktivera smart blandning";
 "Enable Synced Lyrics" = "Aktivera synkroniserad sångtext";
 "Engine error" = "Motorfel";
+"Enter a new name for this playlist." = "Enter a new name for this playlist.";
+"Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…)." = "Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…).";
 "Episode" = "Avsnitt";
 "Episodes" = "Avsnitt";
 "Equalizer" = "Equalizer";
@@ -222,12 +239,15 @@
 "Failed to load" = "Kunde inte läsa in";
 "Failed to load accounts" = "Kunde inte läsa in konton";
 "Failed to load accounts. Please try again." = "Kunde inte läsa in konton. Försök igen.";
+"Failed to process image." = "Failed to process image.";
 "Failed to switch account. Please try again." = "Kunde inte byta konto. Försök igen.";
 "Fans might also like" = "Fans kanske också gillar";
 "Fashion & Beauty" = "Mode och skönhet";
 "Favorites" = "Favoriter";
 "Featured playlists" = "Utvalda spellistor";
+"Fetch Playlist" = "Fetch Playlist";
 "Fetch and display real-time synced lyrics when available" = "Hämta och visa synkroniserad sångtext i realtid när den är tillgänglig";
+"Fetching Spotify playlist…" = "Fetching Spotify playlist…";
 "Fetching formats..." = "Hämtar format...";
 "Filler" = "Fyllare";
 "Filter" = "Filtrera";
@@ -266,6 +286,11 @@
 "Hz" = "Hz";
 "I couldn't understand that request" = "Jag kunde inte förstå den begäran";
 "Image Cache" = "Bildcache";
+"Import from Spotify" = "Import from Spotify";
+"Import from Spotify…" = "Import from Spotify…";
+"Imported Spotify Playlist" = "Imported Spotify Playlist";
+"Imported from Spotify" = "Imported from Spotify";
+"Imported from Spotify (by %@)" = "Imported from Spotify (by %@)";
 "In Library" = "I biblioteket";
 "In Sidebar" = "I sidofältet";
 "Insert a suggestion every" = "Infoga ett förslag var";
@@ -342,6 +367,8 @@
 "Lounge" = "Vardagsrum";
 "Lyrics" = "Sångtext";
 "MP3 (audio only)" = "MP3 (endast ljud)";
+"Matched %lld of %lld tracks (%lld selected)" = "Matched %lld of %lld tracks (%lld selected)";
+"Matching tracks on YouTube Music: %lld of %lld…" = "Matching tracks on YouTube Music: %lld of %lld…";
 "Media Keys" = "Mediatangenter";
 "Minimize" = "Minimera";
 "Mix" = "Blanda";
@@ -356,9 +383,11 @@
 "Music" = "Musik";
 "Mute" = "Tysta";
 "Native Interface" = "Native gränssnitt";
+"Network error: %@" = "Network error: %@";
 "Never checked" = "Aldrig kontrollerat";
 "New Ask Gemini chat ready" = "Ny Fråga Gemini-chatt är klar";
 "New Chat" = "Ny chatt";
+"New Playlist" = "New Playlist";
 "New Releases" = "Nya utgåvor";
 "News" = "Nyheter";
 "Next" = "Nästa";
@@ -403,6 +432,7 @@
 "Not Supported" = "Stöds inte";
 "Not connected" = "Inte ansluten";
 "Not disliked" = "Inte ogillad";
+"Not found" = "Not found";
 "Not liked" = "Inte gillad";
 "Not signed in" = "Inte inloggad";
 "Note: If passkeys don't work, use \"Try another way\" to sign in with password." = "Obs! Om lösenkoder inte fungerar kan du använda \"Try another way\" för att logga in med lösenord.";
@@ -426,6 +456,7 @@
 "Open Settings" = "Öppna inställningar";
 "Open System Settings → Privacy & Security → Screen & System Audio Recording and enable Kaset++, then retry playback or toggle the equalizer off and on." = "Open System Settings → Privacy & Security → Screen & System Audio Recording and enable Kaset++, then retry playback or toggle the equalizer off and on.";
 "Open System Settings → Privacy & Security → Screen & System Audio Recording and enable Kaset++, then toggle the equalizer on again." = "Öppna Systeminställningar → Integritet och säkerhet → Skärminspelning och systemljudinspelning, aktivera Kaset++ och slå sedan på equalizern igen.";
+"Open in Library" = "Open in Library";
 "Open queue in side panel" = "Öppna kön i sidopanelen";
 "Open the command bar to control music with natural language. Try saying \"play something chill\" or \"add jazz to queue\"." = "Öppna kommandofältet för att styra musik med naturligt språk. Prova att säga \"play something chill\" eller \"add jazz to queue\".";
 "Options…" = "Alternativ…";
@@ -433,10 +464,14 @@
 "Original Kaset" = "Original Kaset";
 "Original YouTube Title" = "Original YouTube Title";
 "Output" = "Utgång";
+"Output Size" = "Output Size";
 "Outro" = "Outro";
+"Paste" = "Paste";
+"Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music." = "Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music.";
 "Pause" = "Pausa";
 "Paused" = "Paused";
 "Paused:" = "Pausad:";
+"Permanently delete this playlist" = "Permanently delete this playlist";
 "Permission needed" = "Behörighet krävs";
 "Piano" = "Piano";
 "Picture in Picture" = "Bild i bild";
@@ -445,8 +480,10 @@
 "Play Latest" = "Spela senaste";
 "Play Next" = "Spela härnäst";
 "Play a song to view its lyrics here." = "Spela en låt för att se sångtexten här.";
+"Play all tracks in this playlist" = "Play all tracks in this playlist";
 "Play now" = "Play now";
 "Play songs from a playlist or album to build your queue." = "Spela låtar från en spellista eller ett album för att bygga din kö.";
+"Play this playlist right after the current song" = "Play this playlist right after the current song";
 "Play video" = "Spela upp video";
 "Playback" = "Uppspelning";
 "Playback Audio Quality" = "Ljudkvalitet vid uppspelning";
@@ -456,6 +493,8 @@
 "Playing" = "Spelas";
 "Playing:" = "Spelar:";
 "Playlist" = "Spellista";
+"Playlist Imported" = "Playlist Imported";
+"Playlist name" = "Playlist name";
 "Playlist not found" = "Spellistan hittades inte";
 "Playlists" = "Spellistor";
 "Playlists you create or save appear here." = "Spellistor som du skapar eller sparar visas här.";
@@ -476,13 +515,16 @@
 "Previous" = "Föregående";
 "Previous track" = "Föregående spår";
 "Privacy" = "Sekretess";
+"Private" = "Private";
 "Processes Kaset++'s audio output through a 6-band equalizer." = "Bearbetar Kaset++s ljudutgång genom en 6-bandig equalizer.";
 "Processing..." = "Bearbetar…";
 "Profile" = "Profil";
 "Profiles" = "Profiler";
 "Provide tactile feedback for actions on Force Touch trackpads" = "Ge taktil feedback för åtgärder på Force Touch-styrplattor";
+"Public" = "Public";
 "Publishes what you are playing to the Discord app running on this Mac, so your profile reads \"Listening to Kaset++\". Nothing is sent anywhere else, and the presence clears when playback stops." = "Publishes what you are playing to the Discord app running on this Mac, so your profile reads \"Listening to Kaset++\". Nothing is sent anywhere else, and the presence clears when playback stops.";
 "Queue" = "Kö";
+"Queued" = "Queued";
 "Quick Access" = "Snabbåtkomst";
 "R&B" = "R&B";
 "Received an invalid response from DeArrow." = "Received an invalid response from DeArrow.";
@@ -501,9 +543,13 @@
 "Remove Like" = "Ta bort gilla-markering";
 "Remove extension" = "Ta bort tillägg";
 "Remove from Favorites" = "Ta bort från favoriter";
+"Remove from Library" = "Ta bort från biblioteket";
 "Remove from Playlist" = "Ta bort från spellista";
 "Remove from Queue" = "Ta bort från kön";
 "Remove from Sidebar" = "Ta bort från sidofältet";
+"Rename" = "Rename";
+"Rename Playlist" = "Rename Playlist";
+"Rename this playlist" = "Rename this playlist";
 "Repeat" = "Upprepa";
 "Repeat All" = "Upprepa alla";
 "Repeat Off" = "Upprepning av";
@@ -522,6 +568,7 @@
 "Return to video" = "Return to video";
 "Rock" = "Sten";
 "Romanize Lyrics" = "Romanisera sångtext";
+"Save Cover" = "Save Cover";
 "Save albums on YouTube Music to see them here." = "Spara album i YouTube Music för att se dem här.";
 "Save playlists and subscribe to podcasts on YouTube Music to see them here." = "Spara spellistor och prenumerera på poddar i YouTube Music för att se dem här.";
 "Save playlists, follow artists, and subscribe to podcasts on YouTube Music to see them here." = "Spara spellistor, följ artister och prenumerera på poddar i YouTube Music för att se dem här.";
@@ -545,7 +592,9 @@
 "Search songs, albums, artists..." = "Sök låtar, album, artister…";
 "Searching..." = "Söker…";
 "See all" = "Visa alla";
+"Select All" = "Select All";
 "Select an item from the sidebar" = "Välj ett objekt i sidofältet";
+"Select at least one matched track to create a playlist." = "Select at least one matched track to create a playlist.";
 "Selected" = "Vald";
 "Self-promotion" = "Själv-marknadsföring";
 "Send" = "Skicka";
@@ -611,6 +660,7 @@
 "Sponsor" = "Sponsorn";
 "SponsorBlock" = "SponsorBlock";
 "Sports" = "Sport";
+"Spotify Playlist URL" = "Spotify Playlist URL";
 "Start Radio" = "Starta radio";
 "Start a discussion" = "Starta en diskussion";
 "Start a new chat to continue." = "Starta en ny chatt för att fortsätta.";
@@ -628,6 +678,7 @@
 "Suggestions per insertion" = "Förslag per infogning";
 "Support Kaset++ on Ko-fi" = "Stöd Kaset++ på Ko-fi";
 "Support on Ko-fi" = "Stöd för Ko-fi";
+"Supports public Spotify playlists (up to 100 tracks)." = "Supports public Spotify playlists (up to 100 tracks).";
 "Switch Account" = "Byt konto";
 "Switch back to your account" = "Växla tillbaka till ditt konto";
 "Switch to Mini Player" = "Växla till minispelare";
@@ -645,6 +696,8 @@
 "The system didn't report a valid audio format for Kaset++'s output. Try disabling the equalizer, starting playback, then enabling it again." = "Systemet rapporterade inget giltigt ljudformat för Kaset++s utgång. Prova att stänga av equalizern, starta uppspelning och slå sedan på den igen.";
 "There aren't any lyrics available for this song." = "Det finns ingen sångtext tillgänglig för den här låten.";
 "This Mac doesn't support Apple Intelligence. An Apple Silicon Mac is required." = "Den här Mac-datorn stöder inte Apple Intelligence. En Mac med Apple Silicon krävs.";
+"This Spotify playlist could not be found or is private." = "This Spotify playlist could not be found or is private.";
+"This Spotify playlist has no tracks to import." = "This Spotify playlist has no tracks to import.";
 "This list is empty." = "Den här listan är tom.";
 "This video is playing in the pop-out player." = "Den här videon spelas upp i den fristående spelaren.";
 "Title" = "Titel";
@@ -667,14 +720,17 @@
 "Unknown" = "Okänd";
 "Unknown Artist" = "Okänd artist";
 "Unlike" = "Ta bort gilla";
+"Unlisted" = "Unlisted";
 "Unmute" = "Slå på ljud";
 "Unsubscribe" = "Unsubscribe";
 "Up Next" = "Härnäst";
 "Updates" = "Uppdateringar";
+"Upload and crop a custom cover image for this playlist" = "Upload and crop a custom cover image for this playlist";
 "Upload songs to YouTube Music to browse them here." = "Ladda upp låtar till YouTube Music för att bläddra bland dem här.";
 "Uploads" = "Uppladdningar";
 "Upvote the ideas that matter to you" = "Uppmuntra de idéer som är viktiga för dig";
 "Upvote title" = "Upvote title";
+"Use Apple Intelligence to refine this playlist" = "Use Apple Intelligence to refine this playlist";
 "Use Legacy macOS 15 UI" = "Använd legacy-gränssnitt för macOS 15";
 "Verification isn’t available yet." = "Verifieringen är inte tillgänglig ännu.";
 "Verified — thank you! 💗" = "Verifierat — tack! 💗";
@@ -722,73 +778,12 @@
 "YouTube video" = "YouTube-video";
 "Your Library" = "Ditt bibliotek";
 "Your library is empty" = "Ditt bibliotek är tomt";
+"Zoom" = "Zoom";
 "and" = "and";
 "e.g., Remove slow songs, reorder by energy..." = "t.ex. ta bort långsamma låtar, ordna om efter energi…";
+"https://open.spotify.com/playlist/…" = "https://open.spotify.com/playlist/…";
 "songs" = "låtar";
 "tracks" = "spår";
 "yt-dlp not found." = "yt-dlp hittades inte.";
 "•" = "•";
 "⌘K" = "<unk> K";
-
-// Spotify Playlist Import
-"Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…)." = "Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…).";
-"This Spotify playlist could not be found or is private." = "This Spotify playlist could not be found or is private.";
-"This Spotify playlist has no tracks to import." = "This Spotify playlist has no tracks to import.";
-"Network error: %@" = "Network error: %@";
-"Could not read Spotify playlist data: %@" = "Could not read Spotify playlist data: %@";
-"Imported Spotify Playlist" = "Imported Spotify Playlist";
-"Select at least one matched track to create a playlist." = "Select at least one matched track to create a playlist.";
-"Imported from Spotify (by %@)" = "Imported from Spotify (by %@)";
-"Imported from Spotify" = "Imported from Spotify";
-"Import from Spotify" = "Import from Spotify";
-"Import from Spotify…" = "Import from Spotify…";
-"Spotify Playlist URL" = "Spotify Playlist URL";
-"Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music." = "Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music.";
-"https://open.spotify.com/playlist/…" = "https://open.spotify.com/playlist/…";
-"Paste" = "Paste";
-"Supports public Spotify playlists (up to 100 tracks)." = "Supports public Spotify playlists (up to 100 tracks).";
-"Fetch Playlist" = "Fetch Playlist";
-"Fetching Spotify playlist…" = "Fetching Spotify playlist…";
-"Playlist name" = "Playlist name";
-"By %@" = "By %@";
-"Private" = "Private";
-"Unlisted" = "Unlisted";
-"Public" = "Public";
-"Matching tracks on YouTube Music: %lld of %lld…" = "Matching tracks on YouTube Music: %lld of %lld…";
-"Matched %lld of %lld tracks (%lld selected)" = "Matched %lld of %lld tracks (%lld selected)";
-"Select All" = "Select All";
-"Deselect All" = "Deselect All";
-"Queued" = "Queued";
-"Not found" = "Not found";
-"Back" = "Back";
-"Create Playlist (%lld)" = "Create Playlist (%lld)";
-"Playlist Imported" = "Playlist Imported";
-"\"%@\" was created with %lld songs." = "\"%@\" was created with %lld songs.";
-"Open in Library" = "Open in Library";
-"New Playlist" = "New Playlist";
-
-// Playlist Cover Editor
-"Change Cover" = "Change Cover";
-"Change Playlist Cover" = "Change Playlist Cover";
-"Choose an image from your Mac" = "Choose an image from your Mac";
-"Choose Image…" = "Choose Image…";
-"Drag to reposition" = "Drag to reposition";
-"Zoom" = "Zoom";
-"Choose Another…" = "Choose Another…";
-"Output Size" = "Output Size";
-"Save Cover" = "Save Cover";
-"Could not open the selected image file." = "Could not open the selected image file.";
-"Failed to process image." = "Failed to process image.";
-
-// Playlist Rename & Header Tooltips
-"Rename" = "Rename";
-"Rename Playlist" = "Rename Playlist";
-"Enter a new name for this playlist." = "Enter a new name for this playlist.";
-"Could Not Rename Playlist" = "Could Not Rename Playlist";
-"Rename this playlist" = "Rename this playlist";
-"Play all tracks in this playlist" = "Play all tracks in this playlist";
-"Play this playlist right after the current song" = "Play this playlist right after the current song";
-"Add this playlist to the end of the queue" = "Add this playlist to the end of the queue";
-"Upload and crop a custom cover image for this playlist" = "Upload and crop a custom cover image for this playlist";
-"Use Apple Intelligence to refine this playlist" = "Use Apple Intelligence to refine this playlist";
-"Permanently delete this playlist" = "Permanently delete this playlist";

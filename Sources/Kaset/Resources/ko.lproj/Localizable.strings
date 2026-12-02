@@ -1,6 +1,7 @@
 /* Regenerated from Localizable.xcstrings by Scripts/sync-lproj.py — do not edit by hand. */
 
 "" = "";
+"\"%@\" was created with %lld songs." = "\"%@\" was created with %lld songs.";
 "\"Keep Playing in the Player Bar\" takes precedence: the video keeps playing docked with no pop-out window, and you return to it from the bar. Otherwise, when \"Pop Out\" is off, navigating back from a playing video stops it. The pop-out and full-view buttons still work." = "\"Keep Playing in the Player Bar\" takes precedence: the video keeps playing docked with no pop-out window, and you return to it from the bar. Otherwise, when \"Pop Out\" is off, navigating back from a playing video stops it. The pop-out and full-view buttons still work.";
 "\"Live\" shifts the colors as the video plays; the others stay constant" = "\"실시간\"은 비디오 재생에 따라 색상이 변하고, 다른 옵션은 고정됩니다";
 "%@ %@" = "%1$@ %2$@";
@@ -28,6 +29,7 @@
 "Add Extension…" = "확장 프로그램 추가…";
 "Add a WebKit-compatible extension to get started." = "시작하려면 WebKit 호환 확장 프로그램을 추가하세요.";
 "Add a comment…" = "댓글 추가…";
+"Add this playlist to the end of the queue" = "Add this playlist to the end of the queue";
 "Add to Favorites" = "즐겨찾기에 추가";
 "Add to Library" = "보관함에 추가";
 "Add to Playlist" = "재생목록에 추가";
@@ -80,6 +82,7 @@
 "Automatically check for updates" = "자동으로 업데이트 확인";
 "Autoplay" = "Autoplay";
 "Available" = "사용 가능";
+"Back" = "Back";
 "Back 30 seconds" = "30초 뒤로";
 "Background Playback" = "백그라운드 재생";
 "Bands" = "밴드";
@@ -91,10 +94,13 @@
 "Browse and join community discussions" = "Browse and join community discussions";
 "Browse without personalization" = "개인화 없이 둘러보기";
 "Built with SwiftUI for a true macOS experience" = "진정한 macOS 환경을 위해 SwiftUI로 제작";
+"By %@" = "By %@";
 "Calculating..." = "계산 중...";
 "Cancel" = "취소";
 "Card" = "Card";
 "Category" = "카테고리";
+"Change Cover" = "Change Cover";
+"Change Playlist Cover" = "Change Playlist Cover";
 "Change your system language to English or another supported language." = "시스템 언어를 영어 또는 다른 지원 언어로 변경하세요.";
 "Channels" = "채널";
 "Chapter" = "챕터";
@@ -104,6 +110,9 @@
 "Check Now" = "지금 확인";
 "Check for Updates" = "업데이트 확인";
 "Check for Updates..." = "업데이트 확인...";
+"Choose Another…" = "Choose Another…";
+"Choose Image…" = "Choose Image…";
+"Choose an image from your Mac" = "Choose an image from your Mac";
 "Choose the language for content and search results from YouTube Music" = "YouTube Music의 콘텐츠 및 검색 결과 언어를 선택하세요";
 "Choose the preferred audio quality for YouTube Music playback" = "YouTube Music 재생에 사용할 선호 오디오 품질을 선택하세요";
 "Choose which buttons appear in the Now Playing widget in Control Center" = "제어 센터의 지금 재생 중 위젯에 표시할 버튼을 선택하세요";
@@ -141,8 +150,11 @@
 "Continue" = "계속";
 "Continue Watching" = "계속 시청";
 "Control playback with your keyboard" = "키보드로 재생을 제어하세요";
+"Could Not Rename Playlist" = "Could Not Rename Playlist";
 "Could not create AI session" = "AI 세션을 생성할 수 없음";
+"Could not open the selected image file." = "Could not open the selected image file.";
 "Could not reach Discord: %@" = "Could not reach Discord: %@";
+"Could not read Spotify playlist data: %@" = "Could not read Spotify playlist data: %@";
 "Couldn't capture Kaset++'s audio (status %arg). Check Screen & System Audio Recording permission in System Settings." = "Couldn't capture Kaset++'s audio (status %arg). Check Screen & System Audio Recording permission in System Settings.";
 "Couldn't capture Kaset++'s audio (status %d). Check Screen & System Audio Recording permission in System Settings." = "Kaset++의 오디오를 캡처할 수 없습니다(상태 %d). 시스템 설정에서 화면 및 시스템 오디오 녹음 권한을 확인하세요.";
 "Couldn't configure the audio unit (%lld)." = "오디오 유닛을 구성할 수 없습니다 (%lld).";
@@ -158,6 +170,7 @@
 "Couldn't summarize this video." = "Couldn't summarize this video.";
 "Couldn’t reach the server — try again." = "Couldn’t reach the server — try again.";
 "Create Playlist" = "Create Playlist";
+"Create Playlist (%lld)" = "Create Playlist (%lld)";
 "Create or save playlists on YouTube Music to see them here." = "여기에서 보려면 YouTube Music에서 재생목록을 만들거나 저장하세요.";
 "Custom" = "사용자 지정";
 "Dance" = "댄스";
@@ -173,6 +186,7 @@
 "Default Page on Launch" = "실행 시 기본 페이지";
 "Delete Playlist…" = "재생목록 삭제…";
 "Description" = "Description";
+"Deselect All" = "Deselect All";
 "Disables Liquid Glass, the Command Bar, and Apple Intelligence UI surfaces until toggled off." = "끄기 전까지 Liquid Glass, Command Bar 및 Apple Intelligence UI 요소를 비활성화합니다.";
 "Disconnect" = "연결 해제";
 "Discord Rich Presence" = "Discord Rich Presence";
@@ -195,6 +209,7 @@
 "Downloading" = "다운로드 중";
 "Downvote title" = "Downvote title";
 "Drag to reorder" = "드래그하여 순서 변경";
+"Drag to reposition" = "Drag to reposition";
 "E" = "E";
 "Edit" = "편집";
 "Electronic" = "일렉트로닉";
@@ -206,6 +221,8 @@
 "Enable Smart Shuffle" = "스마트 셔플 사용";
 "Enable Synced Lyrics" = "실시간 가사 활성화";
 "Engine error" = "엔진 오류";
+"Enter a new name for this playlist." = "Enter a new name for this playlist.";
+"Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…)." = "Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…).";
 "Episode" = "에피소드";
 "Episodes" = "에피소드";
 "Equalizer" = "이퀄라이저";
@@ -222,12 +239,15 @@
 "Failed to load" = "로드 실패";
 "Failed to load accounts" = "계정 로드 실패";
 "Failed to load accounts. Please try again." = "계정을 로드하지 못했습니다. 다시 시도해 주세요.";
+"Failed to process image." = "Failed to process image.";
 "Failed to switch account. Please try again." = "계정을 전환하지 못했습니다. 다시 시도해 주세요.";
 "Fans might also like" = "팬들이 함께 좋아할 만한 항목";
 "Fashion & Beauty" = "패션 및 뷰티";
 "Favorites" = "즐겨찾기";
 "Featured playlists" = "추천 재생목록";
+"Fetch Playlist" = "Fetch Playlist";
 "Fetch and display real-time synced lyrics when available" = "사용 가능한 경우 실시간 동기화 가사를 가져와 표시합니다";
+"Fetching Spotify playlist…" = "Fetching Spotify playlist…";
 "Fetching formats..." = "Fetching formats...";
 "Filler" = "Filler";
 "Filter" = "필터";
@@ -266,6 +286,11 @@
 "Hz" = "Hz";
 "I couldn't understand that request" = "그 요청을 이해할 수 없었습니다";
 "Image Cache" = "이미지 캐시";
+"Import from Spotify" = "Import from Spotify";
+"Import from Spotify…" = "Import from Spotify…";
+"Imported Spotify Playlist" = "Imported Spotify Playlist";
+"Imported from Spotify" = "Imported from Spotify";
+"Imported from Spotify (by %@)" = "Imported from Spotify (by %@)";
 "In Library" = "보관함에 저장됨";
 "In Sidebar" = "사이드바에 있음";
 "Insert a suggestion every" = "다음 곡 수마다 추천 삽입";
@@ -342,6 +367,8 @@
 "Lounge" = "라운지";
 "Lyrics" = "가사";
 "MP3 (audio only)" = "MP3 (audio only)";
+"Matched %lld of %lld tracks (%lld selected)" = "Matched %lld of %lld tracks (%lld selected)";
+"Matching tracks on YouTube Music: %lld of %lld…" = "Matching tracks on YouTube Music: %lld of %lld…";
 "Media Keys" = "미디어 키";
 "Minimize" = "최소화";
 "Mix" = "믹스";
@@ -356,9 +383,11 @@
 "Music" = "음악";
 "Mute" = "음소거";
 "Native Interface" = "네이티브 인터페이스";
+"Network error: %@" = "Network error: %@";
 "Never checked" = "확인한 적 없음";
 "New Ask Gemini chat ready" = "새 Gemini 채팅이 준비되었습니다";
 "New Chat" = "새 채팅";
+"New Playlist" = "New Playlist";
 "New Releases" = "새 앨범";
 "News" = "뉴스";
 "Next" = "다음";
@@ -403,6 +432,7 @@
 "Not Supported" = "지원되지 않음";
 "Not connected" = "연결되지 않음";
 "Not disliked" = "싫어요 취소됨";
+"Not found" = "Not found";
 "Not liked" = "좋아요 취소됨";
 "Not signed in" = "로그인되지 않음";
 "Note: If passkeys don't work, use \"Try another way\" to sign in with password." = "참고: 패스키가 작동하지 않으면 \"Try another way\"를 사용해 비밀번호로 로그인하세요.";
@@ -426,6 +456,7 @@
 "Open Settings" = "설정 열기";
 "Open System Settings → Privacy & Security → Screen & System Audio Recording and enable Kaset++, then retry playback or toggle the equalizer off and on." = "Open System Settings → Privacy & Security → Screen & System Audio Recording and enable Kaset++, then retry playback or toggle the equalizer off and on.";
 "Open System Settings → Privacy & Security → Screen & System Audio Recording and enable Kaset++, then toggle the equalizer on again." = "시스템 설정 → 개인정보 보호 및 보안 → 화면 및 시스템 오디오 녹음에서 Kaset++을 활성화한 후 이퀄라이저를 다시 켜주세요.";
+"Open in Library" = "Open in Library";
 "Open queue in side panel" = "사이드 패널에서 대기열 열기";
 "Open the command bar to control music with natural language. Try saying \"play something chill\" or \"add jazz to queue\"." = "자연어로 음악을 제어하려면 명령 막대를 여세요. \"play something chill\" 또는 \"add jazz to queue\"라고 말해 보세요.";
 "Options…" = "옵션…";
@@ -433,10 +464,14 @@
 "Original Kaset" = "Original Kaset";
 "Original YouTube Title" = "Original YouTube Title";
 "Output" = "출력";
+"Output Size" = "Output Size";
 "Outro" = "Outro";
+"Paste" = "Paste";
+"Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music." = "Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music.";
 "Pause" = "일시중지";
 "Paused" = "Paused";
 "Paused:" = "Paused:";
+"Permanently delete this playlist" = "Permanently delete this playlist";
 "Permission needed" = "권한 필요";
 "Piano" = "피아노";
 "Picture in Picture" = "화면 속 화면";
@@ -445,8 +480,10 @@
 "Play Latest" = "최신 재생";
 "Play Next" = "다음에 재생";
 "Play a song to view its lyrics here." = "가사를 보려면 노래를 재생하세요.";
+"Play all tracks in this playlist" = "Play all tracks in this playlist";
 "Play now" = "Play now";
 "Play songs from a playlist or album to build your queue." = "대기열을 만들려면 재생목록이나 앨범에서 노래를 재생하세요.";
+"Play this playlist right after the current song" = "Play this playlist right after the current song";
 "Play video" = "동영상 재생";
 "Playback" = "재생";
 "Playback Audio Quality" = "재생 오디오 품질";
@@ -456,6 +493,8 @@
 "Playing" = "재생 중";
 "Playing:" = "Playing:";
 "Playlist" = "재생목록";
+"Playlist Imported" = "Playlist Imported";
+"Playlist name" = "Playlist name";
 "Playlist not found" = "재생목록을 찾을 수 없음";
 "Playlists" = "재생목록";
 "Playlists you create or save appear here." = "직접 만들거나 저장한 재생목록이 여기에 표시됩니다.";
@@ -476,13 +515,16 @@
 "Previous" = "이전";
 "Previous track" = "이전 트랙";
 "Privacy" = "Privacy";
+"Private" = "Private";
 "Processes Kaset++'s audio output through a 6-band equalizer." = "6밴드 이퀄라이저로 Kaset++의 오디오 출력을 처리합니다.";
 "Processing..." = "처리 중...";
 "Profile" = "프로필";
 "Profiles" = "프로필";
 "Provide tactile feedback for actions on Force Touch trackpads" = "Force Touch 트랙패드에서 동작에 대한 햅틱 피드백 제공";
+"Public" = "Public";
 "Publishes what you are playing to the Discord app running on this Mac, so your profile reads \"Listening to Kaset++\". Nothing is sent anywhere else, and the presence clears when playback stops." = "Publishes what you are playing to the Discord app running on this Mac, so your profile reads \"Listening to Kaset++\". Nothing is sent anywhere else, and the presence clears when playback stops.";
 "Queue" = "대기열";
+"Queued" = "Queued";
 "Quick Access" = "빠른 액세스";
 "R&B" = "R&B";
 "Received an invalid response from DeArrow." = "Received an invalid response from DeArrow.";
@@ -501,9 +543,13 @@
 "Remove Like" = "좋아요 취소";
 "Remove extension" = "확장 프로그램 제거";
 "Remove from Favorites" = "즐겨찾기에서 삭제";
+"Remove from Library" = "보관함에서 삭제";
 "Remove from Playlist" = "재생목록에서 제거";
 "Remove from Queue" = "대기열에서 삭제";
 "Remove from Sidebar" = "사이드바에서 제거";
+"Rename" = "Rename";
+"Rename Playlist" = "Rename Playlist";
+"Rename this playlist" = "Rename this playlist";
 "Repeat" = "반복";
 "Repeat All" = "전체 반복";
 "Repeat Off" = "반복 끔";
@@ -522,6 +568,7 @@
 "Return to video" = "Return to video";
 "Rock" = "록";
 "Romanize Lyrics" = "가사 로마자 표시";
+"Save Cover" = "Save Cover";
 "Save albums on YouTube Music to see them here." = "여기에서 보려면 YouTube Music에서 앨범을 저장하세요.";
 "Save playlists and subscribe to podcasts on YouTube Music to see them here." = "여기에서 보려면 YouTube Music에서 재생목록을 저장하고 팟캐스트를 구독하세요.";
 "Save playlists, follow artists, and subscribe to podcasts on YouTube Music to see them here." = "여기에서 보려면 YouTube Music에서 재생목록을 저장하고, 아티스트를 구독하고, 팟캐스트를 구독하세요.";
@@ -545,7 +592,9 @@
 "Search songs, albums, artists..." = "노래, 앨범, 아티스트 검색...";
 "Searching..." = "검색 중...";
 "See all" = "모두 보기";
+"Select All" = "Select All";
 "Select an item from the sidebar" = "사이드바에서 항목을 선택하세요";
+"Select at least one matched track to create a playlist." = "Select at least one matched track to create a playlist.";
 "Selected" = "선택됨";
 "Self-promotion" = "Self-promotion";
 "Send" = "보내기";
@@ -611,6 +660,7 @@
 "Sponsor" = "Sponsor";
 "SponsorBlock" = "SponsorBlock";
 "Sports" = "스포츠";
+"Spotify Playlist URL" = "Spotify Playlist URL";
 "Start Radio" = "라디오 시작";
 "Start a discussion" = "Start a discussion";
 "Start a new chat to continue." = "계속하려면 새 채팅을 시작하세요.";
@@ -628,6 +678,7 @@
 "Suggestions per insertion" = "삽입당 추천 수";
 "Support Kaset++ on Ko-fi" = "Support Kaset++ on Ko-fi";
 "Support on Ko-fi" = "Support on Ko-fi";
+"Supports public Spotify playlists (up to 100 tracks)." = "Supports public Spotify playlists (up to 100 tracks).";
 "Switch Account" = "계정 전환";
 "Switch back to your account" = "계정으로 다시 전환";
 "Switch to Mini Player" = "미니 플레이어로 전환";
@@ -645,6 +696,8 @@
 "The system didn't report a valid audio format for Kaset++'s output. Try disabling the equalizer, starting playback, then enabling it again." = "Kaset++ 출력에 유효한 오디오 형식이 보고되지 않았습니다. 이퀄라이저를 끄고 재생을 시작한 후 다시 켜보세요.";
 "There aren't any lyrics available for this song." = "이 노래에 사용할 수 있는 가사가 없습니다.";
 "This Mac doesn't support Apple Intelligence. An Apple Silicon Mac is required." = "이 Mac은 Apple Intelligence를 지원하지 않습니다. Apple Silicon Mac이 필요합니다.";
+"This Spotify playlist could not be found or is private." = "This Spotify playlist could not be found or is private.";
+"This Spotify playlist has no tracks to import." = "This Spotify playlist has no tracks to import.";
 "This list is empty." = "이 목록은 비어 있습니다.";
 "This video is playing in the pop-out player." = "이 비디오는 분리된 플레이어에서 재생 중입니다.";
 "Title" = "Title";
@@ -667,14 +720,17 @@
 "Unknown" = "알 수 없음";
 "Unknown Artist" = "알 수 없는 아티스트";
 "Unlike" = "좋아요 취소";
+"Unlisted" = "Unlisted";
 "Unmute" = "음소거 해제";
 "Unsubscribe" = "Unsubscribe";
 "Up Next" = "다음 트랙";
 "Updates" = "업데이트";
+"Upload and crop a custom cover image for this playlist" = "Upload and crop a custom cover image for this playlist";
 "Upload songs to YouTube Music to browse them here." = "노래를 YouTube Music에 업로드하면 여기에서 둘러볼 수 있습니다.";
 "Uploads" = "업로드";
 "Upvote the ideas that matter to you" = "Upvote the ideas that matter to you";
 "Upvote title" = "Upvote title";
+"Use Apple Intelligence to refine this playlist" = "Use Apple Intelligence to refine this playlist";
 "Use Legacy macOS 15 UI" = "macOS 15 레거시 UI 사용";
 "Verification isn’t available yet." = "Verification isn’t available yet.";
 "Verified — thank you! 💗" = "Verified — thank you! 💗";
@@ -722,73 +778,12 @@
 "YouTube video" = "YouTube 동영상";
 "Your Library" = "내 보관함";
 "Your library is empty" = "보관함이 비어 있습니다";
+"Zoom" = "Zoom";
 "and" = "and";
 "e.g., Remove slow songs, reorder by energy..." = "예: 느린 곡 제거, 에너지순으로 재정렬...";
+"https://open.spotify.com/playlist/…" = "https://open.spotify.com/playlist/…";
 "songs" = "곡";
 "tracks" = "트랙";
 "yt-dlp not found." = "yt-dlp not found.";
 "•" = "•";
 "⌘K" = "⌘K";
-
-// Spotify Playlist Import
-"Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…)." = "Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…).";
-"This Spotify playlist could not be found or is private." = "This Spotify playlist could not be found or is private.";
-"This Spotify playlist has no tracks to import." = "This Spotify playlist has no tracks to import.";
-"Network error: %@" = "Network error: %@";
-"Could not read Spotify playlist data: %@" = "Could not read Spotify playlist data: %@";
-"Imported Spotify Playlist" = "Imported Spotify Playlist";
-"Select at least one matched track to create a playlist." = "Select at least one matched track to create a playlist.";
-"Imported from Spotify (by %@)" = "Imported from Spotify (by %@)";
-"Imported from Spotify" = "Imported from Spotify";
-"Import from Spotify" = "Import from Spotify";
-"Import from Spotify…" = "Import from Spotify…";
-"Spotify Playlist URL" = "Spotify Playlist URL";
-"Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music." = "Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music.";
-"https://open.spotify.com/playlist/…" = "https://open.spotify.com/playlist/…";
-"Paste" = "Paste";
-"Supports public Spotify playlists (up to 100 tracks)." = "Supports public Spotify playlists (up to 100 tracks).";
-"Fetch Playlist" = "Fetch Playlist";
-"Fetching Spotify playlist…" = "Fetching Spotify playlist…";
-"Playlist name" = "Playlist name";
-"By %@" = "By %@";
-"Private" = "Private";
-"Unlisted" = "Unlisted";
-"Public" = "Public";
-"Matching tracks on YouTube Music: %lld of %lld…" = "Matching tracks on YouTube Music: %lld of %lld…";
-"Matched %lld of %lld tracks (%lld selected)" = "Matched %lld of %lld tracks (%lld selected)";
-"Select All" = "Select All";
-"Deselect All" = "Deselect All";
-"Queued" = "Queued";
-"Not found" = "Not found";
-"Back" = "Back";
-"Create Playlist (%lld)" = "Create Playlist (%lld)";
-"Playlist Imported" = "Playlist Imported";
-"\"%@\" was created with %lld songs." = "\"%@\" was created with %lld songs.";
-"Open in Library" = "Open in Library";
-"New Playlist" = "New Playlist";
-
-// Playlist Cover Editor
-"Change Cover" = "Change Cover";
-"Change Playlist Cover" = "Change Playlist Cover";
-"Choose an image from your Mac" = "Choose an image from your Mac";
-"Choose Image…" = "Choose Image…";
-"Drag to reposition" = "Drag to reposition";
-"Zoom" = "Zoom";
-"Choose Another…" = "Choose Another…";
-"Output Size" = "Output Size";
-"Save Cover" = "Save Cover";
-"Could not open the selected image file." = "Could not open the selected image file.";
-"Failed to process image." = "Failed to process image.";
-
-// Playlist Rename & Header Tooltips
-"Rename" = "Rename";
-"Rename Playlist" = "Rename Playlist";
-"Enter a new name for this playlist." = "Enter a new name for this playlist.";
-"Could Not Rename Playlist" = "Could Not Rename Playlist";
-"Rename this playlist" = "Rename this playlist";
-"Play all tracks in this playlist" = "Play all tracks in this playlist";
-"Play this playlist right after the current song" = "Play this playlist right after the current song";
-"Add this playlist to the end of the queue" = "Add this playlist to the end of the queue";
-"Upload and crop a custom cover image for this playlist" = "Upload and crop a custom cover image for this playlist";
-"Use Apple Intelligence to refine this playlist" = "Use Apple Intelligence to refine this playlist";
-"Permanently delete this playlist" = "Permanently delete this playlist";

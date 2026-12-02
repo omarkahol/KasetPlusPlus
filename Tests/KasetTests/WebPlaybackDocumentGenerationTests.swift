@@ -503,8 +503,9 @@ struct WebPlaybackDocumentGenerationTests {
             #require(URL(string: "about:blank")),
             expectedHost: "music.youtube.com"
         ))
-        #expect(try !WebPlaybackDocumentGeneration.acceptsMainFrameResponse(
-            #require(URL(string: "data:text/html,")),
+        let dataURL = try #require(URL(string: String("data:text/html,")))
+        #expect(!WebPlaybackDocumentGeneration.acceptsMainFrameResponse(
+            dataURL,
             expectedHost: "music.youtube.com"
         ))
     }

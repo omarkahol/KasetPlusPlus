@@ -1,6 +1,7 @@
 /* Regenerated from Localizable.xcstrings by Scripts/sync-lproj.py — do not edit by hand. */
 
 "" = "";
+"\"%@\" was created with %lld songs." = "\"%@\" was created with %lld songs.";
 "\"Keep Playing in the Player Bar\" takes precedence: the video keeps playing docked with no pop-out window, and you return to it from the bar. Otherwise, when \"Pop Out\" is off, navigating back from a playing video stops it. The pop-out and full-view buttons still work." = "\"Keep Playing in the Player Bar\" takes precedence: the video keeps playing docked with no pop-out window, and you return to it from the bar. Otherwise, when \"Pop Out\" is off, navigating back from a playing video stops it. The pop-out and full-view buttons still work.";
 "\"Live\" shifts the colors as the video plays; the others stay constant" = "“Live”在视频播放时改变颜色；其他人保持常量";
 "%@ %@" = "%1$@ %2$@";
@@ -28,6 +29,7 @@
 "Add Extension…" = "添加扩展…";
 "Add a WebKit-compatible extension to get started." = "添加一个 WebKit 兼容扩展以开始操作。";
 "Add a comment…" = "添加评论…";
+"Add this playlist to the end of the queue" = "Add this playlist to the end of the queue";
 "Add to Favorites" = "添加到收藏夹";
 "Add to Library" = "添加到书库";
 "Add to Playlist" = "添加到播放列表";
@@ -80,6 +82,7 @@
 "Automatically check for updates" = "自动检查更新";
 "Autoplay" = "Autoplay";
 "Available" = "可用";
+"Back" = "Back";
 "Back 30 seconds" = "30秒后后";
 "Background Playback" = "后台播放";
 "Bands" = "波段";
@@ -91,10 +94,13 @@
 "Browse and join community discussions" = "浏览并加入社区讨论";
 "Browse without personalization" = "无需个性化浏览";
 "Built with SwiftUI for a true macOS experience" = "使用 SwiftUI 构建一个真正的 macOS 体验";
+"By %@" = "By %@";
 "Calculating..." = "正在计算...";
 "Cancel" = "取消";
 "Card" = "卡";
 "Category" = "类别";
+"Change Cover" = "Change Cover";
+"Change Playlist Cover" = "Change Playlist Cover";
 "Change your system language to English or another supported language." = "将您的系统语言更改为英语或其他支持的语言。";
 "Channels" = "频道";
 "Chapter" = "章 次";
@@ -104,6 +110,9 @@
 "Check Now" = "立即检查";
 "Check for Updates" = "检查更新";
 "Check for Updates..." = "检查更新...";
+"Choose Another…" = "Choose Another…";
+"Choose Image…" = "Choose Image…";
+"Choose an image from your Mac" = "Choose an image from your Mac";
 "Choose the language for content and search results from YouTube Music" = "从YouTube音乐中选择内容和搜索结果的语言";
 "Choose the preferred audio quality for YouTube Music playback" = "选择 YouTube 音乐播放的首选音频质量";
 "Choose which buttons appear in the Now Playing widget in Control Center" = "选择在控制中心正在播放小部件中显示的按钮";
@@ -141,8 +150,11 @@
 "Continue" = "继续";
 "Continue Watching" = "继续观看";
 "Control playback with your keyboard" = "用键盘控制播放";
+"Could Not Rename Playlist" = "Could Not Rename Playlist";
 "Could not create AI session" = "无法创建 AI 会话";
+"Could not open the selected image file." = "Could not open the selected image file.";
 "Could not reach Discord: %@" = "Could not reach Discord: %@";
+"Could not read Spotify playlist data: %@" = "Could not read Spotify playlist data: %@";
 "Couldn't capture Kaset++'s audio (status %arg). Check Screen & System Audio Recording permission in System Settings." = "Couldn't capture Kaset++'s audio (status %arg). Check Screen & System Audio Recording permission in System Settings.";
 "Couldn't capture Kaset++'s audio (status %d). Check Screen & System Audio Recording permission in System Settings." = "Couldn't capture Kaset++'s audio (status %d). Check Screen & System Audio Recording permission in System Settings.";
 "Couldn't configure the audio unit (%lld)." = "无法配置音频单元(%lld)。";
@@ -158,6 +170,7 @@
 "Couldn't summarize this video." = "无法摘要此视频。";
 "Couldn’t reach the server — try again." = "无法连接到服务器 — — 再试一次。";
 "Create Playlist" = "创建播放列表";
+"Create Playlist (%lld)" = "Create Playlist (%lld)";
 "Create or save playlists on YouTube Music to see them here." = "在 YouTube 音乐上创建或保存播放列表以查看它们。";
 "Custom" = "自定义";
 "Dance" = "舞蹈组织";
@@ -173,6 +186,7 @@
 "Default Page on Launch" = "启动时的默认页面";
 "Delete Playlist…" = "删除播放列表…";
 "Description" = "描述";
+"Deselect All" = "Deselect All";
 "Disables Liquid Glass, the Command Bar, and Apple Intelligence UI surfaces until toggled off." = "禁用液体玻璃、命令栏和Apple Intelligence UI 表面，直到关闭为止。";
 "Disconnect" = "断开连接";
 "Discord Rich Presence" = "Discord Rich Presence";
@@ -195,6 +209,7 @@
 "Downloading" = "正在下载";
 "Downvote title" = "Downvote title";
 "Drag to reorder" = "拖动以重新排序";
+"Drag to reposition" = "Drag to reposition";
 "E" = "E";
 "Edit" = "编辑";
 "Electronic" = "电子版";
@@ -206,6 +221,8 @@
 "Enable Smart Shuffle" = "Enable Smart Shuffle";
 "Enable Synced Lyrics" = "启用同步歌词";
 "Engine error" = "引擎错误";
+"Enter a new name for this playlist." = "Enter a new name for this playlist.";
+"Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…)." = "Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…).";
 "Episode" = "剧集";
 "Episodes" = "剧集";
 "Equalizer" = "均衡器";
@@ -222,12 +239,15 @@
 "Failed to load" = "加载失败";
 "Failed to load accounts" = "加载帐户失败";
 "Failed to load accounts. Please try again." = "加载帐户失败。请重试。";
+"Failed to process image." = "Failed to process image.";
 "Failed to switch account. Please try again." = "切换账户失败。请重试。";
 "Fans might also like" = "风扇可能也喜欢的";
 "Fashion & Beauty" = "时尚和美容";
 "Favorites" = "收藏夹";
 "Featured playlists" = "精选播放列表";
+"Fetch Playlist" = "Fetch Playlist";
 "Fetch and display real-time synced lyrics when available" = "获取和显示实时同步歌词";
+"Fetching Spotify playlist…" = "Fetching Spotify playlist…";
 "Fetching formats..." = "正在获取格式...";
 "Filler" = "滤镜";
 "Filter" = "筛选器";
@@ -266,6 +286,11 @@
 "Hz" = "赫兹";
 "I couldn't understand that request" = "我无法理解该请求";
 "Image Cache" = "图像缓存";
+"Import from Spotify" = "Import from Spotify";
+"Import from Spotify…" = "Import from Spotify…";
+"Imported Spotify Playlist" = "Imported Spotify Playlist";
+"Imported from Spotify" = "Imported from Spotify";
+"Imported from Spotify (by %@)" = "Imported from Spotify (by %@)";
 "In Library" = "在书库";
 "In Sidebar" = "在侧边栏";
 "Insert a suggestion every" = "每插入一个建议";
@@ -342,6 +367,8 @@
 "Lounge" = "休息室";
 "Lyrics" = "歌词";
 "MP3 (audio only)" = "MP3 (仅限音频)";
+"Matched %lld of %lld tracks (%lld selected)" = "Matched %lld of %lld tracks (%lld selected)";
+"Matching tracks on YouTube Music: %lld of %lld…" = "Matching tracks on YouTube Music: %lld of %lld…";
 "Media Keys" = "媒体密钥";
 "Minimize" = "Minimize";
 "Mix" = "混音器";
@@ -356,9 +383,11 @@
 "Music" = "音乐";
 "Mute" = "静音";
 "Native Interface" = "本地接口";
+"Network error: %@" = "Network error: %@";
 "Never checked" = "从未检查";
 "New Ask Gemini chat ready" = "New Ask Gemini chat ready";
 "New Chat" = "New Chat";
+"New Playlist" = "New Playlist";
 "New Releases" = "新版本";
 "News" = "新闻";
 "Next" = "下一个";
@@ -403,6 +432,7 @@
 "Not Supported" = "不支持";
 "Not connected" = "未连接";
 "Not disliked" = "没有不喜欢的";
+"Not found" = "Not found";
 "Not liked" = "不喜欢的";
 "Not signed in" = "未登录";
 "Note: If passkeys don't work, use \"Try another way\" to sign in with password." = "注意：如果密码不正常，请使用“尝试另一种方式”登录。";
@@ -426,6 +456,7 @@
 "Open Settings" = "打开设置";
 "Open System Settings → Privacy & Security → Screen & System Audio Recording and enable Kaset++, then retry playback or toggle the equalizer off and on." = "Open System Settings → Privacy & Security → Screen & System Audio Recording and enable Kaset++, then retry playback or toggle the equalizer off and on.";
 "Open System Settings → Privacy & Security → Screen & System Audio Recording and enable Kaset++, then toggle the equalizer on again." = "Open System Settings → Privacy & Security → Screen & System Audio Recording and enable Kaset++, then toggle the equalizer on again.";
+"Open in Library" = "Open in Library";
 "Open queue in side panel" = "在侧面板中打开队列";
 "Open the command bar to control music with natural language. Try saying \"play something chill\" or \"add jazz to queue\"." = "打开命令栏以控制自然语言的音乐。请尝试说\"播放一个棋子\"或\"添加jazz到队列\"。";
 "Options…" = "Options…";
@@ -433,10 +464,14 @@
 "Original Kaset" = "Original Kaset";
 "Original YouTube Title" = "Original YouTube Title";
 "Output" = "产出";
+"Output Size" = "Output Size";
 "Outro" = "Outro";
+"Paste" = "Paste";
+"Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music." = "Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music.";
 "Pause" = "暂停";
 "Paused" = "Paused";
 "Paused:" = "已暂停：";
+"Permanently delete this playlist" = "Permanently delete this playlist";
 "Permission needed" = "需要权限";
 "Piano" = "钢琴座";
 "Picture in Picture" = "图片中";
@@ -445,8 +480,10 @@
 "Play Latest" = "播放最新的";
 "Play Next" = "下次播放";
 "Play a song to view its lyrics here." = "在这里播放一首歌来查看歌词。";
+"Play all tracks in this playlist" = "Play all tracks in this playlist";
 "Play now" = "Play now";
 "Play songs from a playlist or album to build your queue." = "从播放列表或相册播放歌曲以建立您的队列。";
+"Play this playlist right after the current song" = "Play this playlist right after the current song";
 "Play video" = "播放视频";
 "Playback" = "回放";
 "Playback Audio Quality" = "播放音频质量";
@@ -456,6 +493,8 @@
 "Playing" = "正在播放";
 "Playing:" = "正在播放：";
 "Playlist" = "播放列表";
+"Playlist Imported" = "Playlist Imported";
+"Playlist name" = "Playlist name";
 "Playlist not found" = "未找到播放列表";
 "Playlists" = "播放列表";
 "Playlists you create or save appear here." = "您创建或保存的播放列表出现在这里。";
@@ -476,13 +515,16 @@
 "Previous" = "上一个";
 "Previous track" = "上一曲目";
 "Privacy" = "隐私";
+"Private" = "Private";
 "Processes Kaset++'s audio output through a 6-band equalizer." = "Processes Kaset++'s audio output through a 6-band equalizer.";
 "Processing..." = "正在处理...";
 "Profile" = "个人信息";
 "Profiles" = "Profiles";
 "Provide tactile feedback for actions on Force Touch trackpads" = "在部队触摸轨迹时提供策略反馈";
+"Public" = "Public";
 "Publishes what you are playing to the Discord app running on this Mac, so your profile reads \"Listening to Kaset++\". Nothing is sent anywhere else, and the presence clears when playback stops." = "Publishes what you are playing to the Discord app running on this Mac, so your profile reads \"Listening to Kaset++\". Nothing is sent anywhere else, and the presence clears when playback stops.";
 "Queue" = "队列";
+"Queued" = "Queued";
 "Quick Access" = "快速访问";
 "R&B" = "R&B";
 "Received an invalid response from DeArrow." = "Received an invalid response from DeArrow.";
@@ -501,9 +543,13 @@
 "Remove Like" = "移除赞";
 "Remove extension" = "移除扩展";
 "Remove from Favorites" = "从收藏夹中删除";
+"Remove from Library" = "从书库中移除";
 "Remove from Playlist" = "从播放列表删除";
 "Remove from Queue" = "从队列删除";
 "Remove from Sidebar" = "从侧边栏删除";
+"Rename" = "Rename";
+"Rename Playlist" = "Rename Playlist";
+"Rename this playlist" = "Rename this playlist";
 "Repeat" = "重复";
 "Repeat All" = "全部重复";
 "Repeat Off" = "关闭重复";
@@ -522,6 +568,7 @@
 "Return to video" = "Return to video";
 "Rock" = "摇动";
 "Romanize Lyrics" = "罗马化歌词";
+"Save Cover" = "Save Cover";
 "Save albums on YouTube Music to see them here." = "Save albums on YouTube Music to see them here.";
 "Save playlists and subscribe to podcasts on YouTube Music to see them here." = "保存播放列表并订阅YouTube音乐上的播客以查看。";
 "Save playlists, follow artists, and subscribe to podcasts on YouTube Music to see them here." = "保存播放列表、跟随艺术家并订阅YouTube音乐上的播客查看。";
@@ -545,7 +592,9 @@
 "Search songs, albums, artists..." = "搜索歌曲、专辑、艺术家...";
 "Searching..." = "搜索中...";
 "See all" = "查看全部";
+"Select All" = "Select All";
 "Select an item from the sidebar" = "从侧边栏选择一个项目";
+"Select at least one matched track to create a playlist." = "Select at least one matched track to create a playlist.";
 "Selected" = "已选择";
 "Self-promotion" = "自我升级";
 "Send" = "Send";
@@ -611,6 +660,7 @@
 "Sponsor" = "赞助商";
 "SponsorBlock" = "赞助块";
 "Sports" = "运动";
+"Spotify Playlist URL" = "Spotify Playlist URL";
 "Start Radio" = "开始广播";
 "Start a discussion" = "开始讨论";
 "Start a new chat to continue." = "Start a new chat to continue.";
@@ -628,6 +678,7 @@
 "Suggestions per insertion" = "建议每次插入";
 "Support Kaset++ on Ko-fi" = "在 Ko-fi 上支持 Kaset++";
 "Support on Ko-fi" = "在 Ko-Fi 上支持";
+"Supports public Spotify playlists (up to 100 tracks)." = "Supports public Spotify playlists (up to 100 tracks).";
 "Switch Account" = "切换账户";
 "Switch back to your account" = "切换到您的帐户";
 "Switch to Mini Player" = "切换到 Mini 播放器";
@@ -645,6 +696,8 @@
 "The system didn't report a valid audio format for Kaset++'s output. Try disabling the equalizer, starting playback, then enabling it again." = "The system didn't report a valid audio format for Kaset++'s output. Try disabling the equalizer, starting playback, then enabling it again.";
 "There aren't any lyrics available for this song." = "这首歌没有任何可用的歌词。";
 "This Mac doesn't support Apple Intelligence. An Apple Silicon Mac is required." = "此 Mac 不支持苹果智能。需要 Apple Silicon Mac。";
+"This Spotify playlist could not be found or is private." = "This Spotify playlist could not be found or is private.";
+"This Spotify playlist has no tracks to import." = "This Spotify playlist has no tracks to import.";
 "This list is empty." = "此列表是空的。";
 "This video is playing in the pop-out player." = "此视频正在弹出播放器中播放。";
 "Title" = "标题";
@@ -667,14 +720,17 @@
 "Unknown" = "未知的";
 "Unknown Artist" = "未知艺人";
 "Unlike" = "不匹配";
+"Unlisted" = "Unlisted";
 "Unmute" = "取消静音";
 "Unsubscribe" = "Unsubscribe";
 "Up Next" = "上下一个";
 "Updates" = "更新";
+"Upload and crop a custom cover image for this playlist" = "Upload and crop a custom cover image for this playlist";
 "Upload songs to YouTube Music to browse them here." = "上传歌曲到 YouTube 音乐以在这里浏览。";
 "Uploads" = "上传";
 "Upvote the ideas that matter to you" = "支持那些对您很重要的意见";
 "Upvote title" = "Upvote title";
+"Use Apple Intelligence to refine this playlist" = "Use Apple Intelligence to refine this playlist";
 "Use Legacy macOS 15 UI" = "使用旧的 macOS 15 界面";
 "Verification isn’t available yet." = "验证尚不可用。";
 "Verified — thank you! 💗" = "已验证 — 谢谢谢你! :growing_heart :";
@@ -722,73 +778,12 @@
 "YouTube video" = "YouTube 视频";
 "Your Library" = "您的故事书库";
 "Your library is empty" = "您的库为空";
+"Zoom" = "Zoom";
 "and" = "and";
 "e.g., Remove slow songs, reorder by energy..." = "例如，删除慢速歌曲，按能量重新排序...";
+"https://open.spotify.com/playlist/…" = "https://open.spotify.com/playlist/…";
 "songs" = "歌曲";
 "tracks" = "曲目";
 "yt-dlp not found." = "找不到 yt-dlp 。";
 "•" = "•";
 "⌘K" = "秒";
-
-// Spotify Playlist Import
-"Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…)." = "Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…).";
-"This Spotify playlist could not be found or is private." = "This Spotify playlist could not be found or is private.";
-"This Spotify playlist has no tracks to import." = "This Spotify playlist has no tracks to import.";
-"Network error: %@" = "Network error: %@";
-"Could not read Spotify playlist data: %@" = "Could not read Spotify playlist data: %@";
-"Imported Spotify Playlist" = "Imported Spotify Playlist";
-"Select at least one matched track to create a playlist." = "Select at least one matched track to create a playlist.";
-"Imported from Spotify (by %@)" = "Imported from Spotify (by %@)";
-"Imported from Spotify" = "Imported from Spotify";
-"Import from Spotify" = "Import from Spotify";
-"Import from Spotify…" = "Import from Spotify…";
-"Spotify Playlist URL" = "Spotify Playlist URL";
-"Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music." = "Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music.";
-"https://open.spotify.com/playlist/…" = "https://open.spotify.com/playlist/…";
-"Paste" = "Paste";
-"Supports public Spotify playlists (up to 100 tracks)." = "Supports public Spotify playlists (up to 100 tracks).";
-"Fetch Playlist" = "Fetch Playlist";
-"Fetching Spotify playlist…" = "Fetching Spotify playlist…";
-"Playlist name" = "Playlist name";
-"By %@" = "By %@";
-"Private" = "Private";
-"Unlisted" = "Unlisted";
-"Public" = "Public";
-"Matching tracks on YouTube Music: %lld of %lld…" = "Matching tracks on YouTube Music: %lld of %lld…";
-"Matched %lld of %lld tracks (%lld selected)" = "Matched %lld of %lld tracks (%lld selected)";
-"Select All" = "Select All";
-"Deselect All" = "Deselect All";
-"Queued" = "Queued";
-"Not found" = "Not found";
-"Back" = "Back";
-"Create Playlist (%lld)" = "Create Playlist (%lld)";
-"Playlist Imported" = "Playlist Imported";
-"\"%@\" was created with %lld songs." = "\"%@\" was created with %lld songs.";
-"Open in Library" = "Open in Library";
-"New Playlist" = "New Playlist";
-
-// Playlist Cover Editor
-"Change Cover" = "Change Cover";
-"Change Playlist Cover" = "Change Playlist Cover";
-"Choose an image from your Mac" = "Choose an image from your Mac";
-"Choose Image…" = "Choose Image…";
-"Drag to reposition" = "Drag to reposition";
-"Zoom" = "Zoom";
-"Choose Another…" = "Choose Another…";
-"Output Size" = "Output Size";
-"Save Cover" = "Save Cover";
-"Could not open the selected image file." = "Could not open the selected image file.";
-"Failed to process image." = "Failed to process image.";
-
-// Playlist Rename & Header Tooltips
-"Rename" = "Rename";
-"Rename Playlist" = "Rename Playlist";
-"Enter a new name for this playlist." = "Enter a new name for this playlist.";
-"Could Not Rename Playlist" = "Could Not Rename Playlist";
-"Rename this playlist" = "Rename this playlist";
-"Play all tracks in this playlist" = "Play all tracks in this playlist";
-"Play this playlist right after the current song" = "Play this playlist right after the current song";
-"Add this playlist to the end of the queue" = "Add this playlist to the end of the queue";
-"Upload and crop a custom cover image for this playlist" = "Upload and crop a custom cover image for this playlist";
-"Use Apple Intelligence to refine this playlist" = "Use Apple Intelligence to refine this playlist";
-"Permanently delete this playlist" = "Permanently delete this playlist";
