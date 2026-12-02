@@ -15,10 +15,6 @@ final class CommandBarUITests: KasetUITestCase {
         ]
         self.launchDefault()
 
-        // A launch can leave only the menu bar; open the main window explicitly.
-        self.app.activate()
-        self.app.typeKey("0", modifierFlags: .command)
-
         let window = self.app.windows.firstMatch
         XCTAssertTrue(
             window.waitForExistence(timeout: 10),

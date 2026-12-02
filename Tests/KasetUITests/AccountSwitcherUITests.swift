@@ -26,7 +26,7 @@ final class AccountSwitcherUITests: KasetUITestCase {
     func testProfileShowsLoadingStateWhenFetchingAccount() {
         // Launch with delayed account loading
         app.launchEnvironment["MOCK_ACCOUNT_LOADING_DELAY"] = "true"
-        app.launch()
+        self.launchApp()
 
         let loadingState = app.otherElements[TestAccessibilityID.SidebarProfile.loadingState]
         // Loading state may appear briefly before accounts load
@@ -42,7 +42,7 @@ final class AccountSwitcherUITests: KasetUITestCase {
         // Launch without auth
         app.launchArguments.removeAll { $0 == "-SkipAuth" }
         app.launchEnvironment["MOCK_LOGGED_OUT"] = "true"
-        app.launch()
+        self.launchApp()
 
         let loggedOutState = app.otherElements[TestAccessibilityID.SidebarProfile.loggedOutState]
         if loggedOutState.waitForExistence(timeout: 10) {
@@ -503,6 +503,6 @@ final class AccountSwitcherUITests: KasetUITestCase {
             app.launchEnvironment["MOCK_ACCOUNTS"] = jsonString
         }
 
-        app.launch()
+        self.launchApp()
     }
 }

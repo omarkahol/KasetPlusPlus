@@ -56,7 +56,7 @@ final class AppLaunchUITests: KasetUITestCase {
         // This test verifies the app responds to UI test launch arguments
         app.launchArguments.append("-UITestMode")
         app.launchArguments.append("-SkipAuth")
-        app.launch()
+        self.launchApp()
 
         // Should skip auth and go directly to main content
         let sidebarItem = app.outlineRows.firstMatch
@@ -80,7 +80,7 @@ final class AppLaunchUITests: KasetUITestCase {
             app.launchEnvironment["MOCK_HOME_SECTIONS"] = jsonString
         }
 
-        app.launch()
+        self.launchApp()
 
         // App should launch successfully with mock data
         let sidebar = app.outlineRows.firstMatch
