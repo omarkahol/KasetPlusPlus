@@ -190,6 +190,8 @@ struct MenuBarPlayerView: View {
                 }
             }
 
+            AudioOutputDevicePickerMenu(iconSize: 13)
+
             PlayerBarIconButton(
                 action: self.toggleVolumeSlider,
                 accessibilityLabel: String(localized: "Volume"),

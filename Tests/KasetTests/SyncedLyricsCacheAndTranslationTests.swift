@@ -159,7 +159,7 @@ struct SyncedLyricsCacheAndTranslationTests {
 
         // Sidecar hit skips network
         await service.fetchLyrics(for: self.makeInfo(videoId: "offline1"))
-        #expect(networkCounter.count == 0)
+        #expect(networkCounter.isEmpty)
         if case let .synced(synced) = service.currentLyrics {
             #expect(synced.lines.first?.text == "Cached offline line")
         } else {

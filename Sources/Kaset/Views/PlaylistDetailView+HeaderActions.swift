@@ -53,7 +53,8 @@ extension PlaylistDetailView {
                 showsTitles: showsTitles
             )
 
-            self.downloadAllButton(playableTracks, showsTitles: showsTitles)
+            self.downloadAllButton(detail, playableTracks: playableTracks, showsTitles: showsTitles)
+            self.keepDownloadedButton(detail, playableTracks: playableTracks, showsTitles: showsTitles)
             self.sidebarButton(detail, showsTitles: showsTitles)
             self.libraryButton(detail, showsTitles: showsTitles)
             self.playlistManagementButtons(detail, showsTitles: showsTitles)
@@ -79,6 +80,7 @@ extension PlaylistDetailView {
         .buttonStyle(.glassProminent)
         .controlSize(.large)
         .disabled(playableTracks.isEmpty)
+        .help(String(localized: "Play all tracks in this playlist"))
 
         Button {
             SongActionsHelper.addSongsToQueueNext(
@@ -93,6 +95,7 @@ extension PlaylistDetailView {
         .buttonStyle(.bordered)
         .controlSize(.large)
         .disabled(playableTracks.isEmpty)
+        .help(String(localized: "Play this playlist right after the current song"))
 
         Button {
             SongActionsHelper.addSongsToQueueLast(
@@ -107,10 +110,15 @@ extension PlaylistDetailView {
         .buttonStyle(.bordered)
         .controlSize(.large)
         .disabled(playableTracks.isEmpty)
+        .help(String(localized: "Add this playlist to the end of the queue"))
     }
 
     @ViewBuilder
-    private func downloadAllButton(_ playableTracks: [Song], showsTitles: Bool) -> some View {
+    private func downloadAllButton(
+        _ detail: PlaylistDetail,
+        playableTracks: [Song],
+        showsTitles: Bool
+    ) -> some View {
         let downloadManager = DownloadManager.shared
         let unDownloadedCount = playableTracks.filter { !downloadManager.isDownloaded(videoId: $0.videoId) }.count
         let allDownloaded = !playableTracks.isEmpty && unDownloadedCount == 0
@@ -122,7 +130,11 @@ extension PlaylistDetailView {
                     downloadManager.cancel(videoId: track.videoId)
                 }
             } else if !allDownloaded {
-                downloadManager.downloadAll(songs: playableTracks)
+                downloadManager.downloadAll(
+                    songs: playableTracks,
+                    playlistId: detail.id,
+                    playlistTitle: detail.title
+                )
             }
         } label: {
             if allDownloaded {
@@ -151,6 +163,49 @@ extension PlaylistDetailView {
         .controlSize(.large)
         .disabled(playableTracks.isEmpty)
         .help(allDownloaded ? String(localized: "All tracks downloaded") : String(localized: "Download all tracks for offline playback"))
+    }
+
+    @ViewBuilder
+    private func keepDownloadedButton(
+        _ detail: PlaylistDetail,
+        playableTracks: [Song],
+        showsTitles: Bool
+    ) -> some View {
+        let syncService = OfflinePlaylistSyncService.shared
+        let isKept = syncService.isPlaylistKeptDownloaded(detail.id)
+
+        Button {
+            HapticService.toggle()
+            if isKept {
+                syncService.disableKeepDownloaded(playlistId: detail.id)
+            } else {
+                syncService.enableKeepDownloaded(
+                    playlistId: detail.id,
+                    title: detail.title,
+                    songs: playableTracks
+                )
+            }
+        } label: {
+            self.headerActionLabel(
+                localized: isKept ? "Auto-Synced" : "Keep Downloaded",
+                systemImage: isKept ? "arrow.triangle.2.circlepath.circle.fill" : "arrow.triangle.2.circlepath.circle",
+                showsTitle: showsTitles
+            )
+            .foregroundStyle(isKept ? Color.accentColor : Color.primary)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .disabled(playableTracks.isEmpty && !isKept)
+        .help(
+            isKept
+                ? String(localized: "Automatically download new tracks and remove deleted ones when online")
+                : String(localized: "Keep this playlist synced for offline playback")
+        )
+        .task(id: detail.id) {
+            if syncService.isPlaylistKeptDownloaded(detail.id) {
+                syncService.syncPlaylist(playlistId: detail.id, title: detail.title, currentSongs: playableTracks)
+            }
+        }
     }
 
     @ViewBuilder
@@ -195,12 +250,34 @@ extension PlaylistDetailView {
             .buttonStyle(.bordered)
             .controlSize(.large)
             .disabled(self.isUpdatingLibrary || (detail.isAlbum && detail.libraryTargetId == nil))
+            .help(currentlyInLibrary ? String(localized: "Remove from Library") : String(localized: "Add to Library"))
         }
     }
 
     @ViewBuilder
     private func playlistManagementButtons(_ detail: PlaylistDetail, showsTitles: Bool) -> some View {
         if !detail.isAlbum, !detail.isUploadedSongs {
+            if detail.canDelete {
+                Button {
+                    self.presentRenamePlaylistDialog(detail)
+                } label: {
+                    self.headerActionLabel(localized: "Rename", systemImage: "pencil", showsTitle: showsTitles)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .disabled(self.isRenamingPlaylist)
+                .help(String(localized: "Rename this playlist"))
+
+                Button {
+                    self.showCoverEditorSheet = true
+                } label: {
+                    self.headerActionLabel(localized: "Change Cover", systemImage: "photo", showsTitle: showsTitles)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .help(String(localized: "Upload and crop a custom cover image for this playlist"))
+            }
+
             Button {
                 self.showRefineSheet = true
             } label: {
@@ -209,8 +286,57 @@ extension PlaylistDetailView {
             .buttonStyle(.bordered)
             .controlSize(.large)
             .requiresIntelligence()
+            .help(String(localized: "Use Apple Intelligence to refine this playlist"))
 
             self.deletePlaylistButton(detail, showsTitles: showsTitles)
+        }
+    }
+
+    private func presentRenamePlaylistDialog(_ detail: PlaylistDetail) {
+        guard !self.isRenamingPlaylist else { return }
+
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Rename Playlist")
+        alert.informativeText = String(localized: "Enter a new name for this playlist.")
+        alert.alertStyle = .informational
+        alert.addButton(withTitle: String(localized: "Rename"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+
+        let titleField = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        titleField.stringValue = detail.title
+        titleField.placeholderString = String(localized: "Playlist name")
+        alert.accessoryView = titleField
+
+        let handleResponse: (NSApplication.ModalResponse) -> Void = { response in
+            guard response == .alertFirstButtonReturn else { return }
+            let newTitle = titleField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !newTitle.isEmpty, newTitle != detail.title else { return }
+
+            self.isRenamingPlaylist = true
+            Task {
+                defer { self.isRenamingPlaylist = false }
+                do {
+                    try await self.viewModel.renamePlaylist(to: newTitle)
+                    await self.libraryViewModel?.refresh()
+                } catch {
+                    let errorAlert = NSAlert()
+                    errorAlert.messageText = String(localized: "Could Not Rename Playlist")
+                    errorAlert.informativeText = error.localizedDescription
+                    errorAlert.alertStyle = .warning
+                    errorAlert.addButton(withTitle: String(localized: "OK"))
+                    if let window = NSApp.keyWindow ?? NSApp.mainWindow {
+                        _ = await errorAlert.beginSheetModal(for: window)
+                    } else {
+                        errorAlert.runModal()
+                    }
+                }
+            }
+        }
+
+        if let window = NSApp.keyWindow ?? NSApp.mainWindow {
+            alert.beginSheetModal(for: window, completionHandler: handleResponse)
+        } else {
+            handleResponse(alert.runModal())
         }
     }
 
@@ -248,6 +374,7 @@ extension PlaylistDetailView {
             .buttonStyle(.bordered)
             .controlSize(.large)
             .tint(.red)
+            .help(String(localized: "Permanently delete this playlist"))
         }
     }
 

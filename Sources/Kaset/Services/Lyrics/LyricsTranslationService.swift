@@ -111,6 +111,126 @@ final class LyricsTranslationService {
         }
     }
 
+    /// Translates lyric lines using Google Translate's public web endpoint (`translate.googleapis.com`),
+    /// supporting 100+ languages (including Hebrew, Arabic, CJK, etc.) with auto-detected source language
+    /// and no API key or on-device language pack required.
+    func translateLinesOnline(
+        _ lines: [String],
+        videoId: String,
+        targetLanguage: String,
+        session: URLSession = .shared
+    ) async {
+        await self.translateLines(lines, videoId: videoId, targetLanguage: targetLanguage) { sourceTexts, target in
+            try await Self.fetchGoogleTranslations(
+                sourceTexts: sourceTexts,
+                targetLanguage: target,
+                session: session
+            )
+        }
+    }
+
+    /// Parses the JSON array returned by `translate.googleapis.com/translate_a/single`.
+    static func parseGoogleTranslateResponse(_ data: Data) throws -> String {
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [Any],
+              let sentences = root.first as? [Any]
+        else {
+            throw YTMusicError.parseError(message: "Invalid translation response format")
+        }
+        var output = ""
+        for entry in sentences {
+            if let pair = entry as? [Any], let segment = pair.first as? String {
+                output += segment
+            }
+        }
+        return output
+    }
+
+    private static func fetchGoogleTranslations(
+        sourceTexts: [String],
+        targetLanguage: String,
+        session: URLSession
+    ) async throws -> [String] {
+        // Chunk lines so each GET request stays well within URL length limits while minimizing round-trips.
+        let chunks = Self.chunkLines(sourceTexts, maxLines: 20, maxCharacters: 1500)
+        var results: [String] = []
+        results.reserveCapacity(sourceTexts.count)
+
+        for chunk in chunks {
+            let joined = chunk.joined(separator: "\n")
+            let translatedJoined = try await Self.requestGoogleTranslate(
+                text: joined,
+                targetLanguage: targetLanguage,
+                session: session
+            )
+            let split = translatedJoined.components(separatedBy: "\n")
+            if split.count == chunk.count {
+                results.append(contentsOf: split)
+            } else {
+                // Fallback to per-line requests if the translator merged/split newlines.
+                for line in chunk {
+                    let single = try await Self.requestGoogleTranslate(
+                        text: line,
+                        targetLanguage: targetLanguage,
+                        session: session
+                    )
+                    results.append(single.replacingOccurrences(of: "\n", with: " "))
+                }
+            }
+        }
+        return results
+    }
+
+    private static func requestGoogleTranslate(
+        text: String,
+        targetLanguage: String,
+        session: URLSession
+    ) async throws -> String {
+        var components = URLComponents(string: "https://translate.googleapis.com/translate_a/single")
+        components?.queryItems = [
+            URLQueryItem(name: "client", value: "gtx"),
+            URLQueryItem(name: "sl", value: "auto"),
+            URLQueryItem(name: "tl", value: targetLanguage),
+            URLQueryItem(name: "dt", value: "t"),
+            URLQueryItem(name: "q", value: text),
+        ]
+        guard let url = components?.url else {
+            throw YTMusicError.unknown(message: "Invalid translation URL")
+        }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200 ... 299).contains(http.statusCode) else {
+            let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+            throw YTMusicError.apiError(message: "Translation failed (HTTP \(status))", code: status)
+        }
+        return try Self.parseGoogleTranslateResponse(data)
+    }
+
+    private static func chunkLines(
+        _ lines: [String],
+        maxLines: Int,
+        maxCharacters: Int
+    ) -> [[String]] {
+        var chunks: [[String]] = []
+        var current: [String] = []
+        var currentChars = 0
+
+        for line in lines {
+            let lineCost = line.count + 1
+            if !current.isEmpty, current.count >= maxLines || currentChars + lineCost > maxCharacters {
+                chunks.append(current)
+                current = []
+                currentChars = 0
+            }
+            current.append(line)
+            currentChars += lineCost
+        }
+        if !current.isEmpty {
+            chunks.append(current)
+        }
+        return chunks
+    }
+
     #if canImport(Translation)
         /// Builds a `TranslationSession.Configuration` for SwiftUI's `.translationTask` modifier.
         @available(macOS 15.0, *)
@@ -131,29 +251,31 @@ final class LyricsTranslationService {
         ) async {
             let box = UncheckedSendableSessionBox(session: session)
             await self.translateLines(lines, videoId: videoId, targetLanguage: targetLanguage) { sourceTexts, _ in
-                try await Self.runTranslationSession(box.session, sourceTexts: sourceTexts)
+                try await TranslationSessionRunner.run(box.session, sourceTexts: sourceTexts)
             }
         }
 
         @available(macOS 15.0, *)
-        nonisolated private static func runTranslationSession(
-            _ session: TranslationSession,
-            sourceTexts: [String]
-        ) async throws -> [String] {
-            let requests = sourceTexts.enumerated().map { index, text in
-                TranslationSession.Request(sourceText: text, clientIdentifier: "\(index)")
-            }
-            let responses = try await session.translations(from: requests)
-            var ordered = Array(repeating: "", count: sourceTexts.count)
-            for response in responses {
-                if let idString = response.clientIdentifier,
-                   let idx = Int(idString),
-                   ordered.indices.contains(idx)
-                {
-                    ordered[idx] = response.targetText
+        private enum TranslationSessionRunner {
+            nonisolated static func run(
+                _ session: TranslationSession,
+                sourceTexts: [String]
+            ) async throws -> [String] {
+                let requests = sourceTexts.enumerated().map { index, text in
+                    TranslationSession.Request(sourceText: text, clientIdentifier: "\(index)")
                 }
+                let responses = try await session.translations(from: requests)
+                var ordered = Array(repeating: "", count: sourceTexts.count)
+                for response in responses {
+                    if let idString = response.clientIdentifier,
+                       let idx = Int(idString),
+                       ordered.indices.contains(idx)
+                    {
+                        ordered[idx] = response.targetText
+                    }
+                }
+                return ordered
             }
-            return ordered
         }
     #endif
 

@@ -77,6 +77,7 @@ struct AddToQueueContextMenu: View {
 struct DownloadSongContextMenu: View {
     let song: Song
     @State private var downloadManager = DownloadManager.shared
+    @Environment(\.downloadPlaylistContext) private var downloadPlaylistContext
 
     var body: some View {
         let isDownloaded = self.downloadManager.isDownloaded(videoId: self.song.videoId)
@@ -104,7 +105,11 @@ struct DownloadSongContextMenu: View {
             }
         } else {
             Button {
-                self.downloadManager.download(song: self.song)
+                self.downloadManager.download(
+                    song: self.song,
+                    playlistId: self.downloadPlaylistContext?.id,
+                    playlistTitle: self.downloadPlaylistContext?.title
+                )
             } label: {
                 Label(String(localized: "Download"), systemImage: "arrow.down.circle")
             }

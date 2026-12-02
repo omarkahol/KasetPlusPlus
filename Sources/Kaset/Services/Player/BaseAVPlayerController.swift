@@ -18,6 +18,13 @@ class BaseAVPlayerController: NSObject {
     var shouldBePlaying = false
     var storedVolume: Float = 1.0
     var hasFiredNearEnd = false
+    var preferredAudioOutputDeviceUID: String?
+
+    /// Routes `AVPlayer` audio directly to the given Core Audio device UID (or system default when `nil`).
+    func setAudioOutputDevice(uid: String?) {
+        self.preferredAudioOutputDeviceUID = uid
+        self.player?.audioOutputDeviceUniqueID = uid
+    }
 
     /// Optional loudness normalization (ReplayGain / Sound Check) gain applied to output volume.
     var loudnessNormalizationEnabled: Bool = false {

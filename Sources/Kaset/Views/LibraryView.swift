@@ -56,6 +56,8 @@ struct LibraryView: View {
 
     @State private var navigationPath = NavigationPath()
     @State private var selectedFilter: LibraryFilter = .all
+    @State private var isCreatingPlaylist = false
+    @State private var isImportingSpotifyPlaylist = false
 
     private let libraryItemSize: CGFloat = 160
     private let libraryItemSpacing: CGFloat = 18
@@ -153,12 +155,47 @@ struct LibraryView: View {
             await self.viewModel.refresh()
         }
         .popsNavigationStackOnSidebarReselect(path: self.$navigationPath, for: .library)
+        .sheet(isPresented: self.$isImportingSpotifyPlaylist) {
+            SpotifyImportSheet(ytMusicClient: self.viewModel.client) { playlist in
+                self.navigationPath.append(playlist)
+            }
+        }
     }
 
     private var playerBarNavigationAction: PlayerBarNavigationAction {
         PlayerBarNavigationAction(
             openArtist: { self.navigationPath.append($0) },
             openAlbum: { self.navigationPath.append($0) }
+        )
+    }
+
+    private func presentCreatePlaylistDialog() {
+        guard !self.isCreatingPlaylist else { return }
+        let owner = self.playerService.currentAccountMutationOwner
+
+        SongActionsHelper.presentCreatePlaylistDialog(
+            informativeText: "Create a new playlist.",
+            request: SongActionsHelper.PlaylistCreationRequest(
+                client: self.viewModel.client,
+                videoIds: [],
+                whileValid: { self.playerService.acceptsAccountMutationOwner(owner) }
+            ),
+            onWillCreate: {
+                guard !self.isCreatingPlaylist else { return false }
+                self.isCreatingPlaylist = true
+                return true
+            },
+            completion: { result in
+                self.isCreatingPlaylist = false
+                guard self.playerService.acceptsAccountMutationOwner(owner) else { return }
+
+                switch result {
+                case let .success(playlist):
+                    self.navigationPath.append(playlist)
+                case let .failure(failure):
+                    SongActionsHelper.presentPlaylistCreationError(failure)
+                }
+            }
         )
     }
 
@@ -186,6 +223,37 @@ struct LibraryView: View {
                 self.filterChip(filter)
             }
             Spacer()
+
+            if self.selectedFilter == .all || self.selectedFilter == .playlists {
+                Button {
+                    self.presentCreatePlaylistDialog()
+                } label: {
+                    Label(String(localized: "New Playlist"), systemImage: "plus")
+                        .font(.system(size: 13, weight: .medium))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background {
+                            Capsule()
+                                .fill(Color.secondary.opacity(0.15))
+                        }
+                }
+                .buttonStyle(.plain)
+                .disabled(self.isCreatingPlaylist)
+
+                Button {
+                    self.isImportingSpotifyPlaylist = true
+                } label: {
+                    Label(String(localized: "Import from Spotify"), systemImage: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 13, weight: .medium))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background {
+                            Capsule()
+                                .fill(Color.secondary.opacity(0.15))
+                        }
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 

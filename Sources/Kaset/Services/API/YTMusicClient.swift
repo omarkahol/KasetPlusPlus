@@ -1604,6 +1604,232 @@ final class YTMusicClient: YTMusicClientProtocol {
         return playlistId
     }
 
+    /// Uploads a custom cover image to YouTube Music and applies it to an existing playlist.
+    func setPlaylistThumbnail(playlistId: String, imageData: Data, mimeType: String) async throws {
+        guard !imageData.isEmpty else { return }
+        let cleanPlaylistId = playlistId.hasPrefix("VL") ? String(playlistId.dropFirst(2)) : playlistId
+        self.logger.info("Uploading custom thumbnail for playlist \(cleanPlaylistId, privacy: .public)")
+
+        let requestAuth = try await self.transport.authProvider.buildRequestHeaders(authPolicy: .required)
+        let brandId = self.brandIdProvider?()
+        let thumbnailClientVersion = "1.20261128.03.00"
+
+        let blobId = try await self.uploadPlaylistThumbnailBlob(
+            imageData: imageData,
+            mimeType: mimeType,
+            requestAuth: requestAuth,
+            brandId: brandId,
+            clientVersion: thumbnailClientVersion
+        )
+
+        try await self.applyPlaylistThumbnailBlob(
+            blobId: blobId,
+            cleanPlaylistId: cleanPlaylistId,
+            requestAuth: requestAuth,
+            brandId: brandId,
+            clientVersion: thumbnailClientVersion
+        )
+
+        self.logger.info("Successfully set custom thumbnail for playlist \(cleanPlaylistId, privacy: .public)")
+        self.cache.invalidateMutationCaches()
+    }
+
+    /// Renames an existing playlist on YouTube Music.
+    func renamePlaylist(playlistId: String, title: String) async throws {
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedTitle.isEmpty else {
+            throw YTMusicError.parseError(message: "Playlist name is required")
+        }
+
+        let cleanPlaylistId = playlistId.hasPrefix("VL") ? String(playlistId.dropFirst(2)) : playlistId
+        self.logger.info("Renaming playlist \(cleanPlaylistId, privacy: .public) to '\(trimmedTitle, privacy: .public)'")
+
+        let body: [String: Any] = [
+            "playlistId": cleanPlaylistId,
+            "actions": [[
+                "action": "ACTION_SET_PLAYLIST_NAME",
+                "playlistName": trimmedTitle,
+            ]],
+        ]
+
+        _ = try await self.request("browse/edit_playlist", body: body)
+        self.logger.info("Successfully renamed playlist \(cleanPlaylistId, privacy: .public)")
+        self.cache.invalidateMutationCaches()
+    }
+
+    private func uploadPlaylistThumbnailBlob(
+        imageData: Data,
+        mimeType: String,
+        requestAuth: InnerTubeAuthHeaders,
+        brandId: String?,
+        clientVersion: String
+    ) async throws -> String {
+        guard let startURL = URL(string: "https://music.youtube.com/playlist_image_upload/playlist_custom_thumbnail") else {
+            throw YTMusicError.parseError(message: "Invalid thumbnail upload URL")
+        }
+
+        // Step 1: Initiate resumable upload to obtain upload slot URL.
+        var startRequest = URLRequest(url: startURL)
+        startRequest.httpMethod = "POST"
+        for (key, value) in requestAuth.headers where key.caseInsensitiveCompare("Content-Type") != .orderedSame {
+            startRequest.setValue(value, forHTTPHeaderField: key)
+        }
+        startRequest.setValue("67", forHTTPHeaderField: "X-Youtube-Client-Name")
+        startRequest.setValue(clientVersion, forHTTPHeaderField: "X-Youtube-Client-Version")
+        if let brandId, !brandId.isEmpty {
+            startRequest.setValue(brandId, forHTTPHeaderField: "X-Goog-PageId")
+        }
+        startRequest.setValue("start", forHTTPHeaderField: "X-Goog-Upload-Command")
+        startRequest.setValue("resumable", forHTTPHeaderField: "X-Goog-Upload-Protocol")
+        startRequest.setValue(String(imageData.count), forHTTPHeaderField: "X-Goog-Upload-Header-Content-Length")
+        startRequest.setValue(mimeType, forHTTPHeaderField: "X-Goog-Upload-Header-Content-Type")
+        startRequest.setValue("cover.jpg", forHTTPHeaderField: "X-Goog-Upload-File-Name")
+
+        let (startData, startResponse) = try await self.transport.session.data(for: startRequest)
+        let startStatus = (startResponse as? HTTPURLResponse)?.statusCode ?? -1
+        guard let startHTTP = startResponse as? HTTPURLResponse,
+              (200 ..< 300).contains(startHTTP.statusCode),
+              let uploadURLString = startHTTP.value(forHTTPHeaderField: "X-Goog-Upload-URL"),
+              let uploadURL = URL(string: uploadURLString)
+        else {
+            let bodySnippet = String(data: startData.prefix(200), encoding: .utf8) ?? ""
+            throw YTMusicError.parseError(
+                message: "Thumbnail upload start failed (HTTP \(startStatus)) \(bodySnippet)"
+            )
+        }
+
+        // Step 2: Upload image bytes and finalize to get the encrypted blob ID.
+        var uploadRequest = URLRequest(url: uploadURL)
+        uploadRequest.httpMethod = "POST"
+        for (key, value) in requestAuth.headers where key.caseInsensitiveCompare("Content-Type") != .orderedSame {
+            uploadRequest.setValue(value, forHTTPHeaderField: key)
+        }
+        uploadRequest.setValue("67", forHTTPHeaderField: "X-Youtube-Client-Name")
+        uploadRequest.setValue(clientVersion, forHTTPHeaderField: "X-Youtube-Client-Version")
+        if let brandId, !brandId.isEmpty {
+            uploadRequest.setValue(brandId, forHTTPHeaderField: "X-Goog-PageId")
+        }
+        uploadRequest.setValue("upload, finalize", forHTTPHeaderField: "X-Goog-Upload-Command")
+        uploadRequest.setValue("0", forHTTPHeaderField: "X-Goog-Upload-Offset")
+        uploadRequest.setValue(mimeType, forHTTPHeaderField: "Content-Type")
+        uploadRequest.httpBody = imageData
+
+        let (uploadData, uploadResponse) = try await self.transport.session.data(for: uploadRequest)
+        let uploadStatus = (uploadResponse as? HTTPURLResponse)?.statusCode ?? -1
+        guard (200 ..< 300).contains(uploadStatus) else {
+            let bodySnippet = String(data: uploadData.prefix(200), encoding: .utf8) ?? ""
+            throw YTMusicError.parseError(
+                message: "Thumbnail upload finalize failed (HTTP \(uploadStatus)) \(bodySnippet)"
+            )
+        }
+
+        let cleanedJSONData = Self.stripXSSIPrefix(uploadData)
+        guard let json = try? JSONSerialization.jsonObject(with: cleanedJSONData) as? [String: Any],
+              let blobId = (json["encryptedBlobId"] as? String) ?? (json["playlistScottyEncryptedBlobId"] as? String),
+              !blobId.isEmpty
+        else {
+            let bodySnippet = String(data: uploadData.prefix(200), encoding: .utf8) ?? ""
+            throw YTMusicError.parseError(
+                message: "Missing blob ID in thumbnail upload response: \(bodySnippet)"
+            )
+        }
+
+        return blobId
+    }
+
+    private func applyPlaylistThumbnailBlob(
+        blobId: String,
+        cleanPlaylistId: String,
+        requestAuth: InnerTubeAuthHeaders,
+        brandId: String?,
+        clientVersion: String
+    ) async throws {
+        // Step 3: Bind the uploaded blob ID to the playlist using a current WEB_REMIX clientVersion.
+        guard let editURL = URL(string: "\(Self.baseURL)/browse/edit_playlist?prettyPrint=false") else {
+            throw YTMusicError.parseError(message: "Invalid edit_playlist URL")
+        }
+
+        var context = self.transport.buildContext(authenticated: true, brandId: brandId)
+        if var clientDict = context["client"] as? [String: Any] {
+            clientDict["clientVersion"] = clientVersion
+            context["client"] = clientDict
+        }
+
+        let body = Self.buildSetCustomThumbnailBody(
+            playlistId: cleanPlaylistId,
+            blobId: blobId,
+            context: context
+        )
+
+        var editRequest = URLRequest(url: editURL)
+        editRequest.httpMethod = "POST"
+        for (key, value) in requestAuth.headers {
+            editRequest.setValue(value, forHTTPHeaderField: key)
+        }
+        editRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        editRequest.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (editData, editResponse) = try await self.transport.session.data(for: editRequest)
+        let editStatus = (editResponse as? HTTPURLResponse)?.statusCode ?? -1
+        guard (200 ..< 300).contains(editStatus) else {
+            let errorDetail = Self.extractAPIErrorDetail(from: editData)
+            throw YTMusicError.parseError(
+                message: "edit_playlist HTTP \(editStatus): \(errorDetail)"
+            )
+        }
+    }
+
+    static func buildSetCustomThumbnailBody(
+        playlistId: String,
+        blobId: String,
+        context: [String: Any]
+    ) -> [String: Any] {
+        let cleanPlaylistId = playlistId.hasPrefix("VL") ? String(playlistId.dropFirst(2)) : playlistId
+        return [
+            "context": context,
+            "playlistId": cleanPlaylistId,
+            "actions": [[
+                "action": "ACTION_SET_CUSTOM_THUMBNAIL",
+                "addedCustomThumbnail": [
+                    "playlistScottyEncryptedBlobId": blobId,
+                    "imageKey": [
+                        "name": "studio_square_thumbnail",
+                        "type": "PLAYLIST_IMAGE_TYPE_CUSTOM_THUMBNAIL",
+                    ],
+                ],
+            ]],
+        ]
+    }
+
+    static func extractAPIErrorDetail(from data: Data) -> String {
+        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let error = json["error"] as? [String: Any]
+        {
+            let message = error["message"] as? String
+            let status = error["status"] as? String
+            if let message, let status {
+                return "\(status) — \(message)"
+            }
+            if let message {
+                return message
+            }
+        }
+        let raw = String(data: data.prefix(400), encoding: .utf8) ?? ""
+        return raw.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func stripXSSIPrefix(_ data: Data) -> Data {
+        guard let text = String(data: data, encoding: .utf8) else { return data }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasPrefix(")]}'") {
+            if let newlineIndex = trimmed.firstIndex(of: "\n") {
+                return Data(trimmed[trimmed.index(after: newlineIndex)...].utf8)
+            }
+        }
+        return data
+    }
+
     /// Adds a song to an existing playlist.
     /// - Parameters:
     ///   - videoId: The video ID to add

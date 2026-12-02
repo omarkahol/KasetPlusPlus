@@ -18,6 +18,7 @@ struct Sidebar: View {
     @Environment(PodcastsAvailabilityService.self) private var podcastsAvailability
     @State private var settings = SettingsManager.shared
     @State private var isCreatingPlaylist = false
+    @State private var isImportingSpotifyPlaylist = false
     @State private var isHoveringPlaylistsHeader = false
 
     var body: some View {
@@ -91,6 +92,13 @@ struct Sidebar: View {
             SidebarFooterView()
         }
         .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 300)
+        .sheet(isPresented: self.$isImportingSpotifyPlaylist) {
+            SpotifyImportSheet(ytMusicClient: self.client) { playlist in
+                let pinnedItem = SidebarPinnedItem.from(playlist)
+                self.sidebarPinnedItemsManager.add(pinnedItem)
+                self.selectPinnedItem(pinnedItem)
+            }
+        }
     }
 
     private var hasPersonalAccount: Bool {
@@ -154,12 +162,24 @@ struct Sidebar: View {
                     .controlSize(.small)
                     .padding(.trailing, 8)
             } else {
-                Button {
-                    self.presentCreatePlaylistDialog()
+                Menu {
+                    Button {
+                        self.presentCreatePlaylistDialog()
+                    } label: {
+                        Label(String(localized: "Create Playlist"), systemImage: "plus")
+                    }
+
+                    Button {
+                        self.isImportingSpotifyPlaylist = true
+                    } label: {
+                        Label(String(localized: "Import from Spotify…"), systemImage: "arrow.triangle.2.circlepath")
+                    }
                 } label: {
                     Image(systemName: "plus")
                 }
-                .buttonStyle(.plain)
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
                 .foregroundStyle(.secondary)
                 .opacity(self.isHoveringPlaylistsHeader ? 1 : 0)
                 .padding(.trailing, 8)

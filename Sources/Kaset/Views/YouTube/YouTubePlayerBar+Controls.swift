@@ -161,10 +161,10 @@ extension YouTubePlayerBar {
             } label: {
                 if self.youtubePlayer.activeAudioTrackId == track.id {
                     Label(track.menuDisplayName, systemImage: "checkmark")
-                        .foregroundStyle(track.isOriginal ? Self.brandAccent : .primary)
+                } else if track.isOriginal {
+                    Label(track.menuDisplayName, systemImage: "star.fill")
                 } else {
                     Text(track.menuDisplayName)
-                        .foregroundStyle(track.isOriginal ? Self.brandAccent : .primary)
                 }
             }
             .tint(track.isOriginal ? Self.brandAccent : nil)

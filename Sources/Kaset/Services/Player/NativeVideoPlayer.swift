@@ -113,6 +113,7 @@ final class NativeVideoPlayer: BaseAVPlayerController {
         player.automaticallyWaitsToMinimizeStalling = true
         player.preventsDisplaySleepDuringVideoPlayback = true
         player.volume = self.storedVolume
+        player.audioOutputDeviceUniqueID = self.preferredAudioOutputDeviceUID
         self.player = player
         self.pendingStartAt = (startAt ?? 0) > 0 ? startAt : nil
         self.shouldBePlaying = true
@@ -386,28 +387,64 @@ final class NativeVideoPlayer: BaseAVPlayerController {
             }
 
             let audibleOptions = audibleGroup?.options ?? []
-            let hasExplicitOriginalAudio = audibleOptions.contains {
-                $0.hasMediaCharacteristic(.isOriginalContent)
-                    || $0.displayName.localizedCaseInsensitiveContains("original")
+            let hlsHints = self.cachedMultivariantPlaylist.map {
+                HLSPlaylistParser.parseAudioTrackHints(from: $0.text)
+            } ?? []
+
+            let matchedHints: [HLSAudioTrackHint?] = audibleOptions.enumerated().map { index, option in
+                let code = Self.mediaOptionCode(option).lowercased()
+                if let byLangAndName = hlsHints.first(where: {
+                    ($0.language?.lowercased() == code || code.isEmpty)
+                        && ($0.name.localizedCaseInsensitiveContains(option.displayName)
+                            || option.displayName.localizedCaseInsensitiveContains($0.name))
+                }) {
+                    return byLangAndName
+                }
+                if let byLang = hlsHints.first(where: { $0.language?.lowercased() == code && !code.isEmpty }) {
+                    return byLang
+                }
+                return hlsHints.indices.contains(index) ? hlsHints[index] : nil
             }
-            let hasDubbedAudio = audibleOptions.contains {
-                $0.displayName.localizedCaseInsensitiveContains("dubbed")
+
+            let hasExplicitOriginalAudio = zip(audibleOptions, matchedHints).contains { option, hint in
+                option.hasMediaCharacteristic(.isOriginalContent)
+                    || HLSPlaylistParser.containsOriginalKeyword(option.displayName)
+                    || (hint?.isOriginal == true)
             }
-            let firstNonDubbedOption = hasDubbedAudio
-                ? audibleOptions.first { !$0.displayName.localizedCaseInsensitiveContains("dubbed") }
+            let hasDubbedAudio = zip(audibleOptions, matchedHints).contains { option, hint in
+                HLSPlaylistParser.containsDubbedKeyword(option.displayName)
+                    || (hint?.isDubbed == true)
+            }
+            let firstNonDubbedIndex = hasDubbedAudio
+                ? audibleOptions.indices.first { index in
+                    !HLSPlaylistParser.containsDubbedKeyword(audibleOptions[index].displayName)
+                        && matchedHints[index]?.isDubbed != true
+                }
                 : nil
+
             let audioTracks: [YouTubeAudioTrack] = audibleOptions.enumerated().map { index, option in
+                let hint = matchedHints[index]
                 let isOriginal = if hasExplicitOriginalAudio {
                     option.hasMediaCharacteristic(.isOriginalContent)
-                        || option.displayName.localizedCaseInsensitiveContains("original")
+                        || HLSPlaylistParser.containsOriginalKeyword(option.displayName)
+                        || (hint?.isOriginal == true)
                 } else if hasDubbedAudio {
-                    option == firstNonDubbedOption
+                    index == firstNonDubbedIndex
                 } else {
                     audibleGroup?.defaultOption == option
                 }
+                let displayName: String = if let hintName = hint?.name,
+                                             !hintName.isEmpty,
+                                             HLSPlaylistParser.containsOriginalKeyword(hintName)
+                                             || HLSPlaylistParser.containsDubbedKeyword(hintName)
+                {
+                    hintName
+                } else {
+                    option.displayName
+                }
                 return YouTubeAudioTrack(
                     id: Self.audibleTrackId(for: option, at: index, in: audibleOptions),
-                    displayName: option.displayName,
+                    displayName: displayName,
                     isOriginal: isOriginal
                 )
             }

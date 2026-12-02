@@ -20,6 +20,10 @@ struct PlaylistDetailView: View {
     @Environment(\.onPlaylistDeleted) var onPlaylistDeleted
     /// Whether the refine playlist sheet is visible.
     @State var showRefineSheet: Bool = false
+    /// Whether the cover editor sheet is visible.
+    @State var showCoverEditorSheet: Bool = false
+    /// Optimistically displays a newly uploaded cover until YouTube Music's browse response catches up.
+    @State private var optimisticCoverImage: NSImage?
     /// Whether an add/remove Library request is currently in flight.
     @State var libraryMutationActivity = PlaylistDetailLibraryMutationActivity()
     /// AI-generated playlist changes.
@@ -34,6 +38,8 @@ struct PlaylistDetailView: View {
     /// Album/playlist descriptions can run long; show three lines and let a
     /// click expand the rest (#37).
     @State private var isDescriptionExpanded = false
+    /// Whether a playlist rename request is currently in flight.
+    @State var isRenamingPlaylist = false
     /// Computed property to check if playlist is in library.
     var isInLibrary: Bool {
         if self.playlist.isAlbum {
@@ -90,7 +96,7 @@ struct PlaylistDetailView: View {
         .accentBackground(
             from: self.viewModel.playlistDetail?.thumbnailURL?.highQualityThumbnailURL
         )
-        .navigationTitle(self.playlist.title)
+        .navigationTitle(self.viewModel.playlistDetail?.title ?? self.playlist.title)
         .toolbarBackgroundVisibility(.hidden, for: .automatic)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if case .error = self.viewModel.loadingState {
@@ -132,6 +138,28 @@ struct PlaylistDetailView: View {
                 )
             }
         }
+        .sheet(isPresented: self.$showCoverEditorSheet) {
+            PlaylistCoverEditorSheet(
+                playlistId: self.playlist.id,
+                playlistTitle: self.playlist.title,
+                client: self.viewModel.client
+            ) { uploadedImage in
+                let previousURL = self.viewModel.playlistDetail?.thumbnailURL
+                self.optimisticCoverImage = uploadedImage
+                Task {
+                    await self.viewModel.refresh()
+                    if self.viewModel.playlistDetail?.thumbnailURL == previousURL {
+                        try? await Task.sleep(for: .milliseconds(1800))
+                        SongActionsHelper.invalidateLibraryResponseCaches()
+                        await ImageCache.shared.clearMemoryCache()
+                        await self.viewModel.refresh()
+                    }
+                    if self.viewModel.playlistDetail?.thumbnailURL != previousURL {
+                        self.optimisticCoverImage = nil
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - Views
@@ -157,6 +185,10 @@ struct PlaylistDetailView: View {
                     detail.tracks, isAlbum: detail.isAlbum, author: detail.author?.name,
                     fallbackAlbum: fallbackAlbum
                 )
+                .environment(
+                    \.downloadPlaylistContext,
+                    detail.isAlbum ? nil : DownloadPlaylistContext(id: detail.id, title: detail.title)
+                )
             }
             .padding(.vertical, 24)
         }
@@ -170,18 +202,26 @@ struct PlaylistDetailView: View {
     private func headerView(_ detail: PlaylistDetail) -> some View {
         HStack(alignment: .top, spacing: 20) {
             // Thumbnail
-            CachedAsyncImage(url: detail.thumbnailURL?.highQualityThumbnailURL, targetSize: CGSize(width: 180, height: 180)) { image in
-                image
-                    .resizable()
-                    .scaledToFill()
-            } placeholder: {
-                Rectangle()
-                    .fill(.quaternary)
-                    .overlay {
-                        Image(systemName: "music.note.list")
-                            .font(.system(size: 40))
-                            .foregroundStyle(.secondary)
+            Group {
+                if let optimisticCoverImage = self.optimisticCoverImage {
+                    Image(nsImage: optimisticCoverImage)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    CachedAsyncImage(url: detail.thumbnailURL?.highQualityThumbnailURL, targetSize: CGSize(width: 180, height: 180)) { image in
+                        image
+                            .resizable()
+                            .scaledToFill()
+                    } placeholder: {
+                        Rectangle()
+                            .fill(.quaternary)
+                            .overlay {
+                                Image(systemName: "music.note.list")
+                                    .font(.system(size: 40))
+                                    .foregroundStyle(.secondary)
+                            }
                     }
+                }
             }
             .frame(width: 180, height: 180)
             .clipShape(.rect(cornerRadius: 8))

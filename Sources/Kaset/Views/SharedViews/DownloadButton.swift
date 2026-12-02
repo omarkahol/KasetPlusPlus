@@ -1,5 +1,18 @@
 import SwiftUI
 
+// MARK: - DownloadPlaylistContext
+
+/// Playlist metadata propagated through the SwiftUI environment so individual track downloads
+/// inside a playlist view are automatically associated with that playlist.
+struct DownloadPlaylistContext: Equatable, Sendable {
+    let id: String
+    let title: String
+}
+
+extension EnvironmentValues {
+    @Entry var downloadPlaylistContext: DownloadPlaylistContext?
+}
+
 // MARK: - DownloadButton
 
 /// Trailing download button for a track row.
@@ -13,6 +26,7 @@ struct DownloadButton: View {
     let isRowHovered: Bool
 
     private var downloadManager = DownloadManager.shared
+    @Environment(\.downloadPlaylistContext) private var downloadPlaylistContext
     @State private var isHoveringButton = false
 
     init(song: Song, isRowHovered: Bool = true) {
@@ -73,7 +87,11 @@ struct DownloadButton: View {
                 .help(self.downloadingHelpText(for: status))
             } else {
                 Button {
-                    self.downloadManager.download(song: self.song)
+                    self.downloadManager.download(
+                        song: self.song,
+                        playlistId: self.downloadPlaylistContext?.id,
+                        playlistTitle: self.downloadPlaylistContext?.title
+                    )
                 } label: {
                     Image(systemName: "arrow.down.circle")
                         .font(.system(size: 13))

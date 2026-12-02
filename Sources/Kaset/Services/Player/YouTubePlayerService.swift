@@ -532,10 +532,17 @@ final class YouTubePlayerService: YouTubePlayerServiceProtocol {
             self.isPlaying = isPlaying
             self.isAwaitingResumeConfirmation = false
             self.hasObservedPausedMedia = !isPlaying
+            if isPlaying {
+                self.finishPlaybackLoading()
+            }
         }
         NativeVideoPlayer.shared.onLoadingChange = { [weak self] isLoading in
             guard let self, self.isPlayingNativeVideo else { return }
-            self.isPlaybackLoading = isLoading
+            if isLoading {
+                self.beginPlaybackLoading()
+            } else {
+                self.finishPlaybackLoading()
+            }
         }
         NativeVideoPlayer.shared.onPlaybackEnded = { [weak self] in
             guard let self, self.isPlayingNativeVideo else { return }
@@ -681,7 +688,6 @@ final class YouTubePlayerService: YouTubePlayerServiceProtocol {
             NativeVideoPlayer.shared.playbackSpeed = Float(self.playbackSpeed)
             NativeVideoPlayer.shared.play(url: streamURL, videoId: video.videoId, startAt: normalizedStartAt)
             NativeVideoPlayer.shared.setVolume(Float(self.volume))
-            self.finishPlaybackLoading()
             self.scheduleIdleWebViewReclamationIfNeeded()
             return
         }
@@ -697,7 +703,6 @@ final class YouTubePlayerService: YouTubePlayerServiceProtocol {
                 NativeVideoPlayer.shared.playbackSpeed = Float(self.playbackSpeed)
                 NativeVideoPlayer.shared.play(url: streamURL, videoId: video.videoId, startAt: normalizedStartAt)
                 NativeVideoPlayer.shared.setVolume(Float(self.volume))
-                self.finishPlaybackLoading()
                 self.scheduleIdleWebViewReclamationIfNeeded()
                 return
             }
@@ -1752,6 +1757,13 @@ extension YouTubePlayerService {
                   self.isPlaybackLoading,
                   self.currentVideo?.videoId == videoId
             else { return }
+            if self.isPlayingNativeVideo, let video = self.currentVideo {
+                self.logger.warning("NativeVideoPlayer stalled past loading timeout for \(video.videoId), falling back to WebKit")
+                DirectVideoStreamResolver.shared.invalidate(videoId: video.videoId)
+                let resumeAt = self.interruptionResumeAt(for: video.videoId)
+                self.fallbackToWebKitWatch(video: video, startAt: resumeAt)
+                return
+            }
             if !self.playbackController.cancelPendingLoad() {
                 self.deferCurrentVideoReload()
             }

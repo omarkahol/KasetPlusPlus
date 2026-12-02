@@ -22,6 +22,9 @@ enum APISessionConfiguration {
         ]
         // Increase connection pool for parallel requests (HTTP/2 multiplexing is automatic).
         configuration.httpMaximumConnectionsPerHost = 6
+        // Fail stalled API requests promptly instead of hanging UI tasks for 60s / 7 days.
+        configuration.timeoutIntervalForRequest = 15
+        configuration.timeoutIntervalForResource = 30
         // Use shared URL cache for transport-level caching.
         configuration.urlCache = URLCache.shared
         configuration.requestCachePolicy = .useProtocolCachePolicy

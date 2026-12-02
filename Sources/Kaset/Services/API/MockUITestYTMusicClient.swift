@@ -442,6 +442,14 @@
             "PLMOCKCREATED"
         }
 
+        func setPlaylistThumbnail(playlistId _: String, imageData _: Data, mimeType _: String) async throws {
+            // No-op for UI tests
+        }
+
+        func renamePlaylist(playlistId _: String, title _: String) async throws {
+            // No-op for UI tests
+        }
+
         func addSongToPlaylist(videoId _: String, playlistId _: String, allowDuplicate _: Bool) async throws {
             // No-op for UI tests
         }

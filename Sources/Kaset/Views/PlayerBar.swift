@@ -556,6 +556,7 @@ struct PlayerBar: View { // swiftlint:disable:this type_body_length
             self.queueButton
             self.pictureButton
             self.sleepTimerButton
+            AudioOutputDevicePickerMenu()
             self.miniPlayerButton
         }
         .padding(.trailing, 14)

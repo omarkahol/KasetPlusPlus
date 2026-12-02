@@ -307,7 +307,15 @@ final class MockYTMusicClient: YTMusicClientProtocol { // swiftlint:disable:this
         let playlistId: String
     }
 
+    struct SetPlaylistThumbnailCall {
+        let playlistId: String
+        let imageData: Data
+        let mimeType: String
+    }
+
     private(set) var createPlaylistCalls: [CreatePlaylistCall] = []
+    private(set) var setPlaylistThumbnailCalls: [SetPlaylistThumbnailCall] = []
+    private(set) var renamePlaylistCalls: [(playlistId: String, title: String)] = []
     private(set) var addSongToPlaylistCalls: [AddSongToPlaylistCall] = []
     private(set) var removeSongFromPlaylistCalls: [RemoveSongFromPlaylistCall] = []
     private var removeSongFromPlaylistResponseContinuations: [CheckedContinuation<Void, Never>] = []
@@ -1052,6 +1060,24 @@ final class MockYTMusicClient: YTMusicClientProtocol { // swiftlint:disable:this
             throw error
         }
         return "PLCREATED"
+    }
+
+    func setPlaylistThumbnail(playlistId: String, imageData: Data, mimeType: String) async throws {
+        self.setPlaylistThumbnailCalls.append(SetPlaylistThumbnailCall(
+            playlistId: playlistId,
+            imageData: imageData,
+            mimeType: mimeType
+        ))
+        if let error = shouldThrowError {
+            throw error
+        }
+    }
+
+    func renamePlaylist(playlistId: String, title: String) async throws {
+        self.renamePlaylistCalls.append((playlistId: playlistId, title: title))
+        if let error = shouldThrowError {
+            throw error
+        }
     }
 
     func addSongToPlaylist(videoId: String, playlistId: String, allowDuplicate: Bool) async throws {

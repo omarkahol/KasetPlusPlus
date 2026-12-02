@@ -29,6 +29,13 @@ final class HLSAudioSamplePlayer {
     private var synchronizer: AVSampleBufferRenderSynchronizer?
     private var streamingTask: Task<Void, Never>?
     private var progressTask: Task<Void, Never>?
+    private var flushObserver: (any NSObjectProtocol)?
+
+    var audioOutputDeviceUniqueID: String? {
+        didSet {
+            self.renderer?.audioOutputDeviceUniqueID = self.audioOutputDeviceUniqueID
+        }
+    }
 
     private var activePlaylist: HLSResolvedPlaylist?
     private var generation: UInt64 = 0
@@ -85,6 +92,7 @@ final class HLSAudioSamplePlayer {
 
         let renderer = AVSampleBufferAudioRenderer()
         renderer.volume = max(0.0, min(1.0, self.volume))
+        renderer.audioOutputDeviceUniqueID = self.audioOutputDeviceUniqueID
         let synchronizer = AVSampleBufferRenderSynchronizer()
         synchronizer.addRenderer(renderer)
         synchronizer.setRate(0.0, time: .zero)
@@ -93,6 +101,7 @@ final class HLSAudioSamplePlayer {
         self.synchronizer = synchronizer
 
         let playGen = self.advanceGeneration()
+        self.installFlushObserver(for: renderer, generation: playGen)
         self.startProgressLoop(generation: playGen)
 
         self.streamingTask = Task { @MainActor [weak self] in
@@ -179,6 +188,10 @@ final class HLSAudioSamplePlayer {
         self.streamingTask = nil
         self.progressTask?.cancel()
         self.progressTask = nil
+        if let flushObserver = self.flushObserver {
+            NotificationCenter.default.removeObserver(flushObserver)
+            self.flushObserver = nil
+        }
         self.activePlaylist = nil
 
         if let synchronizer = self.synchronizer {
@@ -214,12 +227,37 @@ final class HLSAudioSamplePlayer {
         self.stateLock.withLock { $0 == targetGeneration }
     }
 
+    private func installFlushObserver(for renderer: AVSampleBufferAudioRenderer, generation: UInt64) {
+        if let existing = self.flushObserver {
+            NotificationCenter.default.removeObserver(existing)
+            self.flushObserver = nil
+        }
+        self.flushObserver = NotificationCenter.default.addObserver(
+            forName: .AVSampleBufferAudioRendererWasFlushedAutomatically,
+            object: renderer,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.generation == generation, self.shouldBePlaying else { return }
+                let resumeAt = self.currentTime
+                self.seek(to: resumeAt)
+            }
+        }
+    }
+
     private func startProgressLoop(generation: UInt64) {
         self.progressTask?.cancel()
         self.progressTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(200))
                 guard let self, self.generation == generation, !Task.isCancelled else { return }
+
+                if self.renderer?.status == .failed, let url = self.currentURL {
+                    let videoId = self.currentVideoId
+                    self.stop()
+                    self.onFallbackRequired?(url, videoId)
+                    return
+                }
 
                 let current = self.currentTime
                 if self.hasStartedPlayback {

@@ -266,6 +266,36 @@ struct KasetApp: App {
         Task { @MainActor in
             await AdBlockService.compile()
         }
+
+        if !UITestConfig.isRunningUnitTests {
+            Self.syncAudioPlaybackSettings()
+            _ = ICloudSyncService.shared
+            _ = GlobalHotKeyService.shared
+        }
+    }
+
+    /// Keeps `NativeAudioPlayer` and `NativeVideoPlayer` synchronized with
+    /// crossfade and loudness normalization preferences in `SettingsManager`.
+    @MainActor
+    private static func syncAudioPlaybackSettings() {
+        let settings = SettingsManager.shared
+        let audioPlayer = NativeAudioPlayer.shared
+        let videoPlayer = NativeVideoPlayer.shared
+
+        audioPlayer.crossfadeEnabled = settings.crossfadeEnabled
+        audioPlayer.crossfadeDuration = settings.crossfadeDuration
+        audioPlayer.loudnessNormalizationEnabled = settings.loudnessNormalizationEnabled
+        videoPlayer.loudnessNormalizationEnabled = settings.loudnessNormalizationEnabled
+
+        withObservationTracking {
+            _ = settings.crossfadeEnabled
+            _ = settings.crossfadeDuration
+            _ = settings.loudnessNormalizationEnabled
+        } onChange: {
+            Task { @MainActor in
+                Self.syncAudioPlaybackSettings()
+            }
+        }
     }
 
     var body: some Scene {
@@ -326,6 +356,9 @@ struct KasetApp: App {
                     self.appDelegate.beginOpenURLDelivery()
                     // Reference notificationService to keep SwiftUI from deallocating it
                     _ = self.notificationService
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .globalHotKeyOpenCommandBar)) { _ in
+                    self.showCommandBar = true
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .kasetOpenURLs)) { notification in
                     guard let urls = notification.object as? [URL] else { return }

@@ -8,6 +8,14 @@ enum MediaType: String, Codable, Sendable, Equatable, CaseIterable {
     case video
 }
 
+// MARK: - DownloadedPlaylistRef
+
+/// Lightweight playlist reference stored on a `DownloadedSong` for offline playlist grouping.
+struct DownloadedPlaylistRef: Codable, Hashable, Sendable, Identifiable {
+    let id: String
+    var title: String
+}
+
 // MARK: - DownloadedSong
 
 /// Represents a locally saved offline track or video with its metadata index.
@@ -27,6 +35,7 @@ struct DownloadedSong: Identifiable, Codable, Hashable, Sendable {
     var mediaType: MediaType
     var playlistId: String?
     var playlistTitle: String?
+    var playlists: [DownloadedPlaylistRef]
 
     init(
         id: String,
@@ -43,7 +52,8 @@ struct DownloadedSong: Identifiable, Codable, Hashable, Sendable {
         likeStatus: LikeStatus? = nil,
         mediaType: MediaType = .audio,
         playlistId: String? = nil,
-        playlistTitle: String? = nil
+        playlistTitle: String? = nil,
+        playlists: [DownloadedPlaylistRef]? = nil
     ) {
         self.id = id
         self.videoId = videoId
@@ -58,8 +68,59 @@ struct DownloadedSong: Identifiable, Codable, Hashable, Sendable {
         self.audioFormat = audioFormat
         self.likeStatus = likeStatus
         self.mediaType = mediaType
-        self.playlistId = playlistId
-        self.playlistTitle = playlistTitle
+        if let playlists {
+            self.playlists = playlists
+            self.playlistId = playlists.first?.id ?? playlistId
+            self.playlistTitle = playlists.first?.title ?? playlistTitle
+        } else if let playlistId, !playlistId.isEmpty {
+            let title = (playlistTitle?.isEmpty == false ? playlistTitle : nil) ?? ""
+            self.playlists = [DownloadedPlaylistRef(id: playlistId, title: title)]
+            self.playlistId = playlistId
+            self.playlistTitle = playlistTitle
+        } else {
+            self.playlists = []
+            self.playlistId = nil
+            self.playlistTitle = playlistTitle
+        }
+    }
+
+    /// Adds or updates a playlist membership on this downloaded song. Returns `true` if modified.
+    @discardableResult
+    mutating func addPlaylistMembership(id: String, title: String) -> Bool {
+        guard !id.isEmpty else { return false }
+        if let idx = self.playlists.firstIndex(where: { $0.id == id }) {
+            let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let isBetterTitle = !trimmed.isEmpty && trimmed != "Unknown Playlist"
+            let currentIsPlaceholder = self.playlists[idx].title.isEmpty || self.playlists[idx].title == "Unknown Playlist"
+            if self.playlists[idx].title != title, isBetterTitle || currentIsPlaceholder {
+                self.playlists[idx].title = title
+                if idx == 0 {
+                    self.playlistTitle = title
+                }
+                return true
+            }
+            return false
+        }
+        self.playlists.append(DownloadedPlaylistRef(id: id, title: title))
+        if self.playlistId == nil {
+            self.playlistId = id
+            self.playlistTitle = title
+        }
+        return true
+    }
+
+    /// Removes a playlist membership from this downloaded song. Returns `true` if modified.
+    @discardableResult
+    mutating func removePlaylistMembership(id: String) -> Bool {
+        let before = self.playlists.count
+        self.playlists.removeAll { $0.id == id }
+        let removed = self.playlists.count != before
+        if removed || self.playlistId == id {
+            self.playlistId = self.playlists.first?.id
+            self.playlistTitle = self.playlists.first?.title
+            return true
+        }
+        return false
     }
 
     enum CodingKeys: String, CodingKey {
@@ -78,6 +139,7 @@ struct DownloadedSong: Identifiable, Codable, Hashable, Sendable {
         case mediaType
         case playlistId
         case playlistTitle
+        case playlists
     }
 
     init(from decoder: Decoder) throws {
@@ -95,8 +157,22 @@ struct DownloadedSong: Identifiable, Codable, Hashable, Sendable {
         self.audioFormat = try container.decode(String.self, forKey: .audioFormat)
         self.likeStatus = try container.decodeIfPresent(LikeStatus.self, forKey: .likeStatus)
         self.mediaType = try container.decodeIfPresent(MediaType.self, forKey: .mediaType) ?? .audio
-        self.playlistId = try container.decodeIfPresent(String.self, forKey: .playlistId)
-        self.playlistTitle = try container.decodeIfPresent(String.self, forKey: .playlistTitle)
+        let decodedPlaylistId = try container.decodeIfPresent(String.self, forKey: .playlistId)
+        let decodedPlaylistTitle = try container.decodeIfPresent(String.self, forKey: .playlistTitle)
+        if let decodedPlaylists = try container.decodeIfPresent([DownloadedPlaylistRef].self, forKey: .playlists) {
+            self.playlists = decodedPlaylists
+            self.playlistId = decodedPlaylists.first?.id ?? decodedPlaylistId
+            self.playlistTitle = decodedPlaylists.first?.title ?? decodedPlaylistTitle
+        } else if let decodedPlaylistId, !decodedPlaylistId.isEmpty {
+            let title = decodedPlaylistTitle ?? ""
+            self.playlists = [DownloadedPlaylistRef(id: decodedPlaylistId, title: title)]
+            self.playlistId = decodedPlaylistId
+            self.playlistTitle = decodedPlaylistTitle
+        } else {
+            self.playlists = []
+            self.playlistId = nil
+            self.playlistTitle = decodedPlaylistTitle
+        }
     }
 
     func encode(to encoder: Encoder) throws {

@@ -48,6 +48,9 @@ final class DownloadManager {
     /// Current statuses of active and queued downloads keyed by video ID.
     var activeDownloads: [String: DownloadStatus] = [:]
 
+    /// Whether a playlist-membership sync pass is currently running.
+    var isSyncingPlaylists = false
+
     // MARK: - DownloadItem
 
     /// Represents an item in the download queue.
@@ -147,7 +150,7 @@ final class DownloadManager {
     @ObservationIgnored private var downloadQueue: [DownloadItem] = []
     @ObservationIgnored private var activeProcesses: [String: Process] = [:]
     @ObservationIgnored private var canceledVideoIds: Set<String> = []
-    @ObservationIgnored private let logger = DiagnosticsLogger.download
+    @ObservationIgnored let logger = DiagnosticsLogger.download
 
     private init() {
         self.loadIndex()
@@ -342,6 +345,15 @@ final class DownloadManager {
         playlistId: String? = nil,
         playlistTitle: String? = nil
     ) {
+        if let playlistId, !playlistId.isEmpty,
+           self.addPlaylistMembership(
+               videoId: song.videoId,
+               playlistId: playlistId,
+               playlistTitle: playlistTitle ?? ""
+           )
+        {
+            return
+        }
         let item = DownloadItem(
             song: song,
             mediaType: mediaType,
@@ -352,16 +364,14 @@ final class DownloadManager {
     }
 
     /// Enqueues all tracks in a playlist for offline download, tagging each with the playlist's metadata.
-    /// Already-downloaded tracks missing playlist metadata are updated in place.
+    /// Already-downloaded tracks missing this playlist membership are updated in place.
     func downloadPlaylist(id playlistId: String, title: String, songs: [Song]) {
         var didUpdateMetadata = false
         for song in songs {
             if let existingIndex = self.downloadedSongs.firstIndex(where: { $0.videoId == song.videoId }),
                self.isDownloaded(videoId: song.videoId)
             {
-                if self.downloadedSongs[existingIndex].playlistId == nil {
-                    self.downloadedSongs[existingIndex].playlistId = playlistId
-                    self.downloadedSongs[existingIndex].playlistTitle = title
+                if self.downloadedSongs[existingIndex].addPlaylistMembership(id: playlistId, title: title) {
                     didUpdateMetadata = true
                 }
                 continue
@@ -431,10 +441,33 @@ final class DownloadManager {
         self.processQueue()
     }
 
-    /// Enqueues multiple songs for download.
-    func downloadAll(songs: [Song], mediaType: MediaType = .audio) {
+    /// Enqueues multiple songs for download, tagging already-downloaded items when playlist context is given.
+    func downloadAll(
+        songs: [Song],
+        mediaType: MediaType = .audio,
+        playlistId: String? = nil,
+        playlistTitle: String? = nil
+    ) {
+        var didUpdateMetadata = false
         for song in songs {
-            let item = DownloadItem(song: song, mediaType: mediaType)
+            if let playlistId, !playlistId.isEmpty,
+               let existingIndex = self.downloadedSongs.firstIndex(where: { $0.videoId == song.videoId }),
+               self.isDownloaded(videoId: song.videoId)
+            {
+                if self.downloadedSongs[existingIndex].addPlaylistMembership(
+                    id: playlistId,
+                    title: playlistTitle ?? ""
+                ) {
+                    didUpdateMetadata = true
+                }
+                continue
+            }
+            let item = DownloadItem(
+                song: song,
+                mediaType: mediaType,
+                playlistId: playlistId,
+                playlistTitle: playlistTitle
+            )
             if self.isDownloaded(videoId: item.videoId) {
                 continue
             }
@@ -446,6 +479,9 @@ final class DownloadManager {
             if !self.downloadQueue.contains(where: { $0.videoId == item.videoId }) {
                 self.downloadQueue.append(item)
             }
+        }
+        if didUpdateMetadata {
+            self.saveIndex()
         }
         self.processQueue()
     }
@@ -847,7 +883,8 @@ extension DownloadManager {
                         likeStatus: song.likeStatus,
                         mediaType: song.mediaType,
                         playlistId: song.playlistId,
-                        playlistTitle: song.playlistTitle
+                        playlistTitle: song.playlistTitle,
+                        playlists: song.playlists
                     )
                 }
             }
@@ -859,7 +896,7 @@ extension DownloadManager {
         }
     }
 
-    private func saveIndex() {
+    func saveIndex() {
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

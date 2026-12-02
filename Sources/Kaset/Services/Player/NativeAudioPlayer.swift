@@ -55,6 +55,11 @@ final class NativeAudioPlayer: BaseAVPlayerController {
         self.samplePlayer.volume = target
     }
 
+    override func setAudioOutputDevice(uid: String?) {
+        super.setAudioOutputDevice(uid: uid)
+        self.samplePlayer.audioOutputDeviceUniqueID = uid
+    }
+
     // Callbacks for PlayerService integration
     var onProgressUpdate: (@MainActor (TimeInterval) -> Void)?
     var onDurationResolved: (@MainActor (TimeInterval) -> Void)?
@@ -162,6 +167,7 @@ final class NativeAudioPlayer: BaseAVPlayerController {
         let player = AVPlayer(playerItem: playerItem)
         player.automaticallyWaitsToMinimizeStalling = true
         player.volume = initialVolume ?? self.effectiveVolume
+        player.audioOutputDeviceUniqueID = self.preferredAudioOutputDeviceUID
         self.player = player
         self.shouldBePlaying = true
 
@@ -417,5 +423,6 @@ final class NativeAudioPlayer: BaseAVPlayerController {
         self.outgoingPlayer = nil
         self.outgoingSamplePlayer?.stop()
         self.outgoingSamplePlayer = nil
+        self.applyEffectiveVolume()
     }
 }

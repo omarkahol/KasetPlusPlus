@@ -729,3 +729,66 @@
 "yt-dlp not found." = "لم يتم العثور على yt-dlp";
 "•" = "•";
 "⌘K" = "<unk> ك";
+
+// Spotify Playlist Import
+"Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…)." = "Enter a valid Spotify playlist URL (e.g. https://open.spotify.com/playlist/…).";
+"This Spotify playlist could not be found or is private." = "This Spotify playlist could not be found or is private.";
+"This Spotify playlist has no tracks to import." = "This Spotify playlist has no tracks to import.";
+"Network error: %@" = "Network error: %@";
+"Could not read Spotify playlist data: %@" = "Could not read Spotify playlist data: %@";
+"Imported Spotify Playlist" = "Imported Spotify Playlist";
+"Select at least one matched track to create a playlist." = "Select at least one matched track to create a playlist.";
+"Imported from Spotify (by %@)" = "Imported from Spotify (by %@)";
+"Imported from Spotify" = "Imported from Spotify";
+"Import from Spotify" = "Import from Spotify";
+"Import from Spotify…" = "Import from Spotify…";
+"Spotify Playlist URL" = "Spotify Playlist URL";
+"Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music." = "Paste a link to a public Spotify playlist. Kaset will look up its tracks and match them on YouTube Music.";
+"https://open.spotify.com/playlist/…" = "https://open.spotify.com/playlist/…";
+"Paste" = "Paste";
+"Supports public Spotify playlists (up to 100 tracks)." = "Supports public Spotify playlists (up to 100 tracks).";
+"Fetch Playlist" = "Fetch Playlist";
+"Fetching Spotify playlist…" = "Fetching Spotify playlist…";
+"Playlist name" = "Playlist name";
+"By %@" = "By %@";
+"Private" = "Private";
+"Unlisted" = "Unlisted";
+"Public" = "Public";
+"Matching tracks on YouTube Music: %lld of %lld…" = "Matching tracks on YouTube Music: %lld of %lld…";
+"Matched %lld of %lld tracks (%lld selected)" = "Matched %lld of %lld tracks (%lld selected)";
+"Select All" = "Select All";
+"Deselect All" = "Deselect All";
+"Queued" = "Queued";
+"Not found" = "Not found";
+"Back" = "Back";
+"Create Playlist (%lld)" = "Create Playlist (%lld)";
+"Playlist Imported" = "Playlist Imported";
+"\"%@\" was created with %lld songs." = "\"%@\" was created with %lld songs.";
+"Open in Library" = "Open in Library";
+"New Playlist" = "New Playlist";
+
+// Playlist Cover Editor
+"Change Cover" = "Change Cover";
+"Change Playlist Cover" = "Change Playlist Cover";
+"Choose an image from your Mac" = "Choose an image from your Mac";
+"Choose Image…" = "Choose Image…";
+"Drag to reposition" = "Drag to reposition";
+"Zoom" = "Zoom";
+"Choose Another…" = "Choose Another…";
+"Output Size" = "Output Size";
+"Save Cover" = "Save Cover";
+"Could not open the selected image file." = "Could not open the selected image file.";
+"Failed to process image." = "Failed to process image.";
+
+// Playlist Rename & Header Tooltips
+"Rename" = "Rename";
+"Rename Playlist" = "Rename Playlist";
+"Enter a new name for this playlist." = "Enter a new name for this playlist.";
+"Could Not Rename Playlist" = "Could Not Rename Playlist";
+"Rename this playlist" = "Rename this playlist";
+"Play all tracks in this playlist" = "Play all tracks in this playlist";
+"Play this playlist right after the current song" = "Play this playlist right after the current song";
+"Add this playlist to the end of the queue" = "Add this playlist to the end of the queue";
+"Upload and crop a custom cover image for this playlist" = "Upload and crop a custom cover image for this playlist";
+"Use Apple Intelligence to refine this playlist" = "Use Apple Intelligence to refine this playlist";
+"Permanently delete this playlist" = "Permanently delete this playlist";

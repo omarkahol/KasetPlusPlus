@@ -31,14 +31,15 @@ struct DownloadedPlaylistGroup: Identifiable, Hashable {
 /// Displays locally downloaded songs for 100% offline playback.
 struct DownloadsView: View {
     var scope: DownloadsScope = .music
-    @State private var downloadManager = DownloadManager.shared
-    @State private var playlistSyncService = OfflinePlaylistSyncService.shared
-    @Environment(PlayerService.self) private var playerService
+    @State var downloadManager = DownloadManager.shared
+    @State var playlistSyncService = OfflinePlaylistSyncService.shared
+    @Environment(PlayerService.self) var playerService
     @State private var searchText = ""
     @State private var sortOption: SortOption = .dateAdded
     @State private var viewMode: ViewMode = .songs
     @State private var navigationPath = NavigationPath()
     @State private var playingVideoItem: DownloadedSong?
+    @State private var hasAttemptedAutoPlaylistSync = false
 
     enum ViewMode: String, CaseIterable, Identifiable {
         case songs
@@ -173,16 +174,58 @@ struct DownloadsView: View {
                     .padding(.bottom, 20)
 
                 if self.scope == .music {
-                    Picker(String(localized: "View"), selection: self.$viewMode) {
-                        ForEach(ViewMode.allCases) { mode in
-                            Text(mode.displayName).tag(mode)
+                    HStack(spacing: 12) {
+                        Picker(String(localized: "View"), selection: self.$viewMode) {
+                            ForEach(ViewMode.allCases) { mode in
+                                Text(mode.displayName).tag(mode)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(maxWidth: 260)
+
+                        if self.viewMode == .playlists,
+                           let client = self.playerService.ytMusicClient,
+                           NetworkMonitor.shared.isConnected,
+                           !SettingsManager.shared.isOfflineModeEnabled
+                        {
+                            Button {
+                                Task {
+                                    await self.downloadManager.syncPlaylistMemberships(using: client)
+                                }
+                            } label: {
+                                if self.downloadManager.isSyncingPlaylists {
+                                    HStack(spacing: 6) {
+                                        ProgressView()
+                                            .controlSize(.small)
+                                        Text(String(localized: "Syncing Playlists…"))
+                                    }
+                                } else {
+                                    Label(String(localized: "Sync Playlists"), systemImage: "arrow.triangle.2.circlepath")
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(self.downloadManager.isSyncingPlaylists)
+                            .help(String(localized: "Match downloaded songs with your library playlists"))
                         }
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(maxWidth: 260)
                     .padding(.horizontal, 24)
                     .padding(.bottom, 14)
+                    .task(id: self.viewMode) {
+                        guard self.viewMode == .playlists,
+                              !self.hasAttemptedAutoPlaylistSync,
+                              let client = self.playerService.ytMusicClient,
+                              NetworkMonitor.shared.isConnected,
+                              !SettingsManager.shared.isOfflineModeEnabled,
+                              self.downloadManager.downloadedSongs.contains(where: {
+                                  $0.mediaType == .audio
+                                      && ($0.playlists.isEmpty || $0.playlists.contains(where: { $0.title == "Unknown Playlist" }))
+                              })
+                        else { return }
+                        self.hasAttemptedAutoPlaylistSync = true
+                        await self.downloadManager.syncPlaylistMemberships(using: client)
+                    }
                 }
 
                 // Search Bar
@@ -217,14 +260,14 @@ struct DownloadsView: View {
                             .padding(.horizontal, 24)
                             .padding(.vertical, 32)
                     } else {
-                        ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+                        ForEach(groups) { group in
                             self.playlistGroupRow(group)
-                                .id(group.id)
-
-                            if index < groups.count - 1 {
-                                Divider()
-                                    .padding(.leading, 84)
-                            }
+                                .overlay(alignment: .bottom) {
+                                    if group.id != groups.last?.id {
+                                        Divider()
+                                            .padding(.leading, 84)
+                                    }
+                                }
                         }
                     }
                 } else {
@@ -335,7 +378,7 @@ struct DownloadsView: View {
 
     // MARK: - Row
 
-    private func downloadRow(_ item: DownloadedSong, index: Int, allItems: [DownloadedSong]) -> some View {
+    func downloadRow(_ item: DownloadedSong, index: Int, allItems: [DownloadedSong]) -> some View {
         let isCurrent = self.playerService.currentTrack?.videoId == item.videoId
         let song = item.toSong(baseDirectory: self.downloadManager.downloadsDirectory)
 
@@ -483,7 +526,7 @@ struct DownloadsView: View {
 
     // MARK: - Helpers
 
-    private var scopedSongs: [DownloadedSong] {
+    var scopedSongs: [DownloadedSong] {
         switch self.scope {
         case .music:
             self.downloadManager.downloadedSongs.filter { $0.mediaType == .audio }
@@ -575,7 +618,21 @@ private extension DownloadsView {
         var otherSongs: [DownloadedSong] = []
 
         for song in self.filteredSongs {
-            if let playlistId = song.playlistId, !playlistId.isEmpty {
+            if !song.playlists.isEmpty {
+                for ref in song.playlists {
+                    let trimmed = ref.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let displayTitle = trimmed.isEmpty ? String(localized: "Downloaded Playlist") : trimmed
+                    var existing = groupedById[ref.id] ?? PlaylistGroupAccumulator(
+                        playlistId: ref.id,
+                        title: displayTitle,
+                        songs: []
+                    )
+                    if !existing.songs.contains(where: { $0.id == song.id }) {
+                        existing.songs.append(song)
+                    }
+                    groupedById[ref.id] = existing
+                }
+            } else if let playlistId = song.playlistId, !playlistId.isEmpty {
                 let title = song.playlistTitle?.trimmingCharacters(in: .whitespacesAndNewlines)
                 let displayTitle = (title?.isEmpty == false ? title : nil) ?? String(localized: "Downloaded Playlist")
                 var existing = groupedById[playlistId] ?? PlaylistGroupAccumulator(
@@ -704,156 +761,6 @@ private extension DownloadsView {
                     }
                 }
             }
-        }
-    }
-
-    private func playlistDetailView(for group: DownloadedPlaylistGroup) -> some View {
-        // Re-resolve live songs from downloadManager so removals update the detail view immediately.
-        let liveSongs = self.liveSongs(for: group)
-        let isKeptDownloaded = group.playlistId.map { self.playlistSyncService.isPlaylistKeptDownloaded($0) } ?? false
-
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 20) {
-                    self.playlistArtwork(for: group, size: 96)
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(group.title)
-                            .font(.title.bold())
-                            .lineLimit(2)
-
-                        let count = liveSongs.count
-                        Text(String(localized: "\(count) tracks • Available Offline"))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-
-                        HStack(spacing: 10) {
-                            Button {
-                                self.playSongs(liveSongs, shuffled: false)
-                            } label: {
-                                Label(String(localized: "Play All"), systemImage: "play.fill")
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(liveSongs.isEmpty)
-
-                            Button {
-                                self.playSongs(liveSongs, shuffled: true)
-                            } label: {
-                                Label(String(localized: "Shuffle"), systemImage: "shuffle")
-                            }
-                            .buttonStyle(.bordered)
-                            .disabled(liveSongs.isEmpty)
-
-                            if let playlistId = group.playlistId {
-                                Toggle(
-                                    String(localized: "Keep Downloaded"),
-                                    isOn: Binding(
-                                        get: { self.playlistSyncService.isPlaylistKeptDownloaded(playlistId) },
-                                        set: { enabled in
-                                            if enabled {
-                                                let songs = liveSongs.map {
-                                                    $0.toSong(baseDirectory: self.downloadManager.downloadsDirectory)
-                                                }
-                                                self.playlistSyncService.enableKeepDownloaded(
-                                                    playlistId: playlistId,
-                                                    title: group.title,
-                                                    songs: songs
-                                                )
-                                            } else {
-                                                self.playlistSyncService.disableKeepDownloaded(
-                                                    playlistId: playlistId,
-                                                    removeDownloads: false
-                                                )
-                                            }
-                                        }
-                                    )
-                                )
-                                .toggleStyle(.button)
-                                .help(String(localized: "Automatically download new tracks and remove deleted ones when online"))
-                            }
-                        }
-                        .padding(.top, 4)
-
-                        if isKeptDownloaded {
-                            Text(String(localized: "Auto-sync enabled when online"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    Spacer()
-                }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 20)
-
-                if liveSongs.isEmpty {
-                    Text(String(localized: "No downloaded tracks remaining in this playlist."))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 24)
-                        .padding(.vertical, 32)
-                } else {
-                    ForEach(Array(liveSongs.enumerated()), id: \.element.id) { index, item in
-                        self.downloadRow(item, index: index, allItems: liveSongs)
-                            .id(item.id)
-
-                        if index < liveSongs.count - 1 {
-                            Divider()
-                                .padding(.leading, 72)
-                        }
-                    }
-                }
-            }
-            .padding(.vertical, 20)
-        }
-        .navigationTitle(group.title)
-    }
-
-    private func liveSongs(for group: DownloadedPlaylistGroup) -> [DownloadedSong] {
-        if group.isOtherGroup {
-            return self.scopedSongs.filter { $0.playlistId == nil && ($0.playlistTitle?.isEmpty ?? true) }
-        }
-        if let playlistId = group.playlistId {
-            return self.scopedSongs.filter { $0.playlistId == playlistId }
-        }
-        return self.scopedSongs.filter { $0.playlistTitle == group.title }
-    }
-
-    @ViewBuilder
-    private func playlistArtwork(for group: DownloadedPlaylistGroup, size: CGFloat) -> some View {
-        if let artworkPath = group.primaryArtworkPath {
-            let artworkURL = self.downloadManager.downloadsDirectory.appendingPathComponent(artworkPath)
-            CachedAsyncImage(url: artworkURL, targetSize: CGSize(width: size, height: size)) { img in
-                img.resizable().scaledToFill()
-            } placeholder: {
-                self.playlistArtworkPlaceholder(isOther: group.isOtherGroup, size: size)
-            }
-            .frame(width: size, height: size)
-            .clipShape(.rect(cornerRadius: 8))
-        } else {
-            self.playlistArtworkPlaceholder(isOther: group.isOtherGroup, size: size)
-        }
-    }
-
-    private func playlistArtworkPlaceholder(isOther: Bool, size: CGFloat) -> some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 8)
-                .fill(Color.secondary.opacity(0.15))
-                .frame(width: size, height: size)
-            Image(systemName: isOther ? "music.note" : "music.note.list")
-                .font(.system(size: size * 0.4))
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private func playSongs(_ items: [DownloadedSong], shuffled: Bool) {
-        let audioItems = items.filter { $0.mediaType == .audio }
-        guard !audioItems.isEmpty else { return }
-        var songs = audioItems.map { $0.toSong(baseDirectory: self.downloadManager.downloadsDirectory) }
-        if shuffled {
-            songs.shuffle()
-        }
-        Task {
-            await self.playerService.playQueue(songs, startingAt: 0)
         }
     }
 }

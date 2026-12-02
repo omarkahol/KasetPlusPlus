@@ -238,11 +238,12 @@ struct LyricsView: View {
             }
 
             let isOffline = self.playerService.isPlayingOfflineTrack
+            let offlineTimeMs = isOffline ? Int(self.playerService.progress * 1000) : 0
             let displayTimeMs = isOffline
-                ? self.playerService.currentTimeMs
+                ? offlineTimeMs
                 : self.playerService.currentLyricsDisplayTimeMs
             let currentLineIndex = isOffline
-                ? synced.currentLineIndex(at: self.playerService.currentTimeMs)
+                ? synced.currentLineIndex(at: offlineTimeMs)
                 : self.playerService.currentLyricsLineIndex
 
             SyncedLyricsDisplayView(
@@ -542,6 +543,14 @@ struct LyricsView: View {
                 info: info
             )
         }
+
+        guard self.lastLoadedVideoId == videoId,
+              self.playerService.currentTrack?.videoId == videoId,
+              self.translationService.isTranslationVisible,
+              self.syncedLyricsService.currentLyrics.isAvailable
+        else { return }
+
+        await self.translateCurrentLyrics(for: videoId)
     }
 
     private func explainLyrics() async {
@@ -643,10 +652,27 @@ struct LyricsView: View {
         }
 
         guard let videoId = self.playerService.currentTrack?.videoId else { return }
+        Task {
+            await self.translateCurrentLyrics(for: videoId)
+        }
+    }
+
+    private func translateCurrentLyrics(for videoId: String) async {
         let targetLanguage = self.settings.lyricsTranslationLanguage
         if self.translationService.hasCachedTranslation(for: videoId, targetLanguage: targetLanguage) {
             self.translationService.translationError = nil
             self.translationService.isTranslationVisible = true
+            return
+        }
+
+        if NetworkMonitor.shared.isConnected, !self.settings.isOfflineModeEnabled {
+            let lines = self.currentLyricLineTexts()
+            guard !lines.isEmpty else { return }
+            await self.translationService.translateLinesOnline(
+                lines,
+                videoId: videoId,
+                targetLanguage: targetLanguage
+            )
             return
         }
 

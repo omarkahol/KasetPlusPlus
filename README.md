@@ -56,6 +56,10 @@
 - **Synced Lyrics & Wider Queue**: Follow time-synced lyrics for both streamed and downloaded songs, and enjoy a roomy queue panel with smooth scrolling marquee titles.
 - **Apple Intelligence (On-Device)**: Summarize videos, explain lyrics, and create playlists using natural language—processed privately on your Mac with no external API keys.
 
+### 📥 Spotify Import & Playlist Management
+- **Import Playlists from Spotify**: Paste any public Spotify playlist link to match tracks on YouTube Music, customize the playlist title and privacy, toggle individual tracks, and import the playlist cover—no Spotify API key or OAuth required.
+- **Create, Rename & Customize Covers**: Create new playlists from scratch right from the Library or Sidebar, rename owned playlists, and upload custom playlist covers from your Mac with built-in square cropping and resizing.
+
 ---
 
 ## Installation

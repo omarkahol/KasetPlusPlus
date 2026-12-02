@@ -207,7 +207,7 @@ final class EqualizerService {
         }
     }
 
-    private func handleDefaultOutputDeviceChange() {
+    func handleDefaultOutputDeviceChange() {
         guard self.settings.isEnabled else { return }
         // Coalesce bursts (plug/unplug flapping) into a single rebind
         // after a short debounce.

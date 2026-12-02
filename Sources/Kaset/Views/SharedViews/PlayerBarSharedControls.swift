@@ -99,3 +99,41 @@ struct PlayerBarVolumeControl: View {
         }
     }
 }
+
+// MARK: - AudioOutputDevicePickerMenu
+
+/// Native macOS audio output device switcher menu using `AudioOutputDeviceManager`.
+struct AudioOutputDevicePickerMenu: View {
+    var iconSize: CGFloat = 15
+    @State private var deviceManager = AudioOutputDeviceManager.shared
+
+    var body: some View {
+        Menu {
+            if self.deviceManager.outputDevices.isEmpty {
+                Text(String(localized: "No output devices found"))
+            } else {
+                ForEach(self.deviceManager.outputDevices) { device in
+                    Button {
+                        self.deviceManager.selectDevice(device)
+                    } label: {
+                        HStack {
+                            Text(device.name)
+                            if device.isDefault {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "hifispeaker")
+                .font(.system(size: self.iconSize, weight: .regular))
+                .foregroundStyle(.primary)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(String(localized: "Audio Output Device"))
+        .accessibilityLabel(String(localized: "Audio Output Device"))
+    }
+}

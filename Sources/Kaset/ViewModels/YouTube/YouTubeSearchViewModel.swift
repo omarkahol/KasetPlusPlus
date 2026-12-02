@@ -191,6 +191,9 @@ final class YouTubeSearchViewModel {
             // A cancelled load (view went away mid-flight or a newer search
             // superseded it) is not an error; the next search owns publishing.
             if error is CancellationError {
+                if self.isCurrentSearch(request) {
+                    self.loadingState = self.results.isEmpty ? .idle : .loaded
+                }
                 return
             }
             guard self.isCurrentSearch(request), !Task.isCancelled else { return }

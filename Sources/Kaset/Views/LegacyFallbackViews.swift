@@ -284,11 +284,12 @@ struct SimpleLyricsView: View {
             switch self.syncedLyricsService.currentLyrics {
             case let .synced(synced):
                 let isOffline = self.playerService.isPlayingOfflineTrack
+                let offlineTimeMs = isOffline ? Int(self.playerService.progress * 1000) : 0
                 let displayTimeMs = isOffline
-                    ? self.playerService.currentTimeMs
+                    ? offlineTimeMs
                     : self.playerService.currentLyricsDisplayTimeMs
                 let currentLineIndex = isOffline
-                    ? synced.currentLineIndex(at: self.playerService.currentTimeMs)
+                    ? synced.currentLineIndex(at: offlineTimeMs)
                     : self.playerService.currentLyricsLineIndex
                 SyncedLyricsDisplayView(
                     lyrics: synced,

@@ -68,6 +68,7 @@ final class CoreAudioOutputDeviceBackend: AudioOutputDeviceBackend, @unchecked S
 
         return deviceIDs.compactMap { deviceID in
             guard self.hasOutputStreams(deviceID: deviceID),
+                  !self.isHiddenDevice(deviceID: deviceID),
                   let name = self.stringProperty(
                       deviceID: deviceID,
                       selector: kAudioDevicePropertyDeviceNameCFString
@@ -80,6 +81,9 @@ final class CoreAudioOutputDeviceBackend: AudioOutputDeviceBackend, @unchecked S
                 deviceID: deviceID,
                 selector: kAudioDevicePropertyDeviceUID
             ) ?? String(deviceID)
+            guard !Self.isInternalAggregateDevice(name: name, uid: uid) else {
+                return nil
+            }
             let transportType = self.uint32Property(
                 deviceID: deviceID,
                 selector: kAudioDevicePropertyTransportType
@@ -239,6 +243,15 @@ final class CoreAudioOutputDeviceBackend: AudioOutputDeviceBackend, @unchecked S
         return deviceIDs.filter { $0 != kAudioObjectUnknown }
     }
 
+    private func isHiddenDevice(deviceID: AudioDeviceID) -> Bool {
+        (self.uint32Property(deviceID: deviceID, selector: kAudioDevicePropertyIsHidden) ?? 0) != 0
+    }
+
+    static func isInternalAggregateDevice(name: String, uid: String) -> Bool {
+        name == "KasetPlus EQ Aggregate"
+            || uid.hasPrefix("com.sertacozercan.Kaset.EQ.Aggregate.")
+    }
+
     private func hasOutputStreams(deviceID: AudioDeviceID) -> Bool {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioDevicePropertyStreams,
@@ -325,15 +338,18 @@ final class AudioOutputDeviceManager {
 
     /// Switches the active output device by Core Audio `AudioDeviceID`.
     func selectDevice(id deviceID: AudioDeviceID) {
-        guard self.outputDevices.contains(where: { $0.id == deviceID }) else {
+        guard let device = self.outputDevices.first(where: { $0.id == deviceID }) else {
             self.lastError = AudioOutputDeviceError.deviceNotFound(deviceID).localizedDescription
             return
         }
+        NativeAudioPlayer.shared.setAudioOutputDevice(uid: device.uid)
+        NativeVideoPlayer.shared.setAudioOutputDevice(uid: device.uid)
         do {
             try self.backend.setDefaultOutputDevice(deviceID)
             self.lastError = nil
             self.refreshDevices()
-            self.logger.info("Switched default audio output device to \(deviceID)")
+            EqualizerService.shared.handleDefaultOutputDeviceChange()
+            self.logger.info("Switched audio output device to \(device.name) (\(deviceID))")
         } catch {
             self.lastError = error.localizedDescription
             self.logger.error("Failed to switch audio output device \(deviceID): \(error.localizedDescription)")

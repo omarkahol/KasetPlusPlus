@@ -633,6 +633,15 @@ final class SettingsManager {
         TranslationLanguageOption(code: "sv", displayName: "Svenska"),
         TranslationLanguageOption(code: "uk", displayName: "Українська"),
         TranslationLanguageOption(code: "id", displayName: "Bahasa Indonesia"),
+        TranslationLanguageOption(code: "he", displayName: "עברית"),
+        TranslationLanguageOption(code: "vi", displayName: "Tiếng Việt"),
+        TranslationLanguageOption(code: "th", displayName: "ไทย"),
+        TranslationLanguageOption(code: "el", displayName: "Ελληνικά"),
+        TranslationLanguageOption(code: "cs", displayName: "Čeština"),
+        TranslationLanguageOption(code: "da", displayName: "Dansk"),
+        TranslationLanguageOption(code: "fi", displayName: "Suomi"),
+        TranslationLanguageOption(code: "nb", displayName: "Norsk"),
+        TranslationLanguageOption(code: "ro", displayName: "Română"),
     ]
 
     /// Whether audio crossfade between tracks is enabled.

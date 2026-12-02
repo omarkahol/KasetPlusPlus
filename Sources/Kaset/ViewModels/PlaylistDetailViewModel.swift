@@ -423,6 +423,17 @@ extension PlaylistDetailViewModel {
         self.logger.info("Playlist loaded: \(loadedTrackCount) loaded tracks, total: \(totalTrackCount), hasMore: \(result.hasMore)")
         self.replaceLoadedTrackVideoIds(with: result.detail.tracks)
         self.startDeferredLikedMusicMetadataTasks(result.deferredLikedMusicMetadata)
+        if !result.detail.isAlbum {
+            let resolvedTitle = (result.detail.title == "Unknown Playlist" && self.playlist.title != "Unknown Playlist")
+                ? self.playlist.title
+                : result.detail.title
+            DownloadManager.shared.reconcilePlaylistMembership(
+                playlistId: result.detail.id,
+                playlistTitle: resolvedTitle,
+                currentTrackVideoIds: Set(result.detail.tracks.map(\.videoId)),
+                isComplete: !result.hasMore
+            )
+        }
     }
 
     private func handleInitialLoadCancellation(_ context: InitialLoadContext) {
@@ -759,6 +770,36 @@ extension PlaylistDetailViewModel {
         return await self.performRefresh()
     }
 
+    /// Renames the playlist on YouTube Music and updates the local detail state.
+    func renamePlaylist(to newTitle: String) async throws {
+        let trimmedTitle = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedTitle.isEmpty else {
+            throw YTMusicError.parseError(message: "Playlist name is required")
+        }
+
+        try await self.client.renamePlaylist(playlistId: self.playlist.id, title: trimmedTitle)
+
+        if let detail = self.playlistDetail {
+            let updatedPlaylist = Playlist(
+                id: detail.id,
+                title: trimmedTitle,
+                description: detail.description,
+                thumbnailURL: detail.thumbnailURL,
+                trackCount: detail.trackCount,
+                author: detail.author,
+                canDelete: detail.canDelete
+            )
+            self.replacePlaylistDetail(PlaylistDetail(
+                playlist: updatedPlaylist,
+                tracks: detail.tracks,
+                duration: detail.duration,
+                libraryTargetId: detail.libraryTargetId ?? self.playlist.libraryTargetId
+            ))
+        }
+
+        SongActionsHelper.invalidateLibraryResponseCaches()
+    }
+
     private func performRefresh() async -> Bool {
         self.cancelAllLiveSyncTasks()
         self.replacePlaylistDetail(nil)
@@ -803,6 +844,10 @@ extension PlaylistDetailViewModel {
         else { return }
 
         self.confirmedRemovedPlaylistSetVideoIDs.insert(setVideoId)
+        DownloadManager.shared.removePlaylistMembership(
+            videoId: removal.song.videoId,
+            playlistId: removal.detailBeforeRemoval.id
+        )
         self.finishTrackRemoval()
     }
 

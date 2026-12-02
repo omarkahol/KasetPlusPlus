@@ -298,6 +298,12 @@ protocol YTMusicClientProtocol: Sendable {
         videoIds: [String]
     ) async throws -> String
 
+    /// Uploads and sets a custom cover thumbnail on an existing playlist.
+    func setPlaylistThumbnail(playlistId: String, imageData: Data, mimeType: String) async throws
+
+    /// Renames an existing playlist.
+    func renamePlaylist(playlistId: String, title: String) async throws
+
     /// Removes a playlist from the user's library.
     func unsubscribeFromPlaylist(playlistId: String) async throws
 

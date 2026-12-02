@@ -21,6 +21,17 @@ struct HLSResolvedPlaylist: Sendable {
     let totalDuration: TimeInterval
 }
 
+// MARK: - HLSAudioTrackHint
+
+struct HLSAudioTrackHint: Sendable, Equatable {
+    let name: String
+    let language: String?
+    let isDefault: Bool
+    let isAutoSelect: Bool
+    let isOriginal: Bool
+    let isDubbed: Bool
+}
+
 // MARK: - HLSPlaylistParser
 
 enum HLSPlaylistParser {
@@ -44,6 +55,64 @@ enum HLSPlaylistParser {
         guard let endQuote = afterQuote.firstIndex(of: "\"") else { return nil }
         let uriString = String(afterQuote[..<endQuote])
         return URL(string: uriString)
+    }
+
+    /// Parses `#EXT-X-MEDIA:TYPE=AUDIO` metadata from a multivariant HLS manifest so
+    /// native playback can preserve YouTube's `"original"` / `"dubbed"` labels even when
+    /// `AVFoundation` strips them from `AVMediaSelectionOption.displayName`.
+    static func parseAudioTrackHints(from multivariantText: String) -> [HLSAudioTrackHint] {
+        var hints: [HLSAudioTrackHint] = []
+        var seenKeys: Set<String> = []
+
+        for rawLine in multivariantText.components(separatedBy: .newlines) {
+            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard line.hasPrefix("#EXT-X-MEDIA:"), line.contains("TYPE=AUDIO"), let name = Self.extractQuotedAttribute("NAME", from: line), !name.isEmpty else { continue }
+            let language = Self.extractQuotedAttribute("LANGUAGE", from: line)
+            let characteristics = Self.extractQuotedAttribute("CHARACTERISTICS", from: line) ?? ""
+            let isDefault = line.contains("DEFAULT=YES")
+            let isAutoSelect = line.contains("AUTOSELECT=YES")
+
+            let key = "\(language?.lowercased() ?? "")|\(name.lowercased())"
+            guard seenKeys.insert(key).inserted else { continue }
+
+            let isOriginal = characteristics.localizedCaseInsensitiveContains("public.original-content")
+                || Self.containsOriginalKeyword(name)
+            let isDubbed = !isOriginal && Self.containsDubbedKeyword(name)
+
+            hints.append(HLSAudioTrackHint(
+                name: name,
+                language: language,
+                isDefault: isDefault,
+                isAutoSelect: isAutoSelect,
+                isOriginal: isOriginal,
+                isDubbed: isDubbed
+            ))
+        }
+        return hints
+    }
+
+    static func containsOriginalKeyword(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        return lower.contains("original")
+            || lower.contains("originale")
+            || lower.contains("origineel")
+    }
+
+    static func containsDubbedKeyword(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        return lower.contains("dubbed")
+            || lower.contains("doppiat")
+            || lower.contains("doubl")
+            || lower.contains("dobl")
+            || lower.contains("synchron")
+    }
+
+    private static func extractQuotedAttribute(_ attribute: String, from line: String) -> String? {
+        let prefix = "\(attribute)=\""
+        guard let range = line.range(of: prefix) else { return nil }
+        let start = range.upperBound
+        guard let end = line[start...].firstIndex(of: "\"") else { return nil }
+        return String(line[start ..< end])
     }
 
     /// Parses an HLS media playlist into timed segments.
