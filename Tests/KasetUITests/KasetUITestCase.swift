@@ -121,6 +121,17 @@ class KasetUITestCase: XCTestCase {
 
     // MARK: - Launch Helpers
 
+    /// Launches and foregrounds the app's main window for reliable UI automation.
+    func launchApp() {
+        self.app.launch()
+        self.app.activate()
+        self.app.typeKey("0", modifierFlags: .command)
+        XCTAssertTrue(
+            self.app.windows.firstMatch.waitForExistence(timeout: 10),
+            "Main window should be visible before UI interactions"
+        )
+    }
+
     /// Launches the app with mock home sections.
     func launchWithMockHome(sectionCount: Int = 3, itemsPerSection: Int = 5) {
         let sections = (0 ..< sectionCount).map { sectionIndex in
@@ -145,7 +156,7 @@ class KasetUITestCase: XCTestCase {
             self.app.launchEnvironment["MOCK_HOME_SECTIONS"] = jsonString
         }
 
-        self.app.launch()
+        self.launchApp()
     }
 
     /// Launches the app with mock search results.
@@ -167,7 +178,7 @@ class KasetUITestCase: XCTestCase {
             self.app.launchEnvironment["MOCK_SEARCH_RESULTS"] = jsonString
         }
 
-        self.app.launch()
+        self.launchApp()
     }
 
     /// Launches the app with mock library playlists.
@@ -186,7 +197,7 @@ class KasetUITestCase: XCTestCase {
             self.app.launchEnvironment["MOCK_PLAYLISTS"] = jsonString
         }
 
-        self.app.launch()
+        self.launchApp()
     }
 
     /// Launches the app with a mock current track (player has something playing).
@@ -208,7 +219,7 @@ class KasetUITestCase: XCTestCase {
         self.app.launchEnvironment["MOCK_IS_PLAYING"] = isPlaying ? "true" : "false"
         self.app.launchEnvironment["MOCK_HAS_VIDEO"] = hasVideo ? "true" : "false"
 
-        self.app.launch()
+        self.launchApp()
     }
 
     /// Launches the app with a mock current track that has video available.
@@ -218,7 +229,7 @@ class KasetUITestCase: XCTestCase {
 
     /// Launches the app with default configuration (logged in, no specific mock data).
     func launchDefault() {
-        self.app.launch()
+        self.launchApp()
     }
 
     // MARK: - Wait Helpers
