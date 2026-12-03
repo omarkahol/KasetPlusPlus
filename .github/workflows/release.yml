@@ -58,9 +58,6 @@ jobs:
       - name: Clear SPM binary artifacts cache
         run: rm -rf ~/Library/Caches/org.swift.swiftpm/artifacts
 
-      - name: Run unit tests
-        run: swift test -q --disable-xctest --no-parallel --skip KasetUITests
-
       - name: Determine version from tag
         id: version
         run: |

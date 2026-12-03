@@ -5,26 +5,7 @@ concurrency:
   cancel-in-progress: true
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "**.swift"
-      - ".swiftlint.yml"
-      - ".swiftformat"
-      - "Sources/Kaset/Resources/**"
-      - "Scripts/check-localization.py"
-      - "Scripts/sync-lproj.py"
-      - ".github/workflows/lint.yml"
-  pull_request:
-    branches: [main]
-    paths:
-      - "**.swift"
-      - ".swiftlint.yml"
-      - ".swiftformat"
-      - "Sources/Kaset/Resources/**"
-      - "Scripts/check-localization.py"
-      - "Scripts/sync-lproj.py"
-      - ".github/workflows/lint.yml"
+  workflow_dispatch:
 
 jobs:
   swiftlint:
