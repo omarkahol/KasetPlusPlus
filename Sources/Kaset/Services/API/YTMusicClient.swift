@@ -992,10 +992,8 @@ final class YTMusicClient: YTMusicClientProtocol {
             || id.hasPrefix("UC")
         {
             id
-        } else if id.hasPrefix("PL") {
-            "VL\(id)"
         } else {
-            "VL\(id)"
+            InnerTubeSupport.ensureVLPrefix(id)
         }
 
         let body: [String: Any] = [
@@ -1017,11 +1015,7 @@ final class YTMusicClient: YTMusicClientProtocol {
     /// More reliable for radio playlists (RDCLAK prefix) where continuation doesn't work correctly.
     func getPlaylistAllTracks(playlistId: String) async throws -> [Song] {
         // Strip VL prefix if present since get_queue uses raw playlist ID
-        let rawPlaylistId: String = if playlistId.hasPrefix("VL") {
-            String(playlistId.dropFirst(2))
-        } else {
-            playlistId
-        }
+        let rawPlaylistId = InnerTubeSupport.stripVLPrefix(playlistId)
 
         self.logger.info("Fetching all playlist tracks via queue: \(rawPlaylistId)")
 
@@ -1485,7 +1479,7 @@ final class YTMusicClient: YTMusicClientProtocol {
             "like/removelike"
         }
 
-        _ = try await self.request(endpoint, body: body)
+        _ = try await self.request(endpoint, body: body, retry: false)
         self.logger.info("Successfully rated song \(videoId)")
 
         // Invalidate mutation-affected caches in a single pass
@@ -1506,7 +1500,7 @@ final class YTMusicClient: YTMusicClientProtocol {
             "feedbackTokens": feedbackTokens,
         ]
 
-        _ = try await self.request("feedback", body: body)
+        _ = try await self.request("feedback", body: body, retry: false)
         self.logger.info("Successfully edited library status")
 
         // Invalidate mutation-affected caches in a single pass
@@ -1520,17 +1514,17 @@ final class YTMusicClient: YTMusicClientProtocol {
         self.logger.info("Adding playlist to library: \(playlistId)")
 
         // Remove VL prefix if present for the API call
-        let cleanId = playlistId.hasPrefix("VL") ? String(playlistId.dropFirst(2)) : playlistId
+        let cleanId = InnerTubeSupport.stripVLPrefix(playlistId)
 
         let body: [String: Any] = [
             "target": ["playlistId": cleanId],
         ]
 
-        _ = try await self.request("like/like", body: body)
+        _ = try await self.request("like/like", body: body, retry: false)
         self.logger.info("Successfully added playlist \(playlistId) to library")
 
-        // Invalidate library cache so UI updates
-        self.cache.invalidate(matching: "browse:")
+        // Invalidate mutation-affected caches so UI updates
+        self.cache.invalidateMutationCaches()
     }
 
     /// Permanently deletes one of the user's own playlists.
@@ -1539,13 +1533,13 @@ final class YTMusicClient: YTMusicClientProtocol {
         self.logger.info("Deleting playlist: \(playlistId)")
 
         // Remove VL prefix if present for the API call
-        let cleanId = playlistId.hasPrefix("VL") ? String(playlistId.dropFirst(2)) : playlistId
+        let cleanId = InnerTubeSupport.stripVLPrefix(playlistId)
 
         let body: [String: Any] = [
             "playlistId": cleanId,
         ]
 
-        _ = try await self.request("playlist/delete", body: body)
+        _ = try await self.request("playlist/delete", body: body, retry: false)
         self.logger.info("Successfully deleted playlist \(playlistId)")
 
         self.cache.invalidateMutationCaches()
@@ -1594,7 +1588,7 @@ final class YTMusicClient: YTMusicClientProtocol {
             body["videoIds"] = videoIds
         }
 
-        let data = try await self.request("playlist/create", body: body)
+        let data = try await self.request("playlist/create", body: body, retry: false)
         guard let playlistId = PlaylistParser.parseCreatedPlaylistId(data) else {
             throw YTMusicError.parseError(message: "Missing playlist ID in create playlist response")
         }
@@ -1607,7 +1601,7 @@ final class YTMusicClient: YTMusicClientProtocol {
     /// Uploads a custom cover image to YouTube Music and applies it to an existing playlist.
     func setPlaylistThumbnail(playlistId: String, imageData: Data, mimeType: String) async throws {
         guard !imageData.isEmpty else { return }
-        let cleanPlaylistId = playlistId.hasPrefix("VL") ? String(playlistId.dropFirst(2)) : playlistId
+        let cleanPlaylistId = InnerTubeSupport.stripVLPrefix(playlistId)
         self.logger.info("Uploading custom thumbnail for playlist \(cleanPlaylistId, privacy: .public)")
 
         let requestAuth = try await self.transport.authProvider.buildRequestHeaders(authPolicy: .required)
@@ -1638,10 +1632,10 @@ final class YTMusicClient: YTMusicClientProtocol {
     func renamePlaylist(playlistId: String, title: String) async throws {
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedTitle.isEmpty else {
-            throw YTMusicError.parseError(message: "Playlist name is required")
+            throw YTMusicError.invalidInput("Playlist name is required")
         }
 
-        let cleanPlaylistId = playlistId.hasPrefix("VL") ? String(playlistId.dropFirst(2)) : playlistId
+        let cleanPlaylistId = InnerTubeSupport.stripVLPrefix(playlistId)
         self.logger.info("Renaming playlist \(cleanPlaylistId, privacy: .public) to '\(trimmedTitle, privacy: .public)'")
 
         let body: [String: Any] = [
@@ -1652,7 +1646,7 @@ final class YTMusicClient: YTMusicClientProtocol {
             ]],
         ]
 
-        _ = try await self.request("browse/edit_playlist", body: body)
+        _ = try await self.request("browse/edit_playlist", body: body, retry: false)
         self.logger.info("Successfully renamed playlist \(cleanPlaylistId, privacy: .public)")
         self.cache.invalidateMutationCaches()
     }
@@ -1784,7 +1778,7 @@ final class YTMusicClient: YTMusicClientProtocol {
         blobId: String,
         context: [String: Any]
     ) -> [String: Any] {
-        let cleanPlaylistId = playlistId.hasPrefix("VL") ? String(playlistId.dropFirst(2)) : playlistId
+        let cleanPlaylistId = InnerTubeSupport.stripVLPrefix(playlistId)
         return [
             "context": context,
             "playlistId": cleanPlaylistId,
@@ -1838,7 +1832,7 @@ final class YTMusicClient: YTMusicClientProtocol {
     func addSongToPlaylist(videoId: String, playlistId: String, allowDuplicate _: Bool = false) async throws {
         self.logger.info("Adding song \(videoId) to playlist \(playlistId)")
 
-        let cleanPlaylistId = playlistId.hasPrefix("VL") ? String(playlistId.dropFirst(2)) : playlistId
+        let cleanPlaylistId = InnerTubeSupport.stripVLPrefix(playlistId)
         let body: [String: Any] = [
             "playlistId": cleanPlaylistId,
             "actions": [[
@@ -1847,7 +1841,7 @@ final class YTMusicClient: YTMusicClientProtocol {
             ]],
         ]
 
-        _ = try await self.request("browse/edit_playlist", body: body)
+        _ = try await self.request("browse/edit_playlist", body: body, retry: false)
         self.logger.info("Successfully added song \(videoId) to playlist \(playlistId)")
 
         self.cache.invalidateMutationCaches()
@@ -1863,7 +1857,7 @@ final class YTMusicClient: YTMusicClientProtocol {
     func removeSongFromPlaylist(videoId: String, setVideoId: String, playlistId: String) async throws {
         self.logger.info("Removing song \(videoId) from playlist \(playlistId)")
 
-        let cleanPlaylistId = playlistId.hasPrefix("VL") ? String(playlistId.dropFirst(2)) : playlistId
+        let cleanPlaylistId = InnerTubeSupport.stripVLPrefix(playlistId)
         let body: [String: Any] = [
             "playlistId": cleanPlaylistId,
             "actions": [[
@@ -1873,7 +1867,7 @@ final class YTMusicClient: YTMusicClientProtocol {
             ]],
         ]
 
-        _ = try await self.request("browse/edit_playlist", body: body)
+        _ = try await self.request("browse/edit_playlist", body: body, retry: false)
         self.logger.info("Successfully removed song \(videoId) from playlist \(playlistId)")
 
         self.cache.invalidateMutationCaches()
@@ -1886,13 +1880,13 @@ final class YTMusicClient: YTMusicClientProtocol {
         self.logger.info("Removing playlist from library: \(playlistId)")
 
         // Remove VL prefix if present for the API call
-        let cleanId = playlistId.hasPrefix("VL") ? String(playlistId.dropFirst(2)) : playlistId
+        let cleanId = InnerTubeSupport.stripVLPrefix(playlistId)
 
         let body: [String: Any] = [
             "target": ["playlistId": cleanId],
         ]
 
-        _ = try await self.request("like/removelike", body: body)
+        _ = try await self.request("like/removelike", body: body, retry: false)
         self.logger.info("Successfully removed playlist \(playlistId) from library")
 
         // Invalidate library cache so UI updates
@@ -1942,7 +1936,7 @@ final class YTMusicClient: YTMusicClientProtocol {
             "target": ["playlistId": playlistId],
         ]
 
-        _ = try await self.request("like/like", body: body)
+        _ = try await self.request("like/like", body: body, retry: false)
         self.logger.info("Successfully subscribed to podcast \(showId)")
 
         // Invalidate library cache so UI updates
@@ -1963,7 +1957,7 @@ final class YTMusicClient: YTMusicClientProtocol {
         ]
 
         self.logger.debug("Calling like/removelike with playlistId=\(playlistId)")
-        _ = try await self.request("like/removelike", body: body)
+        _ = try await self.request("like/removelike", body: body, retry: false)
         self.logger.info("Successfully unsubscribed from podcast \(showId)")
 
         // Invalidate library cache so UI updates
@@ -1980,7 +1974,7 @@ final class YTMusicClient: YTMusicClientProtocol {
             "channelIds": [channelId],
         ]
 
-        _ = try await self.request("subscription/subscribe", body: body)
+        _ = try await self.request("subscription/subscribe", body: body, retry: false)
         self.logger.info("Successfully subscribed to artist \(channelId)")
 
         // Invalidate artist cache so UI updates
@@ -1997,7 +1991,7 @@ final class YTMusicClient: YTMusicClientProtocol {
             "channelIds": [channelId],
         ]
 
-        _ = try await self.request("subscription/unsubscribe", body: body)
+        _ = try await self.request("subscription/unsubscribe", body: body, retry: false)
         self.logger.info("Successfully unsubscribed from artist \(channelId)")
 
         // Invalidate artist cache so UI updates
@@ -2025,12 +2019,11 @@ final class YTMusicClient: YTMusicClientProtocol {
     }
 
     private func cacheScope(authenticated: Bool) -> String {
-        guard authenticated else { return "guest" }
-        if let accountScope = self.accountScopeProvider?(), !accountScope.isEmpty {
-            return accountScope
-        }
-        let brandId = self.brandIdProvider?() ?? ""
-        return brandId.isEmpty ? "primary" : brandId
+        InnerTubeSupport.cacheScope(
+            authenticated: authenticated,
+            brandId: self.brandIdProvider?(),
+            explicitScope: self.accountScopeProvider?()
+        )
     }
 
     private static let authRequiredBrowseIds: Set<String> = [
@@ -2073,6 +2066,7 @@ final class YTMusicClient: YTMusicClientProtocol {
         _ endpoint: String,
         body: [String: Any],
         ttl: TimeInterval? = nil,
+        retry: Bool = true,
         bypassCache: Bool = false,
         authPolicy explicitAuthPolicy: InnerTubeAuthPolicy? = nil,
         allowGuestAuthentication: Bool = false
@@ -2083,7 +2077,7 @@ final class YTMusicClient: YTMusicClientProtocol {
             body: body,
             cache: self.cache,
             ttl: ttl,
-            retry: true,
+            retry: retry,
             bypassCache: bypassCache,
             authPolicy: authPolicy,
             allowGuestAuthentication: allowGuestAuthentication,

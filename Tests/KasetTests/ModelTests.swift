@@ -156,6 +156,31 @@ struct ModelTests {
         #expect(set.count == 1)
     }
 
+    @Test("Song equality includes metadata fields for enrichment")
+    func songEqualityIncludesMetadata() {
+        let base = Song(
+            id: "vid1",
+            title: "Original Title",
+            artists: [Artist(id: "a1", name: "Artist 1")],
+            album: nil,
+            duration: 180,
+            thumbnailURL: URL(string: "https://example.com/1.jpg"),
+            videoId: "vid1",
+            likeStatus: .indifferent
+        )
+
+        let enriched = base.replacingDisplayMetadata(
+            title: "Enriched Title",
+            artists: [Artist(id: "a1", name: "Artist 1")],
+            thumbnailURL: URL(string: "https://example.com/2.jpg")
+        )
+        #expect(base != enriched)
+
+        var liked = base
+        liked.likeStatus = .like
+        #expect(base != liked)
+    }
+
     // MARK: - Playlist Tests
 
     @Test(

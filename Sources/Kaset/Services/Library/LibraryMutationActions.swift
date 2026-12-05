@@ -22,16 +22,6 @@ final class LibraryMutationService {
         let task: Task<Void, Error>
     }
 
-    private struct PendingAlbumMutation {
-        let owner: AlbumMutationOwner
-        let task: Task<Void, Error>
-    }
-
-    private struct PendingPlaylistMutation {
-        let owner: PlaylistMutationOwner
-        let task: Task<Void, Error>
-    }
-
     private struct PendingArtistReconciliation {
         let task: Task<Void, Never>
     }
@@ -41,32 +31,120 @@ final class LibraryMutationService {
         case value(Value)
     }
 
-    private enum PlaylistMutationOwner: Hashable {
-        case viewModel(ObjectIdentifier)
-        case unscoped
-    }
+    /// Tracks per-entity serialized mutations scoped to an optional `LibraryViewModel` owner.
+    @MainActor
+    private final class ScopedMutationTracker {
+        enum Owner: Hashable {
+            case viewModel(ObjectIdentifier)
+            case unscoped
 
-    private struct PlaylistMutationContext {
-        let owner: PlaylistMutationOwner
-        let generation: UInt64
-    }
+            init(libraryViewModel: LibraryViewModel?) {
+                if let libraryViewModel {
+                    self = .viewModel(ObjectIdentifier(libraryViewModel))
+                } else {
+                    self = .unscoped
+                }
+            }
+        }
 
-    private struct PlaylistMutationKey: Hashable {
-        let identity: String
-    }
+        struct Context {
+            let owner: Owner
+            let generation: UInt64
+        }
 
-    private enum AlbumMutationOwner: Hashable {
-        case viewModel(ObjectIdentifier)
-        case unscoped
-    }
+        private struct PendingMutation {
+            let owner: Owner
+            let task: Task<Void, Error>
+        }
 
-    private struct AlbumMutationKey: Hashable {
-        let identity: String
-    }
+        private var pending: [UUID: PendingMutation] = [:]
+        private var latestIDs: [String: UUID] = [:]
+        private var generations: [Owner: UInt64] = [:]
 
-    private struct AlbumMutationContext {
-        let owner: AlbumMutationOwner
-        let generation: UInt64
+        var pendingTasks: [Task<Void, Error>] {
+            self.pending.values.map(\.task)
+        }
+
+        func cancelPending(for libraryViewModel: LibraryViewModel?) {
+            let owner = Owner(libraryViewModel: libraryViewModel)
+            self.generations[owner, default: 0] &+= 1
+            let matchingIDs = self.pending.compactMap { id, mutation in
+                mutation.owner == owner ? id : nil
+            }
+            let tasks = matchingIDs.compactMap { self.pending[$0]?.task }
+            for task in tasks {
+                task.cancel()
+            }
+        }
+
+        func cancelAll() {
+            let owners = Set(self.generations.keys)
+                .union(self.pending.values.map(\.owner))
+                .union([.unscoped])
+            for owner in owners {
+                self.generations[owner, default: 0] &+= 1
+            }
+
+            let tasks = self.pending.values.map(\.task)
+            self.pending.removeAll()
+            self.latestIDs.removeAll()
+            for task in tasks {
+                task.cancel()
+            }
+        }
+
+        func checkIsCurrent(_ context: Context) throws {
+            try self.checkIsCurrent(context.generation, owner: context.owner)
+        }
+
+        func checkIsCurrent(_ generation: UInt64, owner: Owner) throws {
+            try Task.checkCancellation()
+            guard generation == self.generations[owner, default: 0] else {
+                throw CancellationError()
+            }
+        }
+
+        func isCurrent(_ context: Context) -> Bool {
+            !Task.isCancelled
+                && context.generation == self.generations[context.owner, default: 0]
+        }
+
+        func enqueue(
+            identity: String,
+            libraryViewModel: LibraryViewModel?,
+            checkAccountBoundary: @MainActor @escaping () throws -> Void,
+            operation: @MainActor @escaping (Context) async throws -> Void
+        ) async throws {
+            let owner = Owner(libraryViewModel: libraryViewModel)
+            try checkAccountBoundary()
+            let previousTask = self.latestIDs[identity]
+                .flatMap { self.pending[$0]?.task }
+            let operationID = UUID()
+            let generation = self.generations[owner, default: 0]
+            let task = Task { @MainActor in
+                if let previousTask {
+                    _ = try? await previousTask.value
+                }
+                try checkAccountBoundary()
+                try self.checkIsCurrent(generation, owner: owner)
+                try await operation(Context(owner: owner, generation: generation))
+            }
+
+            self.pending[operationID] = PendingMutation(owner: owner, task: task)
+            self.latestIDs[identity] = operationID
+            defer {
+                self.pending.removeValue(forKey: operationID)
+                if self.latestIDs[identity] == operationID {
+                    self.latestIDs.removeValue(forKey: identity)
+                }
+            }
+
+            try await withTaskCancellationHandler {
+                try await task.value
+            } onCancel: {
+                task.cancel()
+            }
+        }
     }
 
     private struct AlbumMutationRequest {
@@ -83,12 +161,8 @@ final class LibraryMutationService {
     private var artistReconciliationTasks: [String: PendingArtistReconciliation] = [:]
     private var latestArtistReconciliationIDs: [String: String] = [:]
     private var pendingPlaylistDeletions: [PlaylistDeletionKey: PendingPlaylistDeletion] = [:]
-    private var pendingPlaylistMutations: [UUID: PendingPlaylistMutation] = [:]
-    private var latestPlaylistMutationIDs: [PlaylistMutationKey: UUID] = [:]
-    private var playlistMutationGenerations: [PlaylistMutationOwner: UInt64] = [:]
-    private var pendingAlbumMutations: [UUID: PendingAlbumMutation] = [:]
-    private var latestAlbumMutationIDs: [AlbumMutationKey: UUID] = [:]
-    private var albumMutationGenerations: [AlbumMutationOwner: UInt64] = [:]
+    private let playlistMutationTracker = ScopedMutationTracker()
+    private let albumMutationTracker = ScopedMutationTracker()
     private var accountBoundaryGeneration: UInt64 = 0
     private var accountBoundaryDepth: Int = 0
     private var pendingAccountBoundaryMutations: [UUID: Task<Void, Error>] = [:]
@@ -96,8 +170,8 @@ final class LibraryMutationService {
 
     func beginAccountBoundary() {
         self.accountBoundaryDepth += 1
-        let throwingTasks = self.pendingPlaylistMutations.values.map(\.task)
-            + self.pendingAlbumMutations.values.map(\.task)
+        let throwingTasks = self.playlistMutationTracker.pendingTasks
+            + self.albumMutationTracker.pendingTasks
             + self.pendingPlaylistDeletions.values.map(\.task)
             + Array(self.pendingAccountBoundaryMutations.values)
         let nonthrowingTasks = self.artistReconciliationTasks.values.map(\.task)
@@ -149,31 +223,11 @@ final class LibraryMutationService {
     }
 
     func cancelPendingPlaylistMutations(for libraryViewModel: LibraryViewModel?) {
-        let owner = self.playlistMutationOwner(for: libraryViewModel)
-        self.playlistMutationGenerations[owner, default: 0] &+= 1
-        let matchingIDs = self.pendingPlaylistMutations.compactMap { id, mutation in
-            mutation.owner == owner ? id : nil
-        }
-        let tasks = matchingIDs.compactMap { self.pendingPlaylistMutations[$0]?.task }
-        for task in tasks {
-            task.cancel()
-        }
+        self.playlistMutationTracker.cancelPending(for: libraryViewModel)
     }
 
     func cancelAllPendingPlaylistMutations() {
-        let owners = Set(self.playlistMutationGenerations.keys)
-            .union(self.pendingPlaylistMutations.values.map(\.owner))
-            .union([.unscoped])
-        for owner in owners {
-            self.playlistMutationGenerations[owner, default: 0] &+= 1
-        }
-
-        let tasks = self.pendingPlaylistMutations.values.map(\.task)
-        self.pendingPlaylistMutations.removeAll()
-        self.latestPlaylistMutationIDs.removeAll()
-        for task in tasks {
-            task.cancel()
-        }
+        self.playlistMutationTracker.cancelAll()
     }
 
     private func cancelAllPendingPlaylistDeletions() {
@@ -258,31 +312,11 @@ final class LibraryMutationService {
     }
 
     func cancelPendingAlbumMutations(for libraryViewModel: LibraryViewModel?) {
-        let owner = self.albumMutationOwner(for: libraryViewModel)
-        self.albumMutationGenerations[owner, default: 0] &+= 1
-        let matchingIDs = self.pendingAlbumMutations.compactMap { id, mutation in
-            mutation.owner == owner ? id : nil
-        }
-        let tasks = matchingIDs.compactMap { self.pendingAlbumMutations[$0]?.task }
-        for task in tasks {
-            task.cancel()
-        }
+        self.albumMutationTracker.cancelPending(for: libraryViewModel)
     }
 
     func cancelAllPendingAlbumMutations() {
-        let owners = Set(self.albumMutationGenerations.keys)
-            .union(self.pendingAlbumMutations.values.map(\.owner))
-            .union([.unscoped])
-        for owner in owners {
-            self.albumMutationGenerations[owner, default: 0] &+= 1
-        }
-
-        let tasks = self.pendingAlbumMutations.values.map(\.task)
-        self.pendingAlbumMutations.removeAll()
-        self.latestAlbumMutationIDs.removeAll()
-        for task in tasks {
-            task.cancel()
-        }
+        self.albumMutationTracker.cancelAll()
     }
 
     /// Adds a song to a playlist.
@@ -381,19 +415,19 @@ final class LibraryMutationService {
             libraryViewModel: libraryViewModel
         ) { context in
             do {
-                try self.checkPlaylistMutationIsCurrent(context.generation, owner: context.owner)
+                try self.playlistMutationTracker.checkIsCurrent(context)
                 try await client.subscribeToPlaylist(playlistId: playlist.id)
-                try self.checkPlaylistMutationIsCurrent(context.generation, owner: context.owner)
+                try self.playlistMutationTracker.checkIsCurrent(context)
                 self.invalidateResponseCaches()
                 LibraryMutationBroadcaster.shared.playlistAdded(playlist)
                 onMutationApplied()
 
                 // Library browse responses can lag briefly behind a successful add.
                 try await Task.sleep(for: reconciliationDelay)
-                try self.checkPlaylistMutationIsCurrent(context.generation, owner: context.owner)
+                try self.playlistMutationTracker.checkIsCurrent(context)
                 let reconciled = await LibraryMutationBroadcaster.shared.reconcileAddedPlaylist(
                     playlist,
-                    whileValid: { self.isPlaylistMutationCurrent(context) }
+                    whileValid: { self.playlistMutationTracker.isCurrent(context) }
                 )
                 guard reconciled else { throw CancellationError() }
                 self.invalidateResponseCaches()
@@ -401,7 +435,7 @@ final class LibraryMutationService {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                guard self.isPlaylistMutationCurrent(context) else { throw CancellationError() }
+                guard self.playlistMutationTracker.isCurrent(context) else { throw CancellationError() }
                 DiagnosticsLogger.api.error("Failed to add playlist to library: \(error.localizedDescription)")
                 throw error
             }
@@ -421,9 +455,9 @@ final class LibraryMutationService {
             libraryViewModel: libraryViewModel
         ) { context in
             do {
-                try self.checkPlaylistMutationIsCurrent(context.generation, owner: context.owner)
+                try self.playlistMutationTracker.checkIsCurrent(context)
                 try await client.unsubscribeFromPlaylist(playlistId: playlist.id)
-                try self.checkPlaylistMutationIsCurrent(context.generation, owner: context.owner)
+                try self.playlistMutationTracker.checkIsCurrent(context)
                 self.invalidateResponseCaches()
                 libraryViewModel?.markNeedsReloadOnActivation()
                 LibraryMutationBroadcaster.shared.playlistRemoved(playlistId: playlist.id)
@@ -431,10 +465,10 @@ final class LibraryMutationService {
 
                 // Library browse responses can lag briefly behind a successful removal.
                 try await Task.sleep(for: reconciliationDelay)
-                try self.checkPlaylistMutationIsCurrent(context.generation, owner: context.owner)
+                try self.playlistMutationTracker.checkIsCurrent(context)
                 let reconciled = await LibraryMutationBroadcaster.shared.reconcileRemovedPlaylist(
                     playlistId: playlist.id,
-                    whileValid: { self.isPlaylistMutationCurrent(context) }
+                    whileValid: { self.playlistMutationTracker.isCurrent(context) }
                 )
                 guard reconciled else { throw CancellationError() }
                 self.invalidateResponseCaches()
@@ -442,7 +476,7 @@ final class LibraryMutationService {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                guard self.isPlaylistMutationCurrent(context) else { throw CancellationError() }
+                guard self.playlistMutationTracker.isCurrent(context) else { throw CancellationError() }
                 DiagnosticsLogger.api.error("Failed to remove playlist from library: \(error.localizedDescription)")
                 throw error
             }
@@ -452,64 +486,15 @@ final class LibraryMutationService {
     private func enqueuePlaylistMutation(
         playlistId: String,
         libraryViewModel: LibraryViewModel?,
-        operation: @MainActor @escaping (PlaylistMutationContext) async throws -> Void
+        operation: @MainActor @escaping (ScopedMutationTracker.Context) async throws -> Void
     ) async throws {
-        let owner = self.playlistMutationOwner(for: libraryViewModel)
         let boundaryGeneration = self.accountBoundaryGeneration
-        try self.checkAccountBoundary(boundaryGeneration)
-        let key = PlaylistMutationKey(
-            identity: LibraryContentIdentity.playlistKey(for: playlistId)
+        try await self.playlistMutationTracker.enqueue(
+            identity: LibraryContentIdentity.playlistKey(for: playlistId),
+            libraryViewModel: libraryViewModel,
+            checkAccountBoundary: { try self.checkAccountBoundary(boundaryGeneration) },
+            operation: operation
         )
-        let previousTask = self.latestPlaylistMutationIDs[key]
-            .flatMap { self.pendingPlaylistMutations[$0]?.task }
-        let operationID = UUID()
-        let generation = self.playlistMutationGenerations[owner, default: 0]
-        let task = Task { @MainActor in
-            if let previousTask {
-                _ = try? await previousTask.value
-            }
-            try self.checkAccountBoundary(boundaryGeneration)
-            try self.checkPlaylistMutationIsCurrent(generation, owner: owner)
-            try await operation(PlaylistMutationContext(owner: owner, generation: generation))
-        }
-
-        self.pendingPlaylistMutations[operationID] = PendingPlaylistMutation(
-            owner: owner,
-            task: task
-        )
-        self.latestPlaylistMutationIDs[key] = operationID
-        defer {
-            self.pendingPlaylistMutations.removeValue(forKey: operationID)
-            if self.latestPlaylistMutationIDs[key] == operationID {
-                self.latestPlaylistMutationIDs.removeValue(forKey: key)
-            }
-        }
-
-        try await withTaskCancellationHandler {
-            try await task.value
-        } onCancel: {
-            task.cancel()
-        }
-    }
-
-    private func checkPlaylistMutationIsCurrent(
-        _ generation: UInt64,
-        owner: PlaylistMutationOwner
-    ) throws {
-        try Task.checkCancellation()
-        guard generation == self.playlistMutationGenerations[owner, default: 0] else {
-            throw CancellationError()
-        }
-    }
-
-    private func isPlaylistMutationCurrent(_ context: PlaylistMutationContext) -> Bool {
-        !Task.isCancelled
-            && context.generation == self.playlistMutationGenerations[context.owner, default: 0]
-    }
-
-    private func playlistMutationOwner(for libraryViewModel: LibraryViewModel?) -> PlaylistMutationOwner {
-        guard let libraryViewModel else { return .unscoped }
-        return .viewModel(ObjectIdentifier(libraryViewModel))
     }
 
     /// Adds an album to the library using its OLAK playlist target.
@@ -540,12 +525,12 @@ final class LibraryMutationService {
 
     private func performAddAlbumToLibrary(
         _ request: AlbumMutationRequest,
-        context: AlbumMutationContext
+        context: ScopedMutationTracker.Context
     ) async throws {
         do {
-            try self.checkAlbumMutationIsCurrent(context.generation, owner: context.owner)
+            try self.albumMutationTracker.checkIsCurrent(context)
             try await request.client.subscribeToPlaylist(playlistId: request.targetPlaylistId)
-            try self.checkAlbumMutationIsCurrent(context.generation, owner: context.owner)
+            try self.albumMutationTracker.checkIsCurrent(context)
             let libraryAlbum = Album(
                 id: request.album.id,
                 title: request.album.title,
@@ -561,10 +546,10 @@ final class LibraryMutationService {
             request.onMutationApplied()
 
             try await Task.sleep(for: request.reconciliationDelay)
-            try self.checkAlbumMutationIsCurrent(context.generation, owner: context.owner)
+            try self.albumMutationTracker.checkIsCurrent(context)
             let reconciled = await LibraryMutationBroadcaster.shared.reconcileAddedAlbum(
                 libraryAlbum,
-                whileValid: { self.isAlbumMutationCurrent(context) }
+                whileValid: { self.albumMutationTracker.isCurrent(context) }
             )
             guard reconciled else { throw CancellationError() }
             self.invalidateResponseCaches()
@@ -572,7 +557,7 @@ final class LibraryMutationService {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            guard self.isAlbumMutationCurrent(context) else { throw CancellationError() }
+            guard self.albumMutationTracker.isCurrent(context) else { throw CancellationError() }
             DiagnosticsLogger.api.error("Failed to add album to library: \(error.localizedDescription)")
             throw error
         }
@@ -606,12 +591,12 @@ final class LibraryMutationService {
 
     private func performRemoveAlbumFromLibrary(
         _ request: AlbumMutationRequest,
-        context: AlbumMutationContext
+        context: ScopedMutationTracker.Context
     ) async throws {
         do {
-            try self.checkAlbumMutationIsCurrent(context.generation, owner: context.owner)
+            try self.albumMutationTracker.checkIsCurrent(context)
             try await request.client.unsubscribeFromPlaylist(playlistId: request.targetPlaylistId)
-            try self.checkAlbumMutationIsCurrent(context.generation, owner: context.owner)
+            try self.albumMutationTracker.checkIsCurrent(context)
             self.invalidateResponseCaches()
             request.libraryViewModel?.markNeedsReloadOnActivation()
             LibraryMutationBroadcaster.shared.albumRemoved(
@@ -621,11 +606,11 @@ final class LibraryMutationService {
             request.onMutationApplied()
 
             try await Task.sleep(for: request.reconciliationDelay)
-            try self.checkAlbumMutationIsCurrent(context.generation, owner: context.owner)
+            try self.albumMutationTracker.checkIsCurrent(context)
             let reconciled = await LibraryMutationBroadcaster.shared.reconcileRemovedAlbum(
                 albumId: request.album.id,
                 targetPlaylistId: request.targetPlaylistId,
-                whileValid: { self.isAlbumMutationCurrent(context) }
+                whileValid: { self.albumMutationTracker.isCurrent(context) }
             )
             guard reconciled else { throw CancellationError() }
             self.invalidateResponseCaches()
@@ -633,7 +618,7 @@ final class LibraryMutationService {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            guard self.isAlbumMutationCurrent(context) else { throw CancellationError() }
+            guard self.albumMutationTracker.isCurrent(context) else { throw CancellationError() }
             DiagnosticsLogger.api.error("Failed to remove album from library: \(error.localizedDescription)")
             throw error
         }
@@ -643,66 +628,19 @@ final class LibraryMutationService {
         albumId: String,
         targetPlaylistId: String,
         libraryViewModel: LibraryViewModel?,
-        operation: @MainActor @escaping (AlbumMutationContext) async throws -> Void
+        operation: @MainActor @escaping (ScopedMutationTracker.Context) async throws -> Void
     ) async throws {
         let identity = LibraryContentIdentity.albumKey(
             albumId: albumId,
             targetPlaylistId: targetPlaylistId
         )
-        let owner = self.albumMutationOwner(for: libraryViewModel)
         let boundaryGeneration = self.accountBoundaryGeneration
-        try self.checkAccountBoundary(boundaryGeneration)
-        let key = AlbumMutationKey(identity: identity)
-        let previousTask = self.latestAlbumMutationIDs[key]
-            .flatMap { self.pendingAlbumMutations[$0]?.task }
-        let mutationId = UUID()
-        let mutationGeneration = self.albumMutationGenerations[owner, default: 0]
-        let task = Task { @MainActor in
-            if let previousTask {
-                _ = try? await previousTask.value
-            }
-            try self.checkAccountBoundary(boundaryGeneration)
-            try self.checkAlbumMutationIsCurrent(mutationGeneration, owner: owner)
-            try await operation(AlbumMutationContext(owner: owner, generation: mutationGeneration))
-        }
-
-        self.pendingAlbumMutations[mutationId] = PendingAlbumMutation(
-            owner: owner,
-            task: task
+        try await self.albumMutationTracker.enqueue(
+            identity: identity,
+            libraryViewModel: libraryViewModel,
+            checkAccountBoundary: { try self.checkAccountBoundary(boundaryGeneration) },
+            operation: operation
         )
-        self.latestAlbumMutationIDs[key] = mutationId
-        defer {
-            self.pendingAlbumMutations.removeValue(forKey: mutationId)
-            if self.latestAlbumMutationIDs[key] == mutationId {
-                self.latestAlbumMutationIDs.removeValue(forKey: key)
-            }
-        }
-
-        try await withTaskCancellationHandler {
-            try await task.value
-        } onCancel: {
-            task.cancel()
-        }
-    }
-
-    private func checkAlbumMutationIsCurrent(
-        _ generation: UInt64,
-        owner: AlbumMutationOwner
-    ) throws {
-        try Task.checkCancellation()
-        guard generation == self.albumMutationGenerations[owner, default: 0] else {
-            throw CancellationError()
-        }
-    }
-
-    private func isAlbumMutationCurrent(_ context: AlbumMutationContext) -> Bool {
-        !Task.isCancelled
-            && context.generation == self.albumMutationGenerations[context.owner, default: 0]
-    }
-
-    private func albumMutationOwner(for libraryViewModel: LibraryViewModel?) -> AlbumMutationOwner {
-        guard let libraryViewModel else { return .unscoped }
-        return .viewModel(ObjectIdentifier(libraryViewModel))
     }
 
     /// Permanently deletes a playlist owned by the user.

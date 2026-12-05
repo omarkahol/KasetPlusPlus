@@ -538,13 +538,13 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
     func getPlaylist(playlistId: String) async throws -> YouTubePlaylistDetail {
         self.logger.info("Fetching YouTube playlist page")
 
-        let browseId = playlistId.hasPrefix("VL") ? playlistId : "VL\(playlistId)"
+        let browseId = InnerTubeSupport.ensureVLPrefix(playlistId)
         let data = try await self.request(
             "browse",
             body: ["browseId": browseId],
             ttl: APICache.TTL.playlist
         )
-        let id = playlistId.hasPrefix("VL") ? String(playlistId.dropFirst(2)) : playlistId
+        let id = InnerTubeSupport.stripVLPrefix(playlistId)
         return try await InnerTubeTransport.parseOffMain(data) { raw in
             YouTubePlaylistPageParser.parse(raw, playlistId: id)
         }
@@ -901,16 +901,13 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
     }
 
     private func cacheScope(authenticated: Bool) -> String {
-        guard authenticated else { return "guest" }
-        let brandId = self.brandIdProvider?() ?? ""
         let scopeIdentity = self.accountCacheIdentityProvider?().flatMap { $0.isEmpty ? nil : $0 }
             ?? Self.pendingAccountScope
-        return Self.cacheScope(accountIdentity: scopeIdentity, brandId: brandId)
-    }
-
-    private static func cacheScope(accountIdentity: String, brandId: String) -> String {
-        let brand = brandId.isEmpty ? "primary" : brandId
-        return "account=\(accountIdentity);brand=\(brand)"
+        return InnerTubeSupport.cacheScope(
+            authenticated: authenticated,
+            brandId: self.brandIdProvider?(),
+            accountIdentity: scopeIdentity
+        )
     }
 
     /// Stable account identity used to scope cache keys before the real account
@@ -935,17 +932,10 @@ final class YouTubeClient: YouTubeClientProtocol { // swiftlint:disable:this typ
         authenticated: Bool
     ) -> String? {
         guard ttl != nil else { return nil }
-        if !authenticated {
-            return APICache.stableCacheKey(endpoint: endpoint, body: body, brandId: "guest")
-        }
-
-        let brandId = self.brandIdProvider?() ?? ""
-        let scopeIdentity = self.accountCacheIdentityProvider?().flatMap { $0.isEmpty ? nil : $0 }
-            ?? Self.pendingAccountScope
         return APICache.stableCacheKey(
             endpoint: endpoint,
             body: body,
-            brandId: Self.cacheScope(accountIdentity: scopeIdentity, brandId: brandId)
+            brandId: self.cacheScope(authenticated: authenticated)
         )
     }
 
