@@ -19,8 +19,11 @@
 	<!-- Required by Sparkle's sandboxed installer launcher/status services. -->
 	<key>com.apple.security.temporary-exception.mach-lookup.global-name</key>
 	<array>
-		<string>com.sertacozercan.Kaset-spks</string>
-		<string>com.sertacozercan.Kaset-spki</string>
+		<string>com.sertacozercan.KasetPlus-spks</string>
+		<string>com.sertacozercan.KasetPlus-spki</string>
 	</array>
+	<!-- Note: com.apple.developer.ubiquity-kvstore-identifier is omitted here because
+	     CLI/ad-hoc/Developer ID builds without an embedded provisioning profile will
+	     be killed by AMFI at launch if restricted iCloud entitlements are present. -->
 </dict>
 </plist>

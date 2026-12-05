@@ -1,6 +1,5 @@
 import ApplicationServices
 import CoreAudio
-import CoreGraphics
 import Darwin
 import Foundation
 
@@ -119,24 +118,12 @@ final class ProcessTapHelper {
             return .success(()) // already running
         }
 
-        // Final guard on the *Screen Recording / System Audio Recording*
-        // TCC permission — this is what Core Audio process taps actually
-        // require, despite the dialog text mentioning audio capture.
-        // `EqualizerService` owns the first-use prompt so automatic retries
-        // and device-change rebinds do not keep reopening System Settings.
-        // This preflight still protects us if macOS reports the permission
-        // as unavailable after that request path.
-        //
-        // When permission is missing the tap APIs return `noErr` but feed
-        // us only zeros while still installing the mute on WebKit, which
-        // would silence the player without us noticing. Bailing here keeps
-        // WebKit untouched.
-        if !CGPreflightScreenCaptureAccess() {
-            Self.logger.warning(
-                "screen / system-audio recording permission missing — not creating tap"
-            )
-            return .failure(.permissionDenied)
-        }
+        // Core Audio process taps are gated by `kTCCServiceAudioCapture`
+        // ("System Audio Recording Only"), NOT `CGPreflightScreenCaptureAccess()`
+        // (`kTCCServiceScreenCapture`). There is no public preflight API for
+        // `kTCCServiceAudioCapture`; `AudioHardwareCreateProcessTap` triggers
+        // the system prompt on first use, and `EqualizerService`'s silence
+        // verifier catches post-creation denial (all-zero tap buffers).
 
         // Clean up any aggregate devices left behind by a prior crash —
         // Core Audio keeps them until the system reboots otherwise, and

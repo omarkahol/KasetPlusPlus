@@ -181,7 +181,7 @@ compile_asset_catalog() {
     "$source_catalog"
 }
 
-emit_bundle_localizations_plist() {
+list_bundle_localizations() {
   local resources_dir="$1"
   local development_localization="$2"
   local localization
@@ -195,10 +195,7 @@ emit_bundle_localizations_plist() {
       [[ "$localization" == "Base" ]] && continue
       printf '%s\n' "$localization"
     done
-  } | LC_ALL=C sort -u | while IFS= read -r localization; do
-    [[ -z "$localization" ]] && continue
-    printf '        <string>%s</string>\n' "$localization"
-  done
+  } | LC_ALL=C sort -u
 }
 
 # Install binary (handles universal builds via lipo)
@@ -412,111 +409,66 @@ fi
 
 # ── Info.plist ────────────────────────────────────────────────────────────────
 
-APP_LOCALIZATIONS_PLIST=$(emit_bundle_localizations_plist "$APP_BUNDLE/Contents/Resources" "$DEVELOPMENT_LOCALIZATION")
+ROOT_INFO_PLIST="$ROOT/Info.plist"
+if [[ ! -f "$ROOT_INFO_PLIST" ]]; then
+  echo "ERROR: Root Info.plist not found at $ROOT_INFO_PLIST" >&2
+  exit 1
+fi
 
-cat > "$APP_BUNDLE/Contents/Info.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>CFBundleDevelopmentRegion</key>
-    <string>${DEVELOPMENT_LOCALIZATION}</string>
-    <key>CFBundleLocalizations</key>
-    <array>
-${APP_LOCALIZATIONS_PLIST}
-    </array>
-    <key>CFBundleExecutable</key>
-    <string>${APP_NAME}</string>
-    <key>CFBundleIconName</key>
-    <string>AppIcon</string>
-    <key>CFBundleIcons</key>
-    <dict>
-        <key>CFBundlePrimaryIcon</key>
-        <dict>
-            <key>CFBundleIconName</key>
-            <string>AppIcon</string>
-        </dict>
-    </dict>
-    <key>NSAccentColorName</key>
-    <string>AccentColor</string>
-    <key>CFBundleIdentifier</key>
-    <string>${BUNDLE_ID}</string>
-    <key>CFBundleInfoDictionaryVersion</key>
-    <string>6.0</string>
-    <key>CFBundleName</key>
-    <string>KasetPlusPlus</string>
-    <key>CFBundleDisplayName</key>
-    <string>KasetPlusPlus</string>
-    <key>CFBundlePackageType</key>
-    <string>APPL</string>
-    <key>CFBundleShortVersionString</key>
-    <string>${MARKETING_VERSION}</string>
-    <key>CFBundleVersion</key>
-    <string>${BUILD_NUMBER}</string>
-    <key>LSApplicationCategoryType</key>
-    <string>public.app-category.music</string>
-    <key>LSMinimumSystemVersion</key>
-    <string>15.4</string>
-    <key>NSHumanReadableCopyright</key>
-    <string>Copyright © 2025 Alessio Iodice. Based on Kaset by Sertaç Özercan.</string>
-    <key>NSPrincipalClass</key>
-    <string>NSApplication</string>
-    <key>LSUIElement</key>
-    <false/>
+APP_LOCALIZATIONS=$(list_bundle_localizations "$APP_BUNDLE/Contents/Resources" "$DEVELOPMENT_LOCALIZATION")
 
-    <!-- URL Scheme Registration -->
-    <key>CFBundleURLTypes</key>
-    <array>
-        <dict>
-            <key>CFBundleURLName</key>
-            <string>com.sertacozercan.kaset</string>
-            <key>CFBundleURLSchemes</key>
-            <array>
-                <string>kaset</string>
-            </array>
-            <key>CFBundleTypeRole</key>
-            <string>Viewer</string>
-        </dict>
-    </array>
+python3 - "$ROOT_INFO_PLIST" "$APP_BUNDLE/Contents/Info.plist" \
+  "$DEVELOPMENT_LOCALIZATION" "$APP_NAME" "$BUNDLE_ID" \
+  "$MARKETING_VERSION" "$BUILD_NUMBER" "$BUILD_TIMESTAMP" "$GIT_COMMIT" \
+  "$APP_LOCALIZATIONS" <<'PY'
+import plistlib
+import sys
+from pathlib import Path
 
-    <!-- Sparkle Auto-Update Configuration -->
-    <key>SUFeedURL</key>
-    <string>https://raw.githubusercontent.com/omarkahol/KasetPlusPlus/main/appcast.xml</string>
-    <key>SUPublicEDKey</key>
-    <string>ev8BOn34ZbVJn2FonYjxi2tAtNDJmgCET3NcklUJl9o=</string>
-    <key>SUEnableAutomaticChecks</key>
-    <true/>
-    <key>SUScheduledCheckInterval</key>
-    <integer>86400</integer>
-    <key>SUAllowsAutomaticUpdates</key>
-    <true/>
-    <key>SUEnableInstallerLauncherService</key>
-    <true/>
+root_plist_path = Path(sys.argv[1])
+out_plist_path = Path(sys.argv[2])
+dev_region = sys.argv[3]
+app_name = sys.argv[4]
+bundle_id = sys.argv[5]
+marketing_version = sys.argv[6]
+build_number = sys.argv[7]
+build_timestamp = sys.argv[8]
+git_commit = sys.argv[9]
+localizations = [line for line in sys.argv[10].splitlines() if line]
 
-    <!-- AppleScript Support -->
-    <key>NSAppleScriptEnabled</key>
-    <true/>
-    <key>OSAScriptingDefinition</key>
-    <string>Kaset.sdef</string>
+with root_plist_path.open("rb") as handle:
+    info = plistlib.load(handle)
 
-    <!-- Core Audio process tap (Equalizer) - macOS 14.2+ TCC requires these -->
-    <key>NSAudioCaptureUsageDescription</key>
-    <string>KasetPlusPlus processes its own music output through a built-in equalizer. This permission only covers KasetPlusPlus's own playback — no other app's audio is captured.</string>
-    <key>NSScreenCaptureUsageDescription</key>
-    <string>KasetPlusPlus taps its own audio output (not the screen) so the built-in equalizer can apply effects to your music. No screen content is recorded.</string>
+info.update({
+    "CFBundleDevelopmentRegion": dev_region,
+    "CFBundleLocalizations": localizations,
+    "CFBundleExecutable": app_name,
+    "CFBundleIconName": "AppIcon",
+    "CFBundleIcons": {
+        "CFBundlePrimaryIcon": {
+            "CFBundleIconName": "AppIcon",
+        }
+    },
+    "NSAccentColorName": "AccentColor",
+    "CFBundleIdentifier": bundle_id,
+    "CFBundleInfoDictionaryVersion": "6.0",
+    "CFBundlePackageType": "APPL",
+    "CFBundleShortVersionString": marketing_version,
+    "CFBundleVersion": build_number,
+    "LSApplicationCategoryType": "public.app-category.music",
+    "LSMinimumSystemVersion": "15.4",
+    "NSHumanReadableCopyright": "Copyright © 2025 Alessio Iodice. Based on Kaset by Sertaç Özercan.",
+    "NSPrincipalClass": "NSApplication",
+    "LSUIElement": False,
+    "KasetBuildTimestamp": build_timestamp,
+    "KasetGitCommit": git_commit,
+})
 
-    <!-- KasetPlusPlus support (Ko-fi) — Cloudflare Worker for supporter verification -->
-    <key>SupportWorkerURL</key>
-    <string>https://kaset-lastfm.alessioiodiceuni.workers.dev</string>
+with out_plist_path.open("wb") as handle:
+    plistlib.dump(info, handle, fmt=plistlib.FMT_XML, sort_keys=False)
+PY
 
-    <!-- Build Metadata -->
-    <key>KasetBuildTimestamp</key>
-    <string>${BUILD_TIMESTAMP}</string>
-    <key>KasetGitCommit</key>
-    <string>${GIT_COMMIT}</string>
-</dict>
-</plist>
-PLIST
+plutil -lint "$APP_BUNDLE/Contents/Info.plist" >/dev/null
 
 # ── Strip extended attributes ─────────────────────────────────────────────────
 

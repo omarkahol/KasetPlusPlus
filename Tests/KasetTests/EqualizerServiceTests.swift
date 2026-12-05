@@ -15,10 +15,6 @@ struct EqualizerServiceTests {
         var progress: TimeInterval = 0
     }
 
-    private final class PermissionProbe: @unchecked Sendable {
-        var granted = false
-    }
-
     private struct TestHarness {
         let service: EqualizerService
         let mock: MockEqualizerAudioEngine
@@ -31,9 +27,7 @@ struct EqualizerServiceTests {
     private static func makeService(
         startResult: Result<Void, EqualizerAudioEngine.StartFailure> = .success(()),
         isPlaybackActive: @escaping @MainActor () -> Bool = { false },
-        playbackProgress: @escaping @MainActor () -> TimeInterval = { 0 },
-        hasCapturePermission: @escaping @MainActor () -> Bool = { true },
-        requestCapturePermission: @escaping @MainActor () -> Bool = { true }
+        playbackProgress: @escaping @MainActor () -> TimeInterval = { 0 }
     ) -> TestHarness {
         let defaults = UserDefaults(suiteName: self.suiteName)!
         defaults.removePersistentDomain(forName: self.suiteName)
@@ -42,8 +36,6 @@ struct EqualizerServiceTests {
             engine: mock,
             isPlaybackActive: isPlaybackActive,
             playbackProgress: playbackProgress,
-            hasCapturePermission: hasCapturePermission,
-            requestCapturePermission: requestCapturePermission,
             defaults: defaults
         )
         return TestHarness(service: service, mock: mock, defaults: defaults)
@@ -181,55 +173,8 @@ struct EqualizerServiceTests {
         }
     }
 
-    @Test("Directly enabling the EQ requests capture permission when it is missing")
-    func enablingRequestsCapturePermission() {
-        let permission = PermissionProbe()
-        var requestCount = 0
-        let harness = Self.makeService(
-            hasCapturePermission: { permission.granted },
-            requestCapturePermission: {
-                requestCount += 1
-                permission.granted = true
-                return true
-            }
-        )
-        let service = harness.service
-        let mock = harness.mock
-
-        service.setEnabled(true)
-
-        #expect(requestCount == 1)
-        #expect(mock.startCallCount == 1)
-        #expect(service.status == .active)
-    }
-
-    @Test("Denied capture permission keeps intent enabled and avoids starting the engine")
-    func deniedCapturePermissionDoesNotStartEngine() {
-        var requestCount = 0
-        let harness = Self.makeService(
-            hasCapturePermission: { false },
-            requestCapturePermission: {
-                requestCount += 1
-                return false
-            }
-        )
-        let service = harness.service
-        let mock = harness.mock
-
-        service.setEnabled(true)
-
-        #expect(requestCount == 1)
-        #expect(mock.startCallCount == 0)
-        #expect(service.settings.isEnabled == true)
-        if case .permissionNeeded = service.status {
-            // expected
-        } else {
-            Issue.record("Expected .permissionNeeded status, got \(service.status)")
-        }
-    }
-
-    @Test("Permission prompt is not auto-requested from persisted enabled state on launch")
-    func launchDoesNotPromptWithoutExplicitUserRetry() throws {
+    @Test("Persisted enabled state attempts engine start on launch and surfaces permission denial if tap fails")
+    func launchAttemptsStartWithoutScreenCapturePreflight() throws {
         let defaults = try #require(UserDefaults(suiteName: Self.suiteName))
         defaults.removePersistentDomain(forName: Self.suiteName)
         let persisted = EQSettings(
@@ -240,25 +185,47 @@ struct EqualizerServiceTests {
         )
         try defaults.set(JSONEncoder().encode(persisted), forKey: "settings.equalizer")
 
-        var requestCount = 0
-        let mock = MockEqualizerAudioEngine()
+        let mock = MockEqualizerAudioEngine(startResult: .failure(.tap(.permissionDenied)))
         let service = EqualizerService(
             engine: mock,
-            hasCapturePermission: { false },
-            requestCapturePermission: {
-                requestCount += 1
-                return true
-            },
             defaults: defaults
         )
 
-        #expect(requestCount == 0)
-        #expect(mock.startCallCount == 0)
+        #expect(mock.startCallCount == 1)
+        #expect(service.settings.isEnabled == true)
         if case .permissionNeeded = service.status {
             // expected
         } else {
             Issue.record("Expected .permissionNeeded status, got \(service.status)")
         }
+    }
+
+    @Test("No audio source during active playback infers permission denial and recovers on retry")
+    func noAudioSourceDuringActivePlaybackInfersPermissionAndRecovers() async {
+        let harness = Self.makeService(startResult: .failure(.tap(.noAudioSource)))
+        let service = harness.service
+        let mock = harness.mock
+
+        service.setEnabled(true)
+        #expect(service.status == .standby)
+
+        service.retryStartIfEnabled()
+        let inferred = await self.waitUntil {
+            if case .permissionNeeded = service.status {
+                return true
+            }
+            return false
+        }
+        #expect(inferred)
+        #expect(service.settings.isEnabled == true)
+
+        mock.startResult = .success(())
+        service.retryStartIfEnabled()
+        let recovered = await self.waitUntil {
+            service.status == .active
+        }
+        #expect(recovered)
+        #expect(service.status == .active)
     }
 
     @Test("retryStartIfEnabled retries automatically after permission is restored")
