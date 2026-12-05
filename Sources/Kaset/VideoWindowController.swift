@@ -13,6 +13,9 @@ final class VideoWindowController {
     /// Reference to PlayerService to sync showVideo state
     private weak var playerService: PlayerService?
 
+    private static let minContentSize = NSSize(width: 160, height: 90)
+    private var resizeGuard: YouTubeVideoWindowResizeGuard?
+
     private init() {}
 
     /// Shows the video window.
@@ -61,8 +64,10 @@ final class VideoWindowController {
         // Normal window level (not always-on-top) for better UX
         window.level = .normal
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        window.aspectRatio = NSSize(width: 16, height: 9)
-        window.minSize = NSSize(width: 160, height: 90)
+        let resizeGuard = YouTubeVideoWindowResizeGuard(minContentSize: Self.minContentSize)
+        self.resizeGuard = resizeGuard
+        window.delegate = resizeGuard
+        window.contentMinSize = Self.minContentSize
         window.backgroundColor = .black
 
         // Use Sparkle/macOS style frame persistence
@@ -74,6 +79,16 @@ final class VideoWindowController {
         // If no autosaved frame exists yet, position it in a sane default location (top right)
         if !window.setFrameUsingName(self.lifecycle.frameAutosaveKey) {
             FloatingWindowLifecycle.positionTopRight(window: window, padding: 40)
+        }
+        let currentContent = window.contentRect(forFrameRect: window.frame).size
+        let normalized = YouTubeVideoWindowResizeGuard.normalizedContentSize(
+            for: currentContent,
+            minContentSize: Self.minContentSize
+        )
+        if abs(currentContent.width - normalized.width) > 1
+            || abs(currentContent.height - normalized.height) > 1
+        {
+            window.setContentSize(normalized)
         }
 
         // Show the floating video window without taking key focus away from the main window,
@@ -105,5 +120,8 @@ final class VideoWindowController {
 
         // Return WebView to hidden mode (removes video container CSS)
         SingletonPlayerWebView.shared.updateDisplayMode(.hidden)
+
+        self.lifecycle.window?.delegate = nil
+        self.resizeGuard = nil
     }
 }

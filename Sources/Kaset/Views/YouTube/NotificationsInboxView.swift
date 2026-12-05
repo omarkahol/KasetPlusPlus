@@ -65,7 +65,7 @@ struct NotificationsInboxPanel: View {
             self.content
         }
         .frame(width: 340)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .compatGlass(in: RoundedRectangle(cornerRadius: 12))
         .overlay {
             RoundedRectangle(cornerRadius: 12)
                 .strokeBorder(Color.primary.opacity(0.08))

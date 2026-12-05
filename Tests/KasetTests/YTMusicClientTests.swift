@@ -976,4 +976,30 @@ struct YTMusicClientContinuationResetTests {
         }
         #expect(requestCount.count == 2)
     }
+
+    @Test("renamePlaylist throws invalidInput for empty or whitespace title")
+    func renamePlaylistEmptyTitleThrowsInvalidInput() async {
+        let session = MockURLProtocol.makeMockSession()
+        defer { MockURLProtocol.reset(session: session) }
+
+        let authService = AuthService(webKitManager: MockWebKitManager())
+        let resolver = YTMusicAPIKeyResolver(session: session, environment: { name in
+            name == YTMusicAPIKeyResolver.environmentVariable ? "mock-token" : nil
+        })
+        let client = YTMusicClient(
+            authService: authService,
+            session: session,
+            apiKeyResolver: resolver,
+            cache: APICache()
+        )
+
+        do {
+            try await client.renamePlaylist(playlistId: "VLPL123", title: "   ")
+            Issue.record("Expected YTMusicError.invalidInput")
+        } catch let YTMusicError.invalidInput(message) {
+            #expect(message == "Playlist name is required")
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+    }
 }

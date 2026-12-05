@@ -270,7 +270,7 @@ struct PlayerBar: View { // swiftlint:disable:this type_body_length
               album.hasNavigableId
         else { return nil }
 
-        return self.playlist(from: album, track: track)
+        return PlayerBarNavigationResolver.playlist(from: album, track: track)
     }
 
     private var primaryNavigableArtist: Artist? {
@@ -279,7 +279,7 @@ struct PlayerBar: View { // swiftlint:disable:this type_body_length
 
     private var currentArtistSearchName: String? {
         guard let track = self.playerService.currentTrack else { return nil }
-        return self.primaryArtistName(in: track)
+        return PlayerBarNavigationResolver.primaryArtistName(in: track)
     }
 
     private var artistName: String {
@@ -287,17 +287,6 @@ struct PlayerBar: View { // swiftlint:disable:this type_body_length
             return String(localized: "Kaset++")
         }
         return track.artistsDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistsDisplay
-    }
-
-    private func playlist(from album: Album, track: Song) -> Playlist {
-        Playlist(
-            id: album.id,
-            title: album.title,
-            description: nil,
-            thumbnailURL: album.thumbnailURL ?? track.thumbnailURL,
-            trackCount: album.trackCount,
-            author: Artist.inline(name: album.artistsDisplay, namespace: "album-artist")
-        )
     }
 
     private var songActionButtons: some View {
@@ -390,7 +379,7 @@ struct PlayerBar: View { // swiftlint:disable:this type_body_length
                 count: count,
                 title: entry.title,
                 subtitle: entry.artist,
-                rangeText: "\(self.formatTime(entry.startTime)) – \(self.formatTime(end))"
+                rangeText: "\(entry.startTime.formattedDuration) – \(end.formattedDuration)"
             )
         }
     }
@@ -485,7 +474,7 @@ struct PlayerBar: View { // swiftlint:disable:this type_body_length
                 accessibilityLabel: String(localized: "Repeat"),
                 accessibilityValue: self.repeatAccessibilityValue
             ) {
-                Image(systemName: self.repeatIconName)
+                Image(systemName: PlayerBarVolumeControl.repeatIcon(for: self.playerService.repeatMode))
                     .font(.system(size: 16, weight: .regular))
                     .frame(width: 12, height: 16)
                     .foregroundStyle(self.playerService.repeatMode == .off ? .primary : Self.brandAccent)
@@ -777,7 +766,7 @@ struct PlayerBar: View { // swiftlint:disable:this type_body_length
 
         if let album, album.hasNavigableId, self.navigationAction.openAlbum != nil {
             Button {
-                self.openAlbum(self.playlist(from: album, track: track))
+                self.openAlbum(PlayerBarNavigationResolver.playlist(from: album, track: track))
             } label: {
                 Label(String(localized: "Go to Album"), systemImage: "square.stack")
             }
@@ -843,7 +832,7 @@ struct PlayerBar: View { // swiftlint:disable:this type_body_length
            self.primaryNavigableArtist == nil,
            let artistName = self.currentArtistSearchName
         {
-            let artist = await self.resolveArtist(named: artistName, client: client)
+            let artist = await PlayerBarNavigationResolver.resolveArtist(named: artistName, client: client)
             guard !Task.isCancelled, self.currentTitleIdentity == identity else { return }
             self.resolvedArtist = artist
         }
@@ -853,7 +842,7 @@ struct PlayerBar: View { // swiftlint:disable:this type_body_length
            self.currentArtistSearchName != nil,
            let track = self.playerService.currentTrack
         {
-            let album = await self.resolveAlbum(for: track, client: client)
+            let album = await PlayerBarNavigationResolver.resolveAlbum(for: track, client: client)
             guard !Task.isCancelled, self.currentTitleIdentity == identity else { return }
             self.resolvedAlbum = album
         }
@@ -874,7 +863,7 @@ struct PlayerBar: View { // swiftlint:disable:this type_body_length
         self.isResolvingArtist = true
 
         Task {
-            let artist = await self.resolveArtist(named: query, client: client)
+            let artist = await PlayerBarNavigationResolver.resolveArtist(named: query, client: client)
             guard !Task.isCancelled, self.currentTitleIdentity == identity else { return }
             self.resolvedArtist = artist
             self.isResolvingArtist = false
@@ -901,7 +890,7 @@ struct PlayerBar: View { // swiftlint:disable:this type_body_length
         self.isResolvingAlbum = true
 
         Task {
-            let album = await self.resolveAlbum(for: track, client: client)
+            let album = await PlayerBarNavigationResolver.resolveAlbum(for: track, client: client)
             guard !Task.isCancelled, self.currentTitleIdentity == identity else { return }
             self.resolvedAlbum = album
             self.isResolvingAlbum = false
@@ -923,103 +912,6 @@ struct PlayerBar: View { // swiftlint:disable:this type_body_length
             HapticService.toggle()
         }
         self.navigationAction.openAlbum?(album)
-    }
-
-    private func resolveArtist(named name: String, client: any YTMusicClientProtocol) async -> Artist? {
-        guard let query = self.trimmedNonEmpty(name) else { return nil }
-
-        do {
-            let response = try await client.searchArtists(query: query)
-            return response.artists.first { artist in
-                artist.hasNavigableId && self.matchesSearchResultTitle(artist.name, query: query)
-            }
-        } catch {
-            DiagnosticsLogger.ui.error("Failed to resolve player bar artist: \(error.localizedDescription)")
-            return nil
-        }
-    }
-
-    private func resolveAlbum(for track: Song, client: any YTMusicClientProtocol) async -> Playlist? {
-        if let album = track.album,
-           let playlist = await self.resolveAlbum(named: album.title, fallbackTrack: track, client: client)
-        {
-            return playlist
-        }
-
-        do {
-            guard let query = self.searchQuery(parts: [track.title, self.primaryArtistName(in: track)]) else { return nil }
-
-            let response = try await client.searchSongsWithPagination(query: query)
-            let matchedSong = response.songs.first { $0.videoId == track.videoId }
-                ?? response.songs.first { song in
-                    self.matchesSearchResultTitle(song.title, query: track.title)
-                        && self.matchesTrackArtist(song, fallbackTrack: track)
-                }
-
-            guard let album = matchedSong?.album, album.hasNavigableId else { return nil }
-            return self.playlist(from: album, track: matchedSong ?? track)
-        } catch {
-            DiagnosticsLogger.ui.error("Failed to resolve player bar album from song search: \(error.localizedDescription)")
-            return nil
-        }
-    }
-
-    private func resolveAlbum(
-        named title: String,
-        fallbackTrack track: Song,
-        client: any YTMusicClientProtocol
-    ) async -> Playlist? {
-        guard let query = self.searchQuery(parts: [title, self.primaryArtistName(in: track)]),
-              let artistName = self.primaryArtistName(in: track)
-        else { return nil }
-
-        do {
-            let response = try await client.searchAlbums(query: query)
-            guard let album = response.albums.first(where: { album in
-                album.hasNavigableId
-                    && self.matchesSearchResultTitle(album.title, query: title)
-                    && self.matchesAlbumArtist(album, artistName: artistName)
-            }) else {
-                return nil
-            }
-
-            return self.playlist(from: album, track: track)
-        } catch {
-            DiagnosticsLogger.ui.error("Failed to resolve player bar album: \(error.localizedDescription)")
-            return nil
-        }
-    }
-
-    private func primaryArtistName(in track: Song) -> String? {
-        track.artists.lazy.compactMap { self.trimmedNonEmpty($0.name) }.first
-    }
-
-    private func searchQuery(parts: [String?]) -> String? {
-        let query = parts.compactMap { part in
-            part.flatMap(self.trimmedNonEmpty)
-        }.joined(separator: " ")
-
-        return self.trimmedNonEmpty(query)
-    }
-
-    private func trimmedNonEmpty(_ value: String) -> String? {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
-    private func matchesTrackArtist(_ song: Song, fallbackTrack track: Song) -> Bool {
-        guard let artistName = self.primaryArtistName(in: track) else { return false }
-        return song.artists.contains { self.matchesSearchResultTitle($0.name, query: artistName) }
-    }
-
-    private func matchesAlbumArtist(_ album: Album, artistName: String) -> Bool {
-        guard let artists = album.artists else { return false }
-        return artists.contains { self.matchesSearchResultTitle($0.name, query: artistName) }
-    }
-
-    private func matchesSearchResultTitle(_ title: String, query: String) -> Bool {
-        let normalizedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines).localizedCaseInsensitiveCompare(query)
-        return normalizedTitle == .orderedSame
     }
 
     private func dislikeCurrentTrack() {
@@ -1077,24 +969,6 @@ struct PlayerBar: View { // swiftlint:disable:this type_body_length
     private func cycleRepeatMode() {
         HapticService.toggle()
         self.playerService.cycleRepeatMode()
-    }
-
-    private func formatTime(_ seconds: TimeInterval) -> String {
-        guard seconds.isFinite, seconds >= 0 else { return "0:00" }
-        let totalSeconds = Int(seconds)
-        let hours = totalSeconds / 3600
-        let mins = (totalSeconds % 3600) / 60
-        let secs = totalSeconds % 60
-
-        if hours > 0 {
-            return String(format: "%d:%02d:%02d", hours, mins, secs)
-        } else {
-            return String(format: "%d:%02d", mins, secs)
-        }
-    }
-
-    private var repeatIconName: String {
-        self.playerService.repeatMode == .one ? "repeat.1" : "repeat"
     }
 
     private var repeatAccessibilityValue: String {

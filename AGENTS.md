@@ -4,7 +4,7 @@ Guidance for AI coding assistants working on this repository.
 
 ## Role
 
-You are a Senior Swift Engineer specializing in SwiftUI, Swift Concurrency, and macOS development. Your code must adhere to Apple's Human Interface Guidelines. Target **Swift 6.0+** and **macOS 26.0+**.
+You are a Senior Swift Engineer specializing in SwiftUI, Swift Concurrency, and macOS development. Your code must adhere to Apple's Human Interface Guidelines. Target **Swift 6.0+** and **macOS 15.4+** deployment target (with **macOS 26.0+** Liquid Glass enhancements where available).
 
 Kaset is a native macOS client for YouTube Music and YouTube (Swift/SwiftUI).
 
@@ -30,8 +30,8 @@ Kaset is a native macOS client for YouTube Music and YouTube (Swift/SwiftUI).
 # Build
 swift build
 
-# Unit Tests (never combine with UI tests)
-swift test --skip KasetUITests
+# Unit Tests (never combine with UI tests; --no-parallel avoids shared-singleton races across suites)
+swift test --skip KasetUITests --no-parallel
 
 # Lint & Format
 swiftlint --strict && swiftformat .
@@ -53,7 +53,7 @@ Default local workflow is CLI-first: use the commands above for day-to-day verif
 
 > 🔬 **Measure before you fix — never guess at runtime behavior.** For any bug about *timing, lifecycle, or "why didn't this run/load/update"* (SwiftUI `.task`/state churn, cold-launch ordering, perceived latency), instrument the real code path and observe before changing anything. Reasoning about SwiftUI lifecycle or async ordering from the source alone is unreliable; a 10-line timestamped trace settles in one launch what hours of hypothesizing cannot. Add the trace → reproduce → read the evidence → fix the thing the data points at → re-measure to confirm → remove the instrumentation.
 
-> ⚠️ **The app is sandboxed — most ad-hoc logging silently fails.** `Logger`/`os_log` `.info`/`.debug` lines do **not** reliably surface in `log stream`/`log show`, and a hardcoded `/tmp/...` file write is blocked by the sandbox and fails with no error. For throwaway diagnostics, write to **`NSTemporaryDirectory()`** (the app's container tmp), `synchronize()` after each line, and read it from `~/Library/Containers/com.sertacozercan.Kaset/Data/tmp/`. Macro-level: window-screenshot automation is also unreliable here, so prefer file traces over visual capture. Always strip diagnostic instrumentation before commit.
+> ⚠️ **Sandbox status & ad-hoc logging:** App Sandbox is currently disabled in `Kaset.entitlements` (`com.apple.security.app-sandbox` = `false`), though sandboxed or notarized builds may enable it. `Logger`/`os_log` `.info`/`.debug` lines do **not** reliably surface in `log stream`/`log show`, and hardcoded `/tmp/...` file writes fail under sandboxed runs with no error. For throwaway diagnostics, write to **`NSTemporaryDirectory()`** (the app's container tmp), `synchronize()` after each line, and read it from `~/Library/Containers/com.sertacozercan.Kaset/Data/tmp/`. Macro-level: window-screenshot automation is also unreliable here, so prefer file traces over visual capture. Always strip diagnostic instrumentation before commit.
 
 See `docs/common-bug-patterns.md` for the timestamped-trace template, the sandbox tmp path, the single-flight load pattern that resolves the `.task`-restart cancellation deadlock, concurrency anti-patterns, and the pre-submit checklist.
 

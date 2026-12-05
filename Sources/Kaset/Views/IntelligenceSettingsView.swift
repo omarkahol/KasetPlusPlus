@@ -26,12 +26,14 @@ struct IntelligenceSettingsView: View {
 
                 // The only OS-level enable path — surfaced right under the
                 // availability status so a "Not Enabled" user can act on it.
-                Link(destination: URL(string: "x-apple.systempreferences:com.apple.preference.AppleIntelligence")!) {
-                    HStack {
-                        Text(String(localized: "Apple Intelligence & Siri Settings"))
-                        Spacer()
-                        Image(systemName: "arrow.up.forward.square")
-                            .foregroundStyle(.secondary)
+                if let settingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.AppleIntelligence") {
+                    Link(destination: settingsURL) {
+                        HStack {
+                            Text(String(localized: "Apple Intelligence & Siri Settings"))
+                            Spacer()
+                            Image(systemName: "arrow.up.forward.square")
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
             } header: {

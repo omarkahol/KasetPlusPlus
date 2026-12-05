@@ -28,4 +28,35 @@ enum InnerTubeSupport {
     static func utcOffsetMinutes(for timeZone: TimeZone) -> Int {
         timeZone.secondsFromGMT() / 60
     }
+
+    /// Normalizes a playlist ID by stripping any leading `"VL"` browse prefix.
+    static func stripVLPrefix(_ id: String) -> String {
+        id.hasPrefix("VL") ? String(id.dropFirst(2)) : id
+    }
+
+    /// Normalizes a playlist ID by ensuring a leading `"VL"` browse prefix.
+    static func ensureVLPrefix(_ id: String) -> String {
+        id.hasPrefix("VL") ? id : "VL\(id)"
+    }
+
+    /// Computes a cache scope string for an authenticated or guest InnerTube request.
+    ///
+    /// When `accountIdentity` is non-empty, returns `"account=<identity>;brand=<brand>"`.
+    /// Otherwise falls back to `explicitScope` (when non-empty) or `<brand>`.
+    static func cacheScope(
+        authenticated: Bool,
+        brandId: String?,
+        explicitScope: String? = nil,
+        accountIdentity: String? = nil
+    ) -> String {
+        guard authenticated else { return "guest" }
+        let brand = (brandId?.isEmpty == false ? brandId : nil) ?? "primary"
+        if let accountIdentity, !accountIdentity.isEmpty {
+            return "account=\(accountIdentity);brand=\(brand)"
+        }
+        if let explicitScope, !explicitScope.isEmpty {
+            return explicitScope
+        }
+        return brand
+    }
 }

@@ -279,16 +279,7 @@ struct MenuBarPlayerView: View {
     }
 
     private var volumeIcon: String {
-        let vol = self.activeVolume
-        if vol == 0 {
-            return "speaker.slash.fill"
-        } else if vol < 0.33 {
-            return "speaker.wave.1.fill"
-        } else if vol < 0.66 {
-            return "speaker.wave.2.fill"
-        } else {
-            return "speaker.wave.3.fill"
-        }
+        PlayerBarVolumeControl.volumeIcon(for: self.activeVolume)
     }
 }
 
@@ -409,15 +400,7 @@ private struct MenuBarProgressHost: View {
         let safeProgress = min(max(0, progress), safeDuration)
         let remaining = safeDuration - safeProgress
 
-        self.formattedProgress = Self.formatTime(safeProgress)
-        self.formattedRemaining = "-\(Self.formatTime(remaining))"
-    }
-
-    private static func formatTime(_ seconds: TimeInterval) -> String {
-        guard !seconds.isNaN, !seconds.isInfinite, seconds >= 0 else { return "0:00" }
-        let totalSeconds = Int(seconds)
-        let mins = totalSeconds / 60
-        let secs = totalSeconds % 60
-        return String(format: "%d:%02d", mins, secs)
+        self.formattedProgress = safeProgress.formattedDuration
+        self.formattedRemaining = "-\(remaining.formattedDuration)"
     }
 }

@@ -99,32 +99,10 @@ enum PlaylistParser {
 
     /// Parses playlist detail from browse response with pagination support.
     static func parsePlaylistWithContinuation(_ data: [String: Any], playlistId: String) -> PlaylistTracksResponse {
-        let header = self.parsePlaylistHeader(data)
-
-        // Parse tracks
-        let tracks = self.parsePlaylistTracks(data, fallbackThumbnailURL: header.thumbnailURL)
-        let trackCount = max(header.trackCount ?? 0, tracks.count)
-
-        let playlist = Playlist(
-            id: playlistId,
-            title: header.title,
-            description: header.description,
-            thumbnailURL: header.thumbnailURL,
-            trackCount: trackCount,
-            author: header.author,
-            canDelete: PlaylistEditability.canDeletePlaylist(from: data)
-        )
-
-        let detail = PlaylistDetail(
-            playlist: playlist,
-            tracks: tracks,
-            duration: header.duration,
-            year: header.year,
-            libraryTargetId: Self.extractAlbumLibraryTargetId(from: data, albumId: playlistId)
-        )
+        let detail = Self.parsePlaylistDetail(data, playlistId: playlistId)
         let continuationToken = Self.extractPlaylistContinuationToken(from: data)
 
-        Self.logger.debug("parsePlaylistWithContinuation: tracks=\(tracks.count), hasToken=\(continuationToken != nil)")
+        Self.logger.debug("parsePlaylistWithContinuation: tracks=\(detail.tracks.count), hasToken=\(continuationToken != nil)")
 
         return PlaylistTracksResponse(detail: detail, continuationToken: continuationToken)
     }

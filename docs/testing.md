@@ -2,15 +2,17 @@
 
 This document covers testing strategies, commands, and best practices for Kaset.
 
-> 🔁 **Default local loop lives in `AGENTS.md`** — Stay CLI-first for everyday verification: `swift build`, `swift test --skip KasetUITests`, then `swiftlint --strict && swiftformat .`. Use Xcode/`xcodebuild` only for UI/runtime debugging, scheme-specific investigation, or CI parity.
+> 🔁 **Default local loop lives in `AGENTS.md`** — Stay CLI-first for everyday verification: `swift build`, `swift test --skip KasetUITests --no-parallel`, then `swiftlint --strict && swiftformat .`. Use Xcode/`xcodebuild` only for UI/runtime debugging, scheme-specific investigation, or CI parity.
 
 ## Common Tasks
 
 ### Unit Tests
 
 ```bash
-swift test --skip KasetUITests
+swift test --skip KasetUITests --no-parallel
 ```
+
+> **Note (`--no-parallel`):** Always pass `--no-parallel` when running the full unit test suite. Swift Testing runs suites in parallel by default, which causes cross-suite races on shared singletons (`MockURLProtocol`, `NativeVideoPlayer.shared`, `NativeAudioPlayer.shared`, `SettingsManager.shared`, and `UserDefaults`).
 
 ### Focused YouTube Ask and Localization Tests
 

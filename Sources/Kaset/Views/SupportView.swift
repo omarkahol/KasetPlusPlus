@@ -136,7 +136,7 @@ struct SupportView: View {
                 .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(.secondary)
                 .frame(width: 26, height: 26)
-                .background(.thinMaterial, in: Circle())
+                .compatGlass(interactive: true, in: Circle())
         }
         .buttonStyle(.plain)
         .padding(14)

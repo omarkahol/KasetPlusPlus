@@ -448,7 +448,7 @@ private struct ShortsCommentsPanel: View {
                 self.composer
             }
         }
-        .background(.regularMaterial)
+        .compatGlass(in: Rectangle())
         .task(id: self.videoId) {
             await self.load()
         }

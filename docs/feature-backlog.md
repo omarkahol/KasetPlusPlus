@@ -1,15 +1,17 @@
 # Feature backlog — to review together
 
-Notes for features discussed on 2026-07-21. Two were shipped on branch
-`feature/telemetry-and-loc-tooling` (telemetry + localization tooling); the four
-below need a decision, a credential, or changes to the playback core, so they're
-written up rather than built blind.
+Notes for features discussed on 2026-07-21. Telemetry + localization tooling shipped on
+`feature/telemetry-and-loc-tooling`, and items 1–3 below have since been implemented.
 
 ---
 
-## 1. Offline music downloads — needs design (touches playback core)
+## 1. Offline music downloads — ✅ Implemented
 
-**Why it's not a quick win:** playback today runs through a hidden WebView
+Implemented via `DownloadManager` (`Sources/Kaset/Services/DownloadManager.swift`),
+`YouTubeDownloadService` (`Sources/Kaset/Services/YouTubeDownloadService.swift`), and local
+`AVPlayer` playback integration (`NativeAudioPlayer` / `NativeVideoPlayer`).
+
+**Original notes:** playback today runs through a hidden WebView
 (YouTube/InnerTube stream). Playing a *local* file is a completely different
 path (AVPlayer) that has to integrate with the queue, Now Playing, scrobbling,
 and the mini-player. `YouTubeDownloadService` (yt-dlp) already fetches *video*
@@ -28,32 +30,20 @@ playback engine + a "Downloaded" library**.
 / eviction; do we download *audio* or reuse existing video files? Start with
 "download audio + play locally for tracks already saved", skip playlists v1.
 
-## 2. Menu-bar Now Playing — buildable, wants your eyes on the UX
+## 2. Menu-bar Now Playing — ✅ Implemented
 
-Native path is `MenuBarExtra` (SwiftUI, macOS 13+). The player state already
-exists (`NowPlayingManager`, `PlayerService+PlaybackControls`), so it's mostly
-wiring: title/artist/artwork + play-pause / next / prev, and a click to bring
-the window forward.
+Implemented using `MenuBarExtra(isInserted: self.$settings.showMenuBarExtra)` in
+`Sources/Kaset/KasetApp.swift`, backed by `SettingsManager.showMenuBarExtra` and
+toggled via "Show Menu Bar Extra" in `Sources/Kaset/Views/GeneralSettingsView.swift`.
 
-**Why review, not autobuild:** it adds a *second* always-visible surface; you'll
-want to shape what it shows (artwork? scrubber? just controls?) and whether it's
-toggleable in Settings. Low technical risk, medium design surface. Good
-candidate for the next session — I can scaffold a minimal version in ~1 pass.
+## 3. iCloud sync of settings/queue — ✅ Implemented
 
-## 3. iCloud sync of settings/queue — needs an entitlement (your Apple account)
+Implemented via `ICloudSyncService` (`Sources/Kaset/Services/ICloudSyncService.swift`)
+using `NSUbiquitousKeyValueStore` to synchronize sidebar pins, favorites, EQ settings,
+and key app preferences (`SettingsManager.iCloudSyncEnabled`). Note that distribution
+signing still requires an Apple Developer iCloud entitlement/container.
 
-**Settings:** the lazy native answer is `NSUbiquitousKeyValueStore` (iCloud
-key-value, 1 MB) — a near drop-in for the UserDefaults we already use. Small,
-clean. **But** it requires the iCloud entitlement + container on your Developer
-ID, added to the signing/notarization flow (`Scripts/build-app.sh`). That's the
-part only you can set up (and it needs two Macs to test).
-
-**Queue:** skip for now. It's large, changes constantly, and cross-device queue
-sync is finicky (conflict resolution, "which Mac is playing"). Low value/effort
-ratio v1. Revisit if settings sync lands well.
-
-**Proposal:** when you've added the iCloud capability, I mirror the handful of
-`SettingsManager` keys into `NSUbiquitousKeyValueStore`. ~20 lines.
+**Queue:** skipped for v1 (large, changes constantly, and cross-device queue sync is finicky).
 
 ## 4. Community translation platform — use a service, don't build one
 
