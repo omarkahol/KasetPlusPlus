@@ -24,7 +24,7 @@ enum URLHandler {
     /// Represents the type of content from a parsed URL.
     enum ParsedContent: Equatable {
         /// A song/video to play.
-        case song(videoId: String)
+        case song(videoId: String, background: Bool)
 
         /// A playlist to open.
         case playlist(id: String)
@@ -37,6 +37,12 @@ enum URLHandler {
 
         /// A regular YouTube video to play (switches to the video source).
         case youtubeVideo(videoId: String)
+
+        /// Resumes playback on launch (optionally falling back to a specific item if queue is empty).
+        case resume(fallbackVideoId: String?, isYouTubeVideo: Bool)
+
+        /// Opens/focuses the main window without interrupting active playback.
+        case openApp
     }
 
     // MARK: - URL Parsing
@@ -115,9 +121,11 @@ enum URLHandler {
 
         switch host {
         case "play":
-            // kaset://play?v=videoId
+            // kaset://play?v=videoId[&background=1|&bg=1]
             if let videoId = Self.queryValue(for: "v", in: queryItems), !videoId.isEmpty {
-                return .song(videoId: videoId)
+                let background = Self.isTruthyQueryFlag("background", in: queryItems)
+                    || Self.isTruthyQueryFlag("bg", in: queryItems)
+                return .song(videoId: videoId, background: background)
             }
 
         case "playlist":
@@ -138,6 +146,25 @@ enum URLHandler {
                 return .artist(id: artistId)
             }
 
+        case "open":
+            // kaset://open
+            return .openApp
+
+        case "video":
+            // kaset://video?v=videoId
+            if let videoId = Self.queryValue(for: "v", in: queryItems), !videoId.isEmpty {
+                return .youtubeVideo(videoId: videoId)
+            }
+
+        case "resume":
+            // kaset://resume or kaset://resume?v=videoId&source=music|video
+            let videoId = Self.queryValue(for: "v", in: queryItems)
+            let source = Self.queryValue(for: "source", in: queryItems)?.lowercased()
+            return .resume(
+                fallbackVideoId: videoId?.isEmpty == false ? videoId : nil,
+                isYouTubeVideo: source == "video"
+            )
+
         default:
             break
         }
@@ -154,7 +181,7 @@ enum URLHandler {
 
         // /watch?v=videoId - Play song
         if pathLower == "/watch" || pathLower.hasPrefix("/watch"), let videoId = Self.queryValue(for: "v", in: queryItems), !videoId.isEmpty {
-            return .song(videoId: videoId)
+            return .song(videoId: videoId, background: false)
         }
 
         // /playlist?list=playlistId - Open playlist
@@ -202,5 +229,11 @@ enum URLHandler {
     /// Gets a query parameter value.
     private static func queryValue(for name: String, in items: [URLQueryItem]) -> String? {
         items.first { $0.name == name }?.value
+    }
+
+    /// Returns true if the named query parameter has a truthy flag value (`1`, `true`, `yes`).
+    private static func isTruthyQueryFlag(_ name: String, in items: [URLQueryItem]) -> Bool {
+        guard let value = queryValue(for: name, in: items)?.lowercased() else { return false }
+        return value == "1" || value == "true" || value == "yes"
     }
 }

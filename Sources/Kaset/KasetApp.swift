@@ -3,6 +3,10 @@ import AppKit
 import CoreSpotlight
 import SwiftUI
 
+extension Notification.Name {
+    static let openMusicDestinationFromURL = Notification.Name("KasetOpenMusicDestinationFromURL")
+}
+
 extension EnvironmentValues {
     @Entry var searchFocusTrigger: Binding<Bool> = .constant(false)
 }
@@ -954,10 +958,15 @@ extension KasetApp {
 
     /// Handles parsed URL content.
     private func handleParsedContent(_ content: URLHandler.ParsedContent) {
-        self.showMainWindow()
-
         switch content {
-        case let .song(videoId):
+        case let .song(videoId, background):
+            if !background {
+                self.showMainWindow()
+            }
+            if self.playerService.currentTrack?.videoId == videoId {
+                DiagnosticsLogger.app.info("Song \(videoId) is already active; skipping restart")
+                return
+            }
             DiagnosticsLogger.app.info("Playing song from URL: \(videoId)")
             let song = Song(
                 id: videoId,
@@ -970,7 +979,11 @@ extension KasetApp {
                 await self.playerService.playWithRadio(song: song)
             }
 
+        case .openApp:
+            self.showMainWindow()
+
         case let .youtubeVideo(videoId):
+            self.showMainWindow()
             DiagnosticsLogger.app.info("Playing YouTube video from URL")
             // Switch to the video experience and play in the floating
             // window (no inline watch view is open yet).
@@ -981,9 +994,55 @@ extension KasetApp {
             )
             self.youtubePlayerService.popOutToWindow()
 
-        case .playlist, .album, .artist:
-            // Only song playback is supported via URL scheme
-            DiagnosticsLogger.app.info("URL scheme only supports song playback")
+        case let .resume(fallbackVideoId, isYouTubeVideo):
+            DiagnosticsLogger.app.info("Resuming playback from URL")
+            if isYouTubeVideo, let fallbackVideoId {
+                self.settings.appSource = .video
+                self.youtubePlayerService.play(
+                    video: YouTubeVideo(videoId: fallbackVideoId, title: String(localized: "YouTube video")),
+                    usesCookieFreeDataStore: self.authService.shouldUseCookieFreePlaybackDataStore
+                )
+            } else if self.playerService.currentTrack != nil {
+                Task {
+                    if self.playerService.state != .playing {
+                        await self.playerService.playPause()
+                    }
+                }
+            } else if let fallbackVideoId {
+                let song = Song(
+                    id: fallbackVideoId,
+                    title: "Loading...",
+                    artists: [],
+                    videoId: fallbackVideoId
+                )
+                Task {
+                    await self.playerService.playWithRadio(song: song)
+                }
+            }
+
+        case let .playlist(id):
+            self.showMainWindow()
+            self.settings.appSource = .music
+            NotificationCenter.default.post(
+                name: .openMusicDestinationFromURL,
+                object: URLHandler.ParsedContent.playlist(id: id)
+            )
+
+        case let .album(id):
+            self.showMainWindow()
+            self.settings.appSource = .music
+            NotificationCenter.default.post(
+                name: .openMusicDestinationFromURL,
+                object: URLHandler.ParsedContent.album(id: id)
+            )
+
+        case let .artist(id):
+            self.showMainWindow()
+            self.settings.appSource = .music
+            NotificationCenter.default.post(
+                name: .openMusicDestinationFromURL,
+                object: URLHandler.ParsedContent.artist(id: id)
+            )
         }
     }
 }

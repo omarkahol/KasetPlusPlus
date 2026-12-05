@@ -12,11 +12,12 @@ struct URLHandlerTests {
         let url = try #require(URL(string: "https://music.youtube.com/watch?v=dQw4w9WgXcQ"))
         let result = URLHandler.parse(url)
 
-        guard case let .song(videoId) = result else {
+        guard case let .song(videoId, background) = result else {
             Issue.record("Expected song result")
             return
         }
         #expect(videoId == "dQw4w9WgXcQ")
+        #expect(!background)
     }
 
     @Test("Parse playlist URL extracts playlist ID")
@@ -110,11 +111,27 @@ struct URLHandlerTests {
         let url = try #require(URL(string: "kaset://play?v=abc123"))
         let result = URLHandler.parse(url)
 
-        guard case let .song(videoId) = result else {
+        guard case let .song(videoId, background) = result else {
             Issue.record("Expected song result")
             return
         }
         #expect(videoId == "abc123")
+        #expect(!background)
+    }
+
+    @Test("Parse kaset://play URL with background=1 or bg=1 sets background flag")
+    func parseKasetPlayBackgroundURL() throws {
+        for flag in ["background=1", "bg=1", "background=true", "bg=true"] {
+            let url = try #require(URL(string: "kaset://play?v=abc123&\(flag)"))
+            let result = URLHandler.parse(url)
+
+            guard case let .song(videoId, background) = result else {
+                Issue.record("Expected song result for \(flag)")
+                continue
+            }
+            #expect(videoId == "abc123")
+            #expect(background)
+        }
     }
 
     @Test("Parse kaset://playlist URL extracts playlist ID")

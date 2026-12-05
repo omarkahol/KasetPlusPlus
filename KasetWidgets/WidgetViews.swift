@@ -22,7 +22,7 @@ struct KasetNowPlayingWidgetView: View {
                 MediumNowPlayingView(entry: self.entry)
             }
         }
-        .widgetURL(self.entry.snapshot.currentItemDeepLinkURL)
+        .widgetURL(WidgetIPC.openAppURL)
     }
 }
 
@@ -79,7 +79,7 @@ private struct SmallNowPlayingView: View {
                     }
                 }
             }
-            .padding(12)
+            .padding(16)
         }
         .clipShape(.rect(cornerRadius: 16))
     }
@@ -114,13 +114,14 @@ private struct LargeNowPlayingView: View {
 
             if !self.snapshot.upNext.isEmpty {
                 SectionHeaderLabel(title: "Up Next")
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(self.snapshot.upNext.prefix(3)) { item in
+                VStack(alignment: .leading, spacing: 5) {
+                    let upNextLimit = self.snapshot.favorites.isEmpty ? 4 : 2
+                    ForEach(self.snapshot.upNext.prefix(upNextLimit)) { item in
                         QuickLaunchRow(
                             title: item.title,
                             subtitle: item.subtitle,
                             systemImage: "music.note",
-                            url: item.deepLinkURL
+                            destination: .playTrack(videoId: item.videoId)
                         )
                     }
                 }
@@ -128,14 +129,14 @@ private struct LargeNowPlayingView: View {
 
             if !self.snapshot.favorites.isEmpty {
                 SectionHeaderLabel(title: "Pinned & Favorites")
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 5) {
                     let limit = self.snapshot.upNext.isEmpty ? 4 : 2
                     ForEach(self.snapshot.favorites.prefix(limit)) { fav in
                         QuickLaunchRow(
                             title: fav.title,
                             subtitle: fav.subtitle ?? fav.kind,
                             systemImage: "pin.fill",
-                            url: fav.deepLinkURL
+                            destination: .link(fav.deepLinkURL)
                         )
                     }
                 }
@@ -152,7 +153,8 @@ private struct LargeNowPlayingView: View {
 
             Spacer(minLength: 0)
         }
-        .padding(14)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
     }
 }
 
@@ -171,7 +173,7 @@ private struct NowPlayingHeaderView: View {
             ArtworkThumbnailView(
                 artwork: self.entry.artwork,
                 source: self.snapshot.source,
-                size: self.compact ? 72 : 96
+                size: self.compact ? 64 : 96
             )
 
             VStack(alignment: .leading, spacing: 4) {
@@ -243,6 +245,7 @@ private struct NowPlayingHeaderView: View {
                 }
             }
         }
+        .frame(height: self.compact ? 64 : 96)
     }
 }
 
@@ -351,10 +354,15 @@ private struct SectionHeaderLabel: View {
 // MARK: - QuickLaunchRow
 
 private struct QuickLaunchRow: View {
+    enum Destination {
+        case link(URL?)
+        case playTrack(videoId: String)
+    }
+
     let title: String
     let subtitle: String
     let systemImage: String
-    let url: URL?
+    let destination: Destination
 
     var body: some View {
         let content = HStack(spacing: 8) {
@@ -383,12 +391,21 @@ private struct QuickLaunchRow: View {
         .padding(.horizontal, 6)
         .background(.white.opacity(0.07), in: .rect(cornerRadius: 7))
 
-        if let url {
-            Link(destination: url) {
+        switch self.destination {
+        case let .link(url):
+            if let url {
+                Link(destination: url) {
+                    content
+                }
+            } else {
                 content
             }
-        } else {
-            content
+
+        case let .playTrack(videoId):
+            Button(intent: PlayTrackIntent(videoId: videoId)) {
+                content
+            }
+            .buttonStyle(.plain)
         }
     }
 }
