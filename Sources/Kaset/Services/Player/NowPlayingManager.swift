@@ -138,6 +138,7 @@ final class NowPlayingManager {
     private var lastPublishedElapsedTime: TimeInterval?
     private var lastPublishedAt: Date?
     private var lastPublishedRate: Double = 0
+    private var lastSyncedWebMediaSessionState: SingletonPlayerWebView.MediaSessionSyncState?
     @ObservationIgnored private var progressObservationGeneration: UInt64 = 0
 
     /// YouTube video routing (optional; absent in music-only flows).
@@ -269,6 +270,43 @@ final class NowPlayingManager {
             hasConfirmedWebPlayback: player.hasConfirmedWebPlayback
         )
         self.applyNowPlayingClaim(claim)
+        self.syncWebMediaSessionIfNeeded(player: player)
+    }
+
+    private func syncWebMediaSessionIfNeeded(player: PlayerService) {
+        let desiredState = SingletonPlayerWebView.MediaSessionSyncState.desired(
+            for: .init(
+                state: player.state,
+                isPlaying: player.isPlaying,
+                track: player.currentTrack,
+                duration: player.duration,
+                progress: player.progress,
+                isPlayingOffline: player.isPlayingOfflineTrack,
+                hasConfirmedWebPlayback: player.hasConfirmedWebPlayback,
+                routesToYouTubeVideo: self.routesToYouTubeVideo
+            )
+        )
+        guard let desiredState else {
+            if self.lastSyncedWebMediaSessionState != nil {
+                self.lastSyncedWebMediaSessionState = nil
+                SingletonPlayerWebView.shared.syncMediaSession(nil)
+            }
+            return
+        }
+
+        let now = Date()
+        if SingletonPlayerWebView.MediaSessionSyncState.shouldSync(
+            previous: self.lastSyncedWebMediaSessionState,
+            current: desiredState,
+            publishedAt: self.lastPublishedAt,
+            now: now
+        ) {
+            self.lastSyncedWebMediaSessionState = desiredState
+            self.lastPublishedElapsedTime = desiredState.position
+            self.lastPublishedAt = now
+            self.lastPublishedRate = desiredState.playbackRate
+            SingletonPlayerWebView.shared.syncMediaSession(desiredState)
+        }
     }
 
     /// Maps a claim onto `MPNowPlayingInfoCenter`. Hands-off only clears info we still own.
@@ -344,8 +382,9 @@ final class NowPlayingManager {
             if let albumTitle = player.currentTrack?.album?.title, !albumTitle.isEmpty {
                 info[MPMediaItemPropertyAlbumTitle] = albumTitle
             }
-            if player.duration > 0 {
-                info[MPMediaItemPropertyPlaybackDuration] = player.duration
+            let effectiveDuration = player.duration > 0 ? player.duration : (player.currentTrack?.duration ?? 0)
+            if effectiveDuration.isFinite, effectiveDuration > 0 {
+                info[MPMediaItemPropertyPlaybackDuration] = effectiveDuration
             }
             publishedElapsed = player.progress
             publishedRate = (playbackState == .playing && player.isPlaying) ? 1.0 : 0.0
@@ -471,6 +510,7 @@ final class NowPlayingManager {
             _ = self.playerService?.isPlaying
             _ = self.playerService?.duration
             _ = self.playerService?.currentTrack
+            _ = self.playerService?.currentTrackMetadataRevision
             _ = self.playerService?.isPlayingOfflineTrack
             _ = self.playerService?.hasConfirmedWebPlayback
             _ = self.youtubePlayerService?.isPlaying

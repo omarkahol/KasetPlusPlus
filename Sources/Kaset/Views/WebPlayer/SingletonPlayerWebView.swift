@@ -319,6 +319,14 @@ final class SingletonPlayerWebView {
                           )
                       )
                 else { return }
+            case "REMOTE_PLAY", "REMOTE_PAUSE", "REMOTE_SEEK_TO":
+                self.handleRemoteMediaSessionCommand(
+                    type: type,
+                    body: body,
+                    owner: owner,
+                    coordinator: coordinator
+                )
+                return
             case "STATE_UPDATE":
                 break
             default:
@@ -343,6 +351,54 @@ final class SingletonPlayerWebView {
                 reason: body["reason"] as? String,
                 documentGeneration: documentGeneration
             )
+        }
+
+        private func handleRemoteMediaSessionCommand(
+            type: String,
+            body: [String: Any],
+            owner: SingletonPlayerWebView,
+            coordinator: Coordinator
+        ) {
+            guard let documentGeneration = WebPlaybackDocumentGeneration.decode(
+                body["documentGeneration"]
+            ) else { return }
+            let commandIssuedAtMilliseconds = SingletonPlayerWebView.finitePlaybackBridgeDouble(
+                from: body["commandIssuedAtMilliseconds"]
+            )
+            let musicPlaybackIntent = coordinator.playerService.currentMusicPlaybackIntent
+            guard owner.documentGeneration.acceptsUserCommand(
+                      generation: documentGeneration,
+                      issuedAtMilliseconds: commandIssuedAtMilliseconds,
+                      navigationStartedAtMilliseconds: owner.documentNavigationStartedAtMilliseconds
+                  ),
+                  coordinator.playerService.acceptsMusicRemoteCommand(
+                      intent: musicPlaybackIntent,
+                      commandIssuedAtMilliseconds: commandIssuedAtMilliseconds
+                  ),
+                  let commandIssuedAtMilliseconds
+            else { return }
+
+            switch type {
+            case "REMOTE_PLAY":
+                coordinator.playerService.enqueueRemoteMusicTransportCommand(
+                    .play,
+                    issuedAtMilliseconds: commandIssuedAtMilliseconds
+                )
+            case "REMOTE_PAUSE":
+                coordinator.playerService.enqueueRemoteMusicTransportCommand(
+                    .pause,
+                    issuedAtMilliseconds: commandIssuedAtMilliseconds
+                )
+            case "REMOTE_SEEK_TO":
+                guard let position = SingletonPlayerWebView.finitePlaybackBridgeDouble(from: body["position"])
+                else { return }
+                coordinator.playerService.enqueueRemoteMusicTransportCommand(
+                    .absoluteSeek(position: max(0, position)),
+                    issuedAtMilliseconds: commandIssuedAtMilliseconds
+                )
+            default:
+                return
+            }
         }
 
         private static func normalizedVideoID(_ value: Any?) -> String? {
@@ -466,6 +522,7 @@ final class SingletonPlayerWebView {
     var displayMode: DisplayMode = .hidden
     var mediaControlUsesNextPrev: Bool
     var playbackAudioQuality: SettingsManager.PlaybackAudioQuality
+    var mediaSessionSyncState: MediaSessionSyncState?
     private var hasStartedHomePreload = false
     private(set) var isHomePreloadSuppressedForDeferredRestore = false
 
@@ -1228,6 +1285,15 @@ final class SingletonPlayerWebView {
         )
         contentController.addUserScript(mediaOverrideScript)
 
+        if let mediaSessionSyncState = self.mediaSessionSyncState {
+            let mediaSessionScript = WKUserScript(
+                source: Self.mediaSessionSyncScript(state: mediaSessionSyncState),
+                injectionTime: .atDocumentEnd,
+                forMainFrameOnly: true
+            )
+            contentController.addUserScript(mediaSessionScript)
+        }
+
         // Apply preferred playback audio quality at document end and after player recreation.
         let playbackAudioQualityOverrideScript = WKUserScript(
             source: Self.playbackAudioQualityOverrideScript,
@@ -1311,13 +1377,22 @@ extension SingletonPlayerWebView {
         return documentGeneration.accepts(rawGeneration: rawDocumentGeneration)
     }
 
+    nonisolated static func isRemoteMediaCommandMessageType(_ messageType: String) -> Bool {
+        switch messageType {
+        case "REMOTE_NEXT", "REMOTE_PREVIOUS", "REMOTE_PLAY", "REMOTE_PAUSE", "REMOTE_SEEK_TO":
+            true
+        default:
+            false
+        }
+    }
+
     nonisolated static func acceptsBridgeDocumentID(
         _ documentID: Int?,
         expectedDocumentID: Int?,
         messageType: String
     ) -> Bool {
-        // The coordinator fences media keys by committed generation and command time.
-        messageType == "REMOTE_NEXT" || messageType == "REMOTE_PREVIOUS"
+        // The coordinator and multiplexer fence media keys by committed generation and command time.
+        self.isRemoteMediaCommandMessageType(messageType)
             || documentID == nil || documentID == expectedDocumentID
     }
 

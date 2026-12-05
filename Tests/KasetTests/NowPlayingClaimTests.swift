@@ -162,4 +162,192 @@ struct NowPlayingClaimTests {
             now: baseDate.addingTimeInterval(2.0)
         ))
     }
+
+    @Test("Web MediaSession sync state includes metadata, playbackState, and clamped timing")
+    func webMediaSessionSyncStateIncludesAuthoritativeFields() {
+        let song = Song(
+            id: "song-1",
+            title: "Track Title",
+            artists: [Artist(id: "a1", name: "Artist One"), Artist(id: "a2", name: "Artist Two")],
+            album: Album(id: "alb-1", title: "Album Name", artists: nil, thumbnailURL: nil, year: nil, trackCount: nil),
+            duration: 240,
+            thumbnailURL: URL(string: "https://example.com/art.jpg"),
+            videoId: "vid-1"
+        )
+
+        let playingState = SingletonPlayerWebView.MediaSessionSyncState.desired(for: .init(
+            state: .playing,
+            isPlaying: true,
+            track: song,
+            duration: 0,
+            progress: 42.5,
+            isPlayingOffline: false,
+            hasConfirmedWebPlayback: true,
+            routesToYouTubeVideo: false
+        ))
+        #expect(playingState == SingletonPlayerWebView.MediaSessionSyncState(
+            title: "Track Title",
+            artist: "Artist One, Artist Two",
+            album: "Album Name",
+            artworkURL: "https://example.com/art.jpg",
+            playbackState: "playing",
+            duration: 240,
+            playbackRate: 1.0,
+            position: 42.5
+        ))
+
+        let pausedState = SingletonPlayerWebView.MediaSessionSyncState.desired(for: .init(
+            state: .paused,
+            isPlaying: false,
+            track: song,
+            duration: 180,
+            progress: 210,
+            isPlayingOffline: false,
+            hasConfirmedWebPlayback: true,
+            routesToYouTubeVideo: false
+        ))
+        #expect(pausedState == SingletonPlayerWebView.MediaSessionSyncState(
+            title: "Track Title",
+            artist: "Artist One, Artist Two",
+            album: "Album Name",
+            artworkURL: "https://example.com/art.jpg",
+            playbackState: "paused",
+            duration: 180,
+            playbackRate: 0.0,
+            position: 180
+        ))
+    }
+
+    @Test("Web MediaSession sync state is nil when Kaset does not own web music playback")
+    func webMediaSessionSyncStateNilOutsideConfirmedWebMusic() {
+        let song = Song(
+            id: "song-1",
+            title: "Track Title",
+            artists: [Artist(id: "a1", name: "Artist One")],
+            videoId: "vid-1"
+        )
+
+        #expect(SingletonPlayerWebView.MediaSessionSyncState.desired(for: .init(
+            state: .playing,
+            isPlaying: true,
+            track: song,
+            duration: 120,
+            progress: 10,
+            isPlayingOffline: false,
+            hasConfirmedWebPlayback: false,
+            routesToYouTubeVideo: false
+        )) == nil)
+
+        #expect(SingletonPlayerWebView.MediaSessionSyncState.desired(for: .init(
+            state: .playing,
+            isPlaying: true,
+            track: song,
+            duration: 120,
+            progress: 10,
+            isPlayingOffline: true,
+            hasConfirmedWebPlayback: true,
+            routesToYouTubeVideo: false
+        )) == nil)
+
+        #expect(SingletonPlayerWebView.MediaSessionSyncState.desired(for: .init(
+            state: .playing,
+            isPlaying: true,
+            track: song,
+            duration: 120,
+            progress: 10,
+            isPlayingOffline: false,
+            hasConfirmedWebPlayback: true,
+            routesToYouTubeVideo: true
+        )) == nil)
+
+        #expect(SingletonPlayerWebView.MediaSessionSyncState.desired(for: .init(
+            state: .playing,
+            isPlaying: true,
+            track: nil,
+            duration: 120,
+            progress: 10,
+            isPlayingOffline: false,
+            hasConfirmedWebPlayback: true,
+            routesToYouTubeVideo: false
+        )) == nil)
+    }
+
+    @Test("Web MediaSession sync deduplicates normal ticks but triggers on metadata or seek jumps")
+    func webMediaSessionSyncDeduplication() {
+        let baseDate = Date(timeIntervalSince1970: 2_000_000)
+        let initial = SingletonPlayerWebView.MediaSessionSyncState(
+            title: "Song",
+            artist: "Artist",
+            album: "Album",
+            artworkURL: "https://example.com/1.jpg",
+            playbackState: "playing",
+            duration: 200,
+            playbackRate: 1.0,
+            position: 10
+        )
+        let normalTick = SingletonPlayerWebView.MediaSessionSyncState(
+            title: "Song",
+            artist: "Artist",
+            album: "Album",
+            artworkURL: "https://example.com/1.jpg",
+            playbackState: "playing",
+            duration: 200,
+            playbackRate: 1.0,
+            position: 11
+        )
+        let seekJump = SingletonPlayerWebView.MediaSessionSyncState(
+            title: "Song",
+            artist: "Artist",
+            album: "Album",
+            artworkURL: "https://example.com/1.jpg",
+            playbackState: "playing",
+            duration: 200,
+            playbackRate: 1.0,
+            position: 45
+        )
+        let metadataEnriched = SingletonPlayerWebView.MediaSessionSyncState(
+            title: "Song",
+            artist: "Artist",
+            album: "Enriched Album",
+            artworkURL: "https://example.com/1.jpg",
+            playbackState: "playing",
+            duration: 200,
+            playbackRate: 1.0,
+            position: 11
+        )
+
+        #expect(SingletonPlayerWebView.MediaSessionSyncState.shouldSync(
+            previous: nil,
+            current: initial,
+            publishedAt: nil,
+            now: baseDate
+        ))
+        #expect(SingletonPlayerWebView.MediaSessionSyncState.shouldSync(
+            previous: initial,
+            current: normalTick,
+            publishedAt: baseDate,
+            now: baseDate.addingTimeInterval(1.0)
+        ) == false)
+        #expect(SingletonPlayerWebView.MediaSessionSyncState.shouldSync(
+            previous: initial,
+            current: seekJump,
+            publishedAt: baseDate,
+            now: baseDate.addingTimeInterval(1.0)
+        ))
+        #expect(SingletonPlayerWebView.MediaSessionSyncState.shouldSync(
+            previous: initial,
+            current: metadataEnriched,
+            publishedAt: baseDate,
+            now: baseDate.addingTimeInterval(1.0)
+        ))
+    }
+
+    @Test("Remote MediaSession bridge message types pass document ID gate")
+    func remoteMediaSessionMessagesPassDocumentIDGate() {
+        for messageType in ["REMOTE_NEXT", "REMOTE_PREVIOUS", "REMOTE_PLAY", "REMOTE_PAUSE", "REMOTE_SEEK_TO"] {
+            #expect(SingletonPlayerWebView.isRemoteMediaCommandMessageType(messageType))
+            #expect(SingletonPlayerWebView.acceptsBridgeDocumentID(1, expectedDocumentID: 2, messageType: messageType))
+        }
+        #expect(SingletonPlayerWebView.isRemoteMediaCommandMessageType("STATE_UPDATE") == false)
+    }
 }

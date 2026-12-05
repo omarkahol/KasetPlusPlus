@@ -717,13 +717,12 @@ struct MusicPlaybackBridgeGenerationTests {
             terminator: "});"
         )
 
-        #expect(self.occurrenceCount(of: "postMessage(", in: script) == 2)
-        #expect(payloads.count == 2)
+        #expect(self.occurrenceCount(of: "postMessage(", in: script) == 5)
+        #expect(payloads.count == 5)
         for payload in payloads {
             #expect(payload.contains("documentGeneration: window.__kasetDocumentGeneration"))
         }
-        #expect(payloads.contains { $0.contains("type: 'REMOTE_NEXT'") })
-        #expect(payloads.contains { $0.contains("type: 'REMOTE_PREVIOUS'") })
+        #expect(["REMOTE_NEXT", "REMOTE_PREVIOUS", "REMOTE_PLAY", "REMOTE_PAUSE", "REMOTE_SEEK_TO"].allSatisfy { n in payloads.contains { $0.contains("type: '\(n)'") } })
         #expect(script.contains("function __kasetEventTimestampMilliseconds()"))
         #expect(script.contains("Number(performance.timeOrigin) + Number(performance.now())"))
         for payload in payloads where payload.contains("type: 'REMOTE_") {

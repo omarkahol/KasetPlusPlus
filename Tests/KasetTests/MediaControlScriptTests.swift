@@ -223,6 +223,88 @@ struct MediaControlScriptTests {
         #expect(nextTrackSetCountAfterEvents > initialNextTrackSetCount)
     }
 
+    @Test("MediaSession sync script applies authoritative metadata, state, and position while blocking YouTube overwrites")
+    func mediaSessionSyncAppliesAuthoritativeStateAndBlocksYouTubeOverwrites() throws {
+        let context = try #require(self.makeOverrideScriptContext(useNextPrev: true))
+        self.evaluate(
+            """
+            var positionStates = [];
+            function MediaMetadata(init) {
+                this.title = init.title;
+                this.artist = init.artist;
+                this.album = init.album;
+                this.artwork = init.artwork;
+            }
+            navigator.mediaSession.metadata = null;
+            navigator.mediaSession.playbackState = 'none';
+            navigator.mediaSession.setPositionState = function(state) {
+                positionStates.push(state || null);
+            };
+            """,
+            in: context
+        )
+
+        self.evaluate(SingletonPlayerWebView.mediaControlStyleBootstrapScript(useNextPrev: true), in: context)
+        self.evaluate(SingletonPlayerWebView.mediaControlOverrideScript, in: context)
+
+        let syncState = SingletonPlayerWebView.MediaSessionSyncState(
+            title: "Kaset Title",
+            artist: "Kaset Artist",
+            album: "Kaset Album",
+            artworkURL: "https://example.com/cover.jpg",
+            playbackState: "playing",
+            duration: 210,
+            playbackRate: 1.0,
+            position: 35
+        )
+        self.evaluate(SingletonPlayerWebView.mediaSessionSyncScript(state: syncState), in: context)
+
+        // Attempt stale YouTube overwrites after Kaset owns the MediaSession.
+        self.evaluate(
+            """
+            navigator.mediaSession.metadata = new MediaMetadata({ title: 'Stale YT', artist: 'Wrong', album: '', artwork: [] });
+            navigator.mediaSession.playbackState = 'paused';
+            navigator.mediaSession.setPositionState({ duration: 999, playbackRate: 2.0, position: 0 });
+            navigator.mediaSession.setActionHandler('play', function() { window.__ytPlayCalled = true; });
+            navigator.mediaSession.setActionHandler('pause', function() { window.__ytPauseCalled = true; });
+            navigator.mediaSession.setActionHandler('seekto', function() { window.__ytSeekCalled = true; });
+            """,
+            in: context
+        )
+
+        #expect(context.evaluateScript("navigator.mediaSession.metadata.title")?.toString() == "Kaset Title")
+        #expect(context.evaluateScript("navigator.mediaSession.metadata.artist")?.toString() == "Kaset Artist")
+        #expect(context.evaluateScript("navigator.mediaSession.metadata.album")?.toString() == "Kaset Album")
+        #expect(context.evaluateScript("navigator.mediaSession.metadata.artwork[0].src")?.toString() == "https://example.com/cover.jpg")
+        #expect(context.evaluateScript("navigator.mediaSession.playbackState")?.toString() == "playing")
+        #expect(context.evaluateScript("positionStates.length")?.toInt32() == 1)
+        #expect(context.evaluateScript("positionStates[0].duration")?.toDouble() == 210)
+        #expect(context.evaluateScript("positionStates[0].position")?.toDouble() == 35)
+
+        // Verify Kaset's play, pause, and seekto handlers route to singletonPlayer.
+        self.evaluate(
+            """
+            mediaSessionHandlers.play();
+            mediaSessionHandlers.pause();
+            mediaSessionHandlers.seekto({ seekTime: 88.5 });
+            """,
+            in: context
+        )
+        #expect(context.evaluateScript("postedMessages[0].type")?.toString() == "REMOTE_PLAY")
+        #expect(context.evaluateScript("postedMessages[1].type")?.toString() == "REMOTE_PAUSE")
+        #expect(context.evaluateScript("postedMessages[2].type")?.toString() == "REMOTE_SEEK_TO")
+        #expect(context.evaluateScript("postedMessages[2].position")?.toDouble() == 88.5)
+        #expect(context.evaluateScript("Boolean(window.__ytPlayCalled)")?.toBool() == false)
+        #expect(context.evaluateScript("Boolean(window.__ytPauseCalled)")?.toBool() == false)
+        #expect(context.evaluateScript("Boolean(window.__ytSeekCalled)")?.toBool() == false)
+
+        // Releasing ownership clears metadata and allows writes again.
+        self.evaluate(SingletonPlayerWebView.mediaSessionSyncScript(state: nil), in: context)
+        #expect(context.evaluateScript("window.__kasetOwnsMediaSession")?.toBool() == false)
+        #expect(context.evaluateScript("navigator.mediaSession.metadata")?.isNull == true)
+        #expect(context.evaluateScript("navigator.mediaSession.playbackState")?.toString() == "none")
+    }
+
     @Test("Playback audio quality bootstrap script stores selected quality")
     func playbackAudioQualityBootstrapStoresSelectedQuality() throws {
         let context = try #require(JSContext())

@@ -152,6 +152,9 @@ final class PlayerService: NSObject, PlayerServiceProtocol {
             if oldValue?.title != self.currentTrack?.title
                 || oldValue?.videoId != self.currentTrack?.videoId
                 || oldValue?.thumbnailURL != self.currentTrack?.thumbnailURL
+                || oldValue?.artists != self.currentTrack?.artists
+                || oldValue?.album != self.currentTrack?.album
+                || oldValue?.duration != self.currentTrack?.duration
             {
                 self.currentTrackMetadataRevision &+= 1
             }
