@@ -15,6 +15,7 @@ extension Collection {
 extension TimeInterval {
     /// Formats the time interval as "mm:ss" or "h:mm:ss".
     var formattedDuration: String {
+        guard self.isFinite, self >= 0 else { return "0:00" }
         let totalSeconds = Int(self)
         let hours = totalSeconds / 3600
         let minutes = (totalSeconds % 3600) / 60
@@ -24,30 +25,6 @@ extension TimeInterval {
             return String(format: "%d:%02d:%02d", hours, minutes, seconds)
         } else {
             return String(format: "%d:%02d", minutes, seconds)
-        }
-    }
-}
-
-// MARK: - View Extensions
-
-extension View {
-    /// Applies a modifier conditionally.
-    @ViewBuilder
-    func `if`(_ condition: Bool, transform: (Self) -> some View) -> some View {
-        if condition {
-            transform(self)
-        } else {
-            self
-        }
-    }
-
-    /// Applies a modifier if a value is present.
-    @ViewBuilder
-    func ifLet<Value>(_ value: Value?, transform: (Self, Value) -> some View) -> some View {
-        if let value {
-            transform(self, value)
-        } else {
-            self
         }
     }
 }

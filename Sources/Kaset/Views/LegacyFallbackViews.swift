@@ -175,21 +175,18 @@ struct SimplePlaylistDetailView: View {
                 .buttonStyle(.plain)
                 .disabled(!track.isPlayable)
                 .opacity(track.isPlayable ? 1 : 0.5)
-                .onAppear {
-                    if index >= tracks.count - 3, self.viewModel.hasMore {
-                        Task { await self.viewModel.loadMore() }
-                    }
-                }
                 Divider().opacity(0.2)
             }
 
-            if self.viewModel.loadingState == .loadingMore {
-                HStack {
-                    Spacer()
-                    ProgressView()
-                        .controlSize(.small)
-                        .padding()
-                    Spacer()
+            if self.viewModel.hasMore || self.viewModel.loadingState == .loadingMore {
+                LoadMoreFooter(
+                    isLoading: self.viewModel.loadingState == .loadingMore,
+                    title: "Load More",
+                    loadingTitle: "Loading more...",
+                    autoLoad: true,
+                    autoLoadTrigger: tracks.count
+                ) {
+                    await self.viewModel.loadMore()
                 }
             }
         }

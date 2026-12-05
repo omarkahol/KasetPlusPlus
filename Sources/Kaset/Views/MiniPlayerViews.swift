@@ -639,8 +639,8 @@ struct MiniPlayerWindow: View { // swiftlint:disable:this type_body_length
         VStack {
             Spacer()
             ZStack {
-                Rectangle()
-                    .fill(.ultraThinMaterial)
+                Color.clear
+                    .compatGlass(in: Rectangle())
                     .blur(radius: 22)
                     .opacity(0.66)
 
@@ -732,7 +732,7 @@ struct MiniPlayerWindow: View { // swiftlint:disable:this type_body_length
             .disabled(self.playerService.currentEpisode != nil)
 
             self.transportButton(
-                systemName: self.repeatIcon,
+                systemName: PlayerBarVolumeControl.repeatIcon(for: self.playerService.repeatMode),
                 size: sideSize,
                 active: self.playerService.repeatMode != .off,
                 accessibilityID: AccessibilityID.MiniPlayer.repeatButton,
@@ -832,23 +832,7 @@ struct MiniPlayerWindow: View { // swiftlint:disable:this type_body_length
         self.panelToggleLabel
     }
 
-    private var repeatIcon: String {
-        switch self.playerService.repeatMode {
-        case .off, .all:
-            "repeat"
-        case .one:
-            "repeat.1"
-        }
-    }
-
     private var volumeIcon: String {
-        let value = self.isAdjustingVolume ? self.volumeValue : self.playerService.volume
-        if value == 0 {
-            return "speaker.slash.fill"
-        } else if value < 0.5 {
-            return "speaker.wave.1.fill"
-        } else {
-            return "speaker.wave.2.fill"
-        }
+        PlayerBarVolumeControl.volumeIcon(for: self.isAdjustingVolume ? self.volumeValue : self.playerService.volume)
     }
 }

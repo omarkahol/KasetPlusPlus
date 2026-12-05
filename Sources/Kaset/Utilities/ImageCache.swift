@@ -32,6 +32,7 @@ actor ImageCache {
     private var estimatedDiskCacheSize: Int64?
     private var writesSinceDiskEvictionCheck = 0
     private var diskEvictionTask: Task<Void, Never>?
+    private var memoryPressureSource: DispatchSourceMemoryPressure?
     private(set) var diskCacheSizeScanCountForTesting = 0
 
     init(
@@ -50,7 +51,9 @@ actor ImageCache {
         if let diskCacheURL {
             self.diskCacheURL = diskCacheURL
         } else {
-            let cacheDir = self.fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first!
+            let fallbackDir = self.fileManager.temporaryDirectory
+            let cacheDir = self.fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first
+                ?? fallbackDir
             self.diskCacheURL = cacheDir.appendingPathComponent("com.kaset.imagecache", isDirectory: true)
         }
         self.maxDiskCacheSize = maxDiskCacheSize
@@ -61,7 +64,14 @@ actor ImageCache {
 
         // Set up memory pressure monitoring.
         if monitorsMemoryPressure {
-            Self.setupMemoryPressureMonitoring(cache: self)
+            let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+            self.memoryPressureSource = source
+            source.setEventHandler { [weak self] in
+                Task {
+                    await self?.clearMemoryCache()
+                }
+            }
+            source.resume()
         }
 
         // Evict disk cache if needed on startup and initialize the size estimate.
@@ -72,25 +82,6 @@ actor ImageCache {
             }
         }
     }
-
-    /// Sets up monitoring for system memory pressure notifications.
-    private static func setupMemoryPressureMonitoring(cache: ImageCache) {
-        // Use DispatchSource for memory pressure monitoring
-        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
-        source.setEventHandler {
-            Task {
-                await cache.clearMemoryCache()
-            }
-        }
-        source.resume()
-        // Store the source to prevent deallocation
-        Self.memoryPressureSource = source
-    }
-
-    // swiftformat:disable modifierOrder
-    /// Dispatch source for memory pressure monitoring.
-    nonisolated(unsafe) private static var memoryPressureSource: DispatchSourceMemoryPressure?
-    // swiftformat:enable modifierOrder
 
     /// Fetches an image from cache or network.
     /// - Parameters:

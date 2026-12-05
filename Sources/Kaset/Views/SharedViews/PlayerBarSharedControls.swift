@@ -56,6 +56,10 @@ struct PlayerBarVolumeControl: View {
         }
     }
 
+    static func repeatIcon(for mode: PlayerService.RepeatMode) -> String {
+        mode == .one ? "repeat.1" : "repeat"
+    }
+
     private var displayedVolume: Double {
         self.isAdjustingVolume ? self.volumeValue : self.currentVolume
     }

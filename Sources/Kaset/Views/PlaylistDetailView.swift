@@ -327,12 +327,6 @@ struct PlaylistDetailView: View {
                     track, index: index, tracks: tracks, isAlbum: isAlbum, author: author,
                     fallbackAlbum: fallbackAlbum
                 )
-                .onAppear {
-                    // Load more when reaching the last few items
-                    if index >= tracks.count - 3, self.viewModel.hasMore {
-                        Task { await self.viewModel.loadMore() }
-                    }
-                }
 
                 if index < tracks.count - 1 {
                     Divider()
@@ -342,14 +336,15 @@ struct PlaylistDetailView: View {
                 }
             }
 
-            // Loading indicator for pagination
-            if self.viewModel.loadingState == .loadingMore {
-                HStack {
-                    Spacer()
-                    ProgressView()
-                        .controlSize(.small)
-                        .padding()
-                    Spacer()
+            if self.viewModel.hasMore || self.viewModel.loadingState == .loadingMore {
+                LoadMoreFooter(
+                    isLoading: self.viewModel.loadingState == .loadingMore,
+                    title: "Load More",
+                    loadingTitle: "Loading more...",
+                    autoLoad: true,
+                    autoLoadTrigger: tracks.count
+                ) {
+                    await self.viewModel.loadMore()
                 }
             }
         }

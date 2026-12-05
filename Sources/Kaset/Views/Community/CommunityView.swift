@@ -46,7 +46,7 @@ struct CommunityView: View {
                 .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(.secondary)
                 .frame(width: 26, height: 26)
-                .background(.thinMaterial, in: Circle())
+                .compatGlass(interactive: true, in: Circle())
         }
         .buttonStyle(.plain)
         .padding(14)
@@ -143,7 +143,7 @@ struct CommunityView: View {
         .foregroundStyle(.primary)
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .compatGlass(in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.red.opacity(0.5), lineWidth: 1))
         .padding(14)
         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -191,7 +191,7 @@ struct CommunityLoginView: View {
             }
             .padding(18)
             .frame(maxWidth: 380)
-            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .compatGlass(in: RoundedRectangle(cornerRadius: 14))
 
             self.signInSection
 
@@ -235,12 +235,12 @@ struct CommunityLoginView: View {
                     .textSelection(.enabled)
                     .padding(.horizontal, 20)
                     .padding(.vertical, 10)
-                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    .compatGlass(in: RoundedRectangle(cornerRadius: 12))
                 Link(destination: verificationURL) {
                     Label("Open GitHub", systemImage: "arrow.up.forward.app.fill")
                         .padding(.horizontal, 6)
                 }
-                .buttonStyle(.borderedProminent)
+                .compatGlassProminentButton()
                 .tint(Self.accent)
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
@@ -264,7 +264,7 @@ struct CommunityLoginView: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 4)
                 }
-                .buttonStyle(.borderedProminent)
+                .compatGlassProminentButton()
                 .tint(Self.accent)
                 .controlSize(.large)
                 .disabled(!GitHubConfig.isLoginConfigured)
