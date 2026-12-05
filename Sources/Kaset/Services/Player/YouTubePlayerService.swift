@@ -482,6 +482,8 @@ final class YouTubePlayerService: YouTubePlayerServiceProtocol {
     // swiftformat:disable modifierOrder
     /// Notification observer token for mid-playback settings toggle.
     @ObservationIgnored nonisolated(unsafe) private var forceOriginalAudioObserver: NSObjectProtocol?
+    /// Observer token for `NativeVideoPlayer.shared` events.
+    @ObservationIgnored nonisolated(unsafe) private var nativeVideoPlayerObserverToken: UUID?
     // swiftformat:enable modifierOrder
 
     /// Set by the source toggle right before switching away from the video
@@ -517,69 +519,8 @@ final class YouTubePlayerService: YouTubePlayerServiceProtocol {
             self.playbackSpeed = saved
         }
 
-        // Wire up NativeVideoPlayer callbacks for low-latency native video streaming
-        NativeVideoPlayer.shared.onProgressUpdate = { [weak self] seconds in
-            guard let self, self.isPlayingNativeVideo else { return }
-            self.progress = seconds
-            self.lastNonAdContentProgress = seconds
-        }
-        NativeVideoPlayer.shared.onDurationResolved = { [weak self] duration in
-            guard let self, self.isPlayingNativeVideo else { return }
-            self.duration = duration
-        }
-        NativeVideoPlayer.shared.onStateChange = { [weak self] isPlaying in
-            guard let self, self.isPlayingNativeVideo else { return }
-            self.isPlaying = isPlaying
-            self.isAwaitingResumeConfirmation = false
-            self.hasObservedPausedMedia = !isPlaying
-            if isPlaying {
-                self.finishPlaybackLoading()
-            }
-        }
-        NativeVideoPlayer.shared.onLoadingChange = { [weak self] isLoading in
-            guard let self, self.isPlayingNativeVideo else { return }
-            if isLoading {
-                self.beginPlaybackLoading()
-            } else {
-                self.finishPlaybackLoading()
-            }
-        }
-        NativeVideoPlayer.shared.onPlaybackEnded = { [weak self] in
-            guard let self, self.isPlayingNativeVideo else { return }
-            self.handleVideoEnded(videoId: self.currentVideo?.videoId, isNativeTerminal: true)
-        }
-        NativeVideoPlayer.shared.onNearEnd = { [weak self] _ in
-            guard let self, self.isPlayingNativeVideo else { return }
-            self.preloadNextUpNextVideo()
-        }
-        NativeVideoPlayer.shared.onPlaybackFailed = { [weak self] in
-            guard let self, self.isPlayingNativeVideo, let video = self.currentVideo else { return }
-            self.logger.warning("NativeVideoPlayer item failed for \(video.videoId), falling back to WebKit")
-            DirectVideoStreamResolver.shared.invalidate(videoId: video.videoId)
-            let resumeAt = self.interruptionResumeAt(for: video.videoId)
-            self.fallbackToWebKitWatch(video: video, startAt: resumeAt)
-        }
-        NativeVideoPlayer.shared.onMediaSelectionOptionsResolved = { [weak self] captions, activeCaption, audio, activeAudio in
-            guard let self, self.isPlayingNativeVideo else { return }
-            self.captionTracks = captions
-            self.activeCaptionLanguageCode = Self.normalizedCaptionLanguageCode(activeCaption)
-            self.audioTracks = audio
-            self.activeAudioTrackId = activeAudio
-            self.applyPreferredOriginalAudioTrackIfNeeded(
-                videoId: self.currentVideo?.videoId,
-                tracks: audio,
-                activeTrackId: activeAudio
-            )
-            if self.qualityLevels.isEmpty {
-                self.qualityLevels = ["hd2160", "hd1440", "hd1080", "hd720", "large", "medium", "auto"]
-                self.currentQuality = self.userPinnedQuality ?? "auto"
-            }
-        }
-        NativeVideoPlayer.shared.onAvailableQualityLevelsResolved = { [weak self] levels in
-            guard let self, self.isPlayingNativeVideo, !levels.isEmpty else { return }
-            self.qualityLevels = levels.contains("auto") ? levels : levels + ["auto"]
-            self.currentQuality = self.userPinnedQuality ?? "auto"
-        }
+        // Register as an observer on NativeVideoPlayer without clobbering other instances.
+        self.nativeVideoPlayerObserverToken = NativeVideoPlayer.shared.addObserver(self)
 
         self.forceOriginalAudioObserver = NotificationCenter.default.addObserver(
             forName: .forceOriginalAudioLanguageEnabled,
@@ -595,6 +536,11 @@ final class YouTubePlayerService: YouTubePlayerServiceProtocol {
     deinit {
         if let observer = self.forceOriginalAudioObserver {
             NotificationCenter.default.removeObserver(observer)
+        }
+        if let token = self.nativeVideoPlayerObserverToken {
+            Task { @MainActor in
+                NativeVideoPlayer.shared.removeObserver(token)
+            }
         }
     }
 
@@ -1160,6 +1106,10 @@ extension YouTubePlayerService {
     func stop() {
         self.streamResolutionTask?.cancel()
         self.streamResolutionTask = nil
+        self.playbackLoadingTimeoutTask?.cancel()
+        self.playbackLoadingTimeoutTask = nil
+        self.playbackOptionsTask?.cancel()
+        self.playbackOptionsTask = nil
         self.beginYouTubePlaybackIntent()
         self.clearAutoplayCountdown()
         self.autoplayRecoveryRequestGeneration &+= 1
@@ -2634,5 +2584,86 @@ extension YouTubePlayerService {
             return occurrence.documentGeneration > other.documentGeneration
         }
         return occurrence.mediaGeneration > other.mediaGeneration
+    }
+}
+
+// MARK: NativeVideoPlayerObserver
+
+extension YouTubePlayerService: NativeVideoPlayerObserver {
+    func nativeVideoPlayer(_: NativeVideoPlayer, didUpdateProgress seconds: TimeInterval) {
+        guard self.isPlayingNativeVideo else { return }
+        self.progress = seconds
+        self.lastNonAdContentProgress = seconds
+    }
+
+    func nativeVideoPlayer(_: NativeVideoPlayer, didResolveDuration duration: TimeInterval) {
+        guard self.isPlayingNativeVideo else { return }
+        self.duration = duration
+    }
+
+    func nativeVideoPlayer(_: NativeVideoPlayer, didChangePlayingState isPlaying: Bool) {
+        guard self.isPlayingNativeVideo else { return }
+        self.isPlaying = isPlaying
+        self.isAwaitingResumeConfirmation = false
+        self.hasObservedPausedMedia = !isPlaying
+        if isPlaying {
+            self.finishPlaybackLoading()
+        }
+    }
+
+    func nativeVideoPlayer(_: NativeVideoPlayer, didChangeLoadingState isLoading: Bool) {
+        guard self.isPlayingNativeVideo else { return }
+        if isLoading {
+            self.beginPlaybackLoading()
+        } else {
+            self.finishPlaybackLoading()
+        }
+    }
+
+    func nativeVideoPlayerDidEndPlayback(_: NativeVideoPlayer) {
+        guard self.isPlayingNativeVideo else { return }
+        self.handleVideoEnded(videoId: self.currentVideo?.videoId, isNativeTerminal: true)
+    }
+
+    func nativeVideoPlayer(_: NativeVideoPlayer, isNearEndAt _: TimeInterval) {
+        guard self.isPlayingNativeVideo else { return }
+        self.preloadNextUpNextVideo()
+    }
+
+    func nativeVideoPlayerDidFailPlayback(_: NativeVideoPlayer) {
+        guard self.isPlayingNativeVideo, let video = self.currentVideo else { return }
+        self.logger.warning("NativeVideoPlayer item failed for \(video.videoId), falling back to WebKit")
+        DirectVideoStreamResolver.shared.invalidate(videoId: video.videoId)
+        let resumeAt = self.interruptionResumeAt(for: video.videoId)
+        self.fallbackToWebKitWatch(video: video, startAt: resumeAt)
+    }
+
+    func nativeVideoPlayer(
+        _: NativeVideoPlayer,
+        didResolveMediaSelectionOptions captions: [YouTubeCaptionTrack],
+        activeCaptionLanguageCode: String?,
+        audioTracks: [YouTubeAudioTrack],
+        activeAudioTrackId: String?
+    ) {
+        guard self.isPlayingNativeVideo else { return }
+        self.captionTracks = captions
+        self.activeCaptionLanguageCode = Self.normalizedCaptionLanguageCode(activeCaptionLanguageCode)
+        self.audioTracks = audioTracks
+        self.activeAudioTrackId = activeAudioTrackId
+        self.applyPreferredOriginalAudioTrackIfNeeded(
+            videoId: self.currentVideo?.videoId,
+            tracks: audioTracks,
+            activeTrackId: activeAudioTrackId
+        )
+        if self.qualityLevels.isEmpty {
+            self.qualityLevels = ["hd2160", "hd1440", "hd1080", "hd720", "large", "medium", "auto"]
+            self.currentQuality = self.userPinnedQuality ?? "auto"
+        }
+    }
+
+    func nativeVideoPlayer(_: NativeVideoPlayer, didResolveAvailableQualityLevels levels: [String]) {
+        guard self.isPlayingNativeVideo, !levels.isEmpty else { return }
+        self.qualityLevels = levels.contains("auto") ? levels : levels + ["auto"]
+        self.currentQuality = self.userPinnedQuality ?? "auto"
     }
 }

@@ -1,9 +1,32 @@
+// swiftlint:disable file_length
 import AVFoundation
 import AVKit
 import Foundation
 
 extension Notification.Name {
     static let nativeVideoPlayerChanged = Notification.Name("com.sertacozercan.kaset.nativeVideoPlayerChanged")
+}
+
+// MARK: - NativeVideoPlayerObserver
+
+/// Observer protocol for `NativeVideoPlayer` playback events.
+@MainActor
+protocol NativeVideoPlayerObserver: AnyObject {
+    func nativeVideoPlayer(_ player: NativeVideoPlayer, didUpdateProgress seconds: TimeInterval)
+    func nativeVideoPlayer(_ player: NativeVideoPlayer, didResolveDuration duration: TimeInterval)
+    func nativeVideoPlayer(_ player: NativeVideoPlayer, didChangePlayingState isPlaying: Bool)
+    func nativeVideoPlayer(_ player: NativeVideoPlayer, didChangeLoadingState isLoading: Bool)
+    func nativeVideoPlayerDidEndPlayback(_ player: NativeVideoPlayer)
+    func nativeVideoPlayer(_ player: NativeVideoPlayer, isNearEndAt seconds: TimeInterval)
+    func nativeVideoPlayerDidFailPlayback(_ player: NativeVideoPlayer)
+    func nativeVideoPlayer(
+        _ player: NativeVideoPlayer,
+        didResolveMediaSelectionOptions captions: [YouTubeCaptionTrack],
+        activeCaptionLanguageCode: String?,
+        audioTracks: [YouTubeAudioTrack],
+        activeAudioTrackId: String?
+    )
+    func nativeVideoPlayer(_ player: NativeVideoPlayer, didResolveAvailableQualityLevels levels: [String])
 }
 
 // MARK: - NativeVideoPlayer
@@ -15,19 +38,23 @@ extension Notification.Name {
 final class NativeVideoPlayer: BaseAVPlayerController {
     static let shared = NativeVideoPlayer()
 
+    private struct WeakObserver {
+        weak var value: (any NativeVideoPlayerObserver)?
+    }
+
     private var activeResourceLoader: HLSMultivariantManifestLoader?
     private var preloadedResourceLoader: HLSMultivariantManifestLoader?
     private var pendingStartAt: TimeInterval?
 
     private(set) var isPlaying: Bool = false {
         didSet {
-            self.onStateChange?(self.isPlaying)
+            self.notifyObservers { $0.nativeVideoPlayer(self, didChangePlayingState: self.isPlaying) }
         }
     }
 
     private(set) var isLoading: Bool = false {
         didSet {
-            self.onLoadingChange?(self.isLoading)
+            self.notifyObservers { $0.nativeVideoPlayer(self, didChangeLoadingState: self.isLoading) }
         }
     }
 
@@ -57,16 +84,34 @@ final class NativeVideoPlayer: BaseAVPlayerController {
         }
     }
 
-    // Callbacks for service integration
-    var onProgressUpdate: (@MainActor (TimeInterval) -> Void)?
-    var onDurationResolved: (@MainActor (TimeInterval) -> Void)?
-    var onPlaybackEnded: (@MainActor () -> Void)?
-    var onStateChange: (@MainActor (Bool) -> Void)?
-    var onLoadingChange: (@MainActor (Bool) -> Void)?
-    var onNearEnd: (@MainActor (TimeInterval) -> Void)?
-    var onPlaybackFailed: (@MainActor () -> Void)?
-    var onMediaSelectionOptionsResolved: (@MainActor ([YouTubeCaptionTrack], String?, [YouTubeAudioTrack], String?) -> Void)?
-    var onAvailableQualityLevelsResolved: (@MainActor ([String]) -> Void)?
+    private var observers: [UUID: WeakObserver] = [:]
+
+    /// Registers an observer and returns a token for explicit removal.
+    @discardableResult
+    func addObserver(_ observer: any NativeVideoPlayerObserver) -> UUID {
+        self.pruneReleasedObservers()
+        let token = UUID()
+        self.observers[token] = WeakObserver(value: observer)
+        return token
+    }
+
+    /// Unregisters a previously added observer.
+    func removeObserver(_ token: UUID) {
+        self.observers.removeValue(forKey: token)
+    }
+
+    private func pruneReleasedObservers() {
+        self.observers = self.observers.filter { $0.value.value != nil }
+    }
+
+    private func notifyObservers(_ body: (any NativeVideoPlayerObserver) -> Void) {
+        self.pruneReleasedObservers()
+        for entry in self.observers.values {
+            if let observer = entry.value {
+                body(observer)
+            }
+        }
+    }
 
     private var preferredQualityLevel: String = "auto"
     private var cachedMultivariantPlaylist: (url: URL, text: String)?
@@ -265,7 +310,7 @@ final class NativeVideoPlayer: BaseAVPlayerController {
         self.scheduleStartupTimeout(for: playerItem, in: player, url: url, timeoutSeconds: timeoutSeconds) { [weak self] in
             guard let self else { return }
             self.stop()
-            self.onPlaybackFailed?()
+            self.notifyObservers { $0.nativeVideoPlayerDidFailPlayback(self) }
         }
     }
 
@@ -361,19 +406,7 @@ final class NativeVideoPlayer: BaseAVPlayerController {
             guard self.player?.currentItem === item, self.currentVideoId == videoId else { return }
 
             // Re-apply any user-selected caption or audio track (e.g. after a quality switch reload).
-            if self.hasExplicitCaptionSelection, let legibleGroup {
-                if let code = self.preferredCaptionLanguageCode?.lowercased() {
-                    let match = legibleGroup.options.first { Self.mediaOptionCode($0).lowercased() == code }
-                    item.select(match, in: legibleGroup)
-                } else {
-                    item.select(nil, in: legibleGroup)
-                }
-            }
-            if let audioId = self.preferredAudioTrackId, let audibleGroup,
-               let match = Self.matchingAudibleOption(for: audioId, in: audibleGroup.options)
-            {
-                item.select(match, in: audibleGroup)
-            }
+            self.reapplyUserMediaSelections(to: item, legibleGroup: legibleGroup, audibleGroup: audibleGroup)
 
             let currentSelection = item.currentMediaSelection
             let captionTracks: [YouTubeCaptionTrack] = legibleGroup?.options.map { option in
@@ -457,7 +490,49 @@ final class NativeVideoPlayer: BaseAVPlayerController {
                 nil
             }
 
-            self.onMediaSelectionOptionsResolved?(captionTracks, activeCaptionCode, audioTracks, activeAudioId)
+            self.notifyMediaSelectionOptions(
+                captions: captionTracks,
+                activeCaptionLanguageCode: activeCaptionCode,
+                audioTracks: audioTracks,
+                activeAudioTrackId: activeAudioId
+            )
+        }
+    }
+
+    private func reapplyUserMediaSelections(
+        to item: AVPlayerItem,
+        legibleGroup: AVMediaSelectionGroup?,
+        audibleGroup: AVMediaSelectionGroup?
+    ) {
+        if self.hasExplicitCaptionSelection, let legibleGroup {
+            if let code = self.preferredCaptionLanguageCode?.lowercased() {
+                let match = legibleGroup.options.first { Self.mediaOptionCode($0).lowercased() == code }
+                item.select(match, in: legibleGroup)
+            } else {
+                item.select(nil, in: legibleGroup)
+            }
+        }
+        if let audioId = self.preferredAudioTrackId, let audibleGroup,
+           let match = Self.matchingAudibleOption(for: audioId, in: audibleGroup.options)
+        {
+            item.select(match, in: audibleGroup)
+        }
+    }
+
+    private func notifyMediaSelectionOptions(
+        captions: [YouTubeCaptionTrack],
+        activeCaptionLanguageCode: String?,
+        audioTracks: [YouTubeAudioTrack],
+        activeAudioTrackId: String?
+    ) {
+        self.notifyObservers {
+            $0.nativeVideoPlayer(
+                self,
+                didResolveMediaSelectionOptions: captions,
+                activeCaptionLanguageCode: activeCaptionLanguageCode,
+                audioTracks: audioTracks,
+                activeAudioTrackId: activeAudioTrackId
+            )
         }
     }
 
@@ -489,13 +564,13 @@ final class NativeVideoPlayer: BaseAVPlayerController {
         let interval = CMTime(value: 1, timescale: 4)
         self.installPeriodicTimeObserver(on: player, interval: interval) { [weak self] seconds in
             guard let self, self.pendingStartAt == nil else { return }
-            self.onProgressUpdate?(seconds)
+            self.notifyObservers { $0.nativeVideoPlayer(self, didUpdateProgress: seconds) }
 
             // Trigger near-end callback when within 15 seconds of the end for next-item preloading
             let dur = self.duration
             if dur > 20.0, seconds >= dur - 15.0, !self.hasFiredNearEnd {
                 self.hasFiredNearEnd = true
-                self.onNearEnd?(seconds)
+                self.notifyObservers { $0.nativeVideoPlayer(self, isNearEndAt: seconds) }
             }
         }
 
@@ -503,7 +578,7 @@ final class NativeVideoPlayer: BaseAVPlayerController {
         self.installPlaybackEndObserver(for: item) { [weak self] in
             guard let self else { return }
             self.isPlaying = false
-            self.onPlaybackEnded?()
+            self.notifyObservers { $0.nativeVideoPlayerDidEndPlayback(self) }
         }
 
         // 3. Duration KVO
@@ -511,7 +586,8 @@ final class NativeVideoPlayer: BaseAVPlayerController {
             let dur = item.duration.seconds
             guard dur.isFinite, dur > 0 else { return }
             Task { @MainActor [weak self] in
-                self?.onDurationResolved?(dur)
+                guard let self else { return }
+                self.notifyObservers { $0.nativeVideoPlayer(self, didResolveDuration: dur) }
             }
         }
 
@@ -578,7 +654,7 @@ final class NativeVideoPlayer: BaseAVPlayerController {
                 guard let self else { return }
                 if self.currentURL == url {
                     self.cachedMultivariantPlaylist = (url, multivariantText)
-                    self.onAvailableQualityLevelsResolved?(availableLevels)
+                    self.notifyObservers { $0.nativeVideoPlayer(self, didResolveAvailableQualityLevels: availableLevels) }
                 }
             }
         } else {
@@ -600,7 +676,7 @@ final class NativeVideoPlayer: BaseAVPlayerController {
             self.cancelStartupTimeout()
             let dur = item.duration.seconds
             if dur.isFinite, dur > 0 {
-                self.onDurationResolved?(dur)
+                self.notifyObservers { $0.nativeVideoPlayer(self, didResolveDuration: dur) }
             }
             self.resolveMediaSelectionOptions(for: item, videoId: self.currentVideoId)
             if let startAt = self.pendingStartAt, startAt > 0 {
@@ -633,7 +709,7 @@ final class NativeVideoPlayer: BaseAVPlayerController {
             self.shouldBePlaying = false
             self.isLoading = false
             self.isPlaying = false
-            self.onPlaybackFailed?()
+            self.notifyObservers { $0.nativeVideoPlayerDidFailPlayback(self) }
         }
     }
 
