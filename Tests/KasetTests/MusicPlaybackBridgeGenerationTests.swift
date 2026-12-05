@@ -790,7 +790,7 @@ struct MusicPlaybackBridgeGenerationTests {
         let source = try String(
             contentsOfFile: #filePath.replacingOccurrences(
                 of: "Tests/KasetTests/MusicPlaybackBridgeGenerationTests.swift",
-                with: "Sources/Kaset/Views/MiniPlayerWebView+Coordinator.swift"
+                with: "Sources/Kaset/Views/WebPlayer/SingletonPlayerWebView+Coordinator.swift"
             ),
             encoding: .utf8
         )
@@ -809,7 +809,7 @@ extension MusicPlaybackBridgeGenerationTests {
         let coordinatorSource = try String(
             contentsOfFile: #filePath.replacingOccurrences(
                 of: "Tests/KasetTests/MusicPlaybackBridgeGenerationTests.swift",
-                with: "Sources/Kaset/Views/MiniPlayerWebView+Coordinator.swift"
+                with: "Sources/Kaset/Views/WebPlayer/SingletonPlayerWebView+Coordinator.swift"
             ),
             encoding: .utf8
         )
@@ -941,7 +941,7 @@ struct WebPlaybackTransitionFallbackPolicyTests {
         let source = try String(
             contentsOfFile: #filePath.replacingOccurrences(
                 of: "Tests/KasetTests/MusicPlaybackBridgeGenerationTests.swift",
-                with: "Sources/Kaset/Views/MiniPlayerWebView+Coordinator.swift"
+                with: "Sources/Kaset/Views/WebPlayer/SingletonPlayerWebView+Coordinator.swift"
             ),
             encoding: .utf8
         )

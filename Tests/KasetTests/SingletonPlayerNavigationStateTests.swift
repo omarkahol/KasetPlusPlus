@@ -11,7 +11,7 @@ struct SingletonPlayerNavigationStateTests {
         let source = try String(
             contentsOfFile: #filePath.replacingOccurrences(
                 of: "Tests/KasetTests/SingletonPlayerNavigationStateTests.swift",
-                with: "Sources/Kaset/Views/MiniPlayerWebView+Coordinator.swift"
+                with: "Sources/Kaset/Views/WebPlayer/SingletonPlayerWebView+Coordinator.swift"
             ),
             encoding: .utf8
         )
