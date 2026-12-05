@@ -82,11 +82,8 @@ struct YouTubeWatchView: View {
         )
     }
 
-    private var isInspectorPresented: Binding<Bool> {
-        Binding(
-            get: { self.showsInspector && !self.settings.distractionFreeEnabled },
-            set: { self.showsInspector = $0 }
-        )
+    private var isInspectorOpen: Bool {
+        self.showsInspector && !self.settings.distractionFreeEnabled
     }
 
     var body: some View {
@@ -107,18 +104,32 @@ struct YouTubeWatchView: View {
                     Task { await self.viewModel.load() }
                 }
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
-                        self.videoSurface
-                            .contextMenu { self.videoContextMenu }
+                HStack(spacing: 0) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 20) {
+                            self.videoSurface
+                                .contextMenu { self.videoContextMenu }
 
-                        self.primaryBelowVideoColumn
+                            self.primaryBelowVideoColumn
+                        }
+                        .frame(maxWidth: Self.maxVideoStageWidth, alignment: .leading)
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 20)
+                        .frame(maxWidth: .infinity)
                     }
-                    .frame(maxWidth: Self.maxVideoStageWidth, alignment: .leading)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 20)
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    if self.isInspectorOpen {
+                        Divider()
+
+                        self.watchInspectorContent
+                            .frame(width: 360)
+                            .frame(maxHeight: .infinity)
+                            .compatGlass(in: Rectangle())
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    }
                 }
+                .animation(.easeInOut(duration: 0.22), value: self.isInspectorOpen)
             }
         }
         .disabled(self.viewModel.ask.isExpanded)
@@ -135,6 +146,7 @@ struct YouTubeWatchView: View {
         // Let the ambient reach under the nav bar, like the other accent pages.
         .toolbarBackgroundVisibility(.hidden, for: .automatic)
         .toolbar {
+            self.ambientStylePicker
             if self.viewModel.ask.isAvailable {
                 ToolbarItem(placement: .primaryAction) {
                     YouTubeAskToolbarButton(viewModel: self.viewModel.ask)
@@ -143,7 +155,9 @@ struct YouTubeWatchView: View {
             if !self.settings.distractionFreeEnabled {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
-                        self.showsInspector.toggle()
+                        withAnimation(.easeInOut(duration: 0.22)) {
+                            self.showsInspector.toggle()
+                        }
                     } label: {
                         Label(
                             String(localized: "Suggested"),
@@ -155,10 +169,6 @@ struct YouTubeWatchView: View {
                 }
             }
         }
-        .inspector(isPresented: self.isInspectorPresented) {
-            self.watchInspectorContent
-                .inspectorColumnWidth(min: 300, ideal: 360, max: 440)
-        }
         .overlay {
             WatchAskFloatingOverlayHost(
                 videoId: self.video.videoId,
@@ -166,9 +176,6 @@ struct YouTubeWatchView: View {
             )
         }
         .youtubeAskAccessibilityAnnouncements(viewModel: self.viewModel.ask)
-        .toolbar {
-            self.ambientStylePicker
-        }
         .onChange(of: self.youtubePlayer.showsDownloadSheet) { _, newValue in
             if newValue {
                 self.showsDownloadSheet = true

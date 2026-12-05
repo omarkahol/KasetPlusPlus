@@ -111,9 +111,35 @@ final class WidgetSnapshotService {
             Task { @MainActor [weak self] in
                 guard let self, self.isStarted else { return }
                 self.registerObservation()
-                self.scheduleSnapshotWrite(immediate: false)
+                self.scheduleSnapshotWrite(immediate: self.shouldWriteImmediately())
             }
         }
+    }
+
+    private func shouldWriteImmediately() -> Bool {
+        guard let last = self.lastWrittenSnapshot else { return true }
+        let isVideo = self.playbackArbiter.routesMediaKeysToVideo
+        let currentSource: WidgetPlaybackSnapshot.Source = isVideo ? .video : .music
+        if last.source != currentSource {
+            return true
+        }
+        if isVideo {
+            let video = self.youtubePlayerService.currentVideo
+            return last.contentId != video?.videoId
+                || last.isPlaying != self.youtubePlayerService.isPlaying
+                || last.isLiked != (self.youtubePlayerService.currentRating == .like)
+                || last.title != (video?.title ?? "")
+        }
+        let track = self.playerService.currentTrack
+        let isLiked: Bool = if let track {
+            (self.likeStatusManager.status(for: track) ?? self.playerService.currentTrackLikeStatus) == .like
+        } else {
+            false
+        }
+        return last.contentId != track?.videoId
+            || last.isPlaying != self.playerService.isPlaying
+            || last.isLiked != isLiked
+            || last.title != (track?.title ?? "")
     }
 
     private func scheduleSnapshotWrite(immediate: Bool) {
@@ -132,18 +158,43 @@ final class WidgetSnapshotService {
     private func refreshAndPersistSnapshot() async {
         let thumbnailURL = self.currentThumbnailURL()
         let contentId = self.currentContentId()
+        let cachedArtwork = self.cachedArtworkFileName(for: thumbnailURL)
+
+        let immediateSnapshot = self.buildSnapshot(artworkFileName: cachedArtwork)
+        if immediateSnapshot != self.lastWrittenSnapshot {
+            self.persistSnapshot(immediateSnapshot)
+            self.lastWrittenSnapshot = immediateSnapshot
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+
+        guard let thumbnailURL, cachedArtwork == nil else { return }
         let artworkFileName = await self.resolveArtworkFileName(
             for: thumbnailURL,
             contentId: contentId
         )
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, let artworkFileName else { return }
 
-        let snapshot = self.buildSnapshot(artworkFileName: artworkFileName)
-        guard snapshot != self.lastWrittenSnapshot else { return }
+        let updatedSnapshot = self.buildSnapshot(artworkFileName: artworkFileName)
+        guard updatedSnapshot != self.lastWrittenSnapshot else { return }
 
-        self.persistSnapshot(snapshot)
-        self.lastWrittenSnapshot = snapshot
+        self.persistSnapshot(updatedSnapshot)
+        self.lastWrittenSnapshot = updatedSnapshot
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    private func cachedArtworkFileName(for url: URL?) -> String? {
+        guard let url else {
+            self.lastArtworkSourceURL = nil
+            self.lastArtworkFileName = nil
+            return nil
+        }
+        if url == self.lastArtworkSourceURL, let cached = self.lastArtworkFileName {
+            let cachedURL = WidgetIPC.artworkFileURL(fileName: cached, homeDirectoryURL: self.homeDirectoryURL)
+            if FileManager.default.fileExists(atPath: cachedURL.path) {
+                return cached
+            }
+        }
+        return nil
     }
 
     private func currentContentId() -> String? {
@@ -386,33 +437,64 @@ final class WidgetSnapshotService {
         case WidgetIPC.DarwinNotification.togglePlayPause:
             if self.playbackArbiter.routesMediaKeysToVideo {
                 self.youtubePlayerService.playPause()
+                self.scheduleSnapshotWrite(immediate: true)
             } else {
-                Task { await self.playerService.playPause() }
+                Task {
+                    await self.playerService.playPause()
+                    self.scheduleSnapshotWrite(immediate: true)
+                }
             }
 
         case WidgetIPC.DarwinNotification.nextTrack:
             if self.playbackArbiter.routesMediaKeysToVideo {
-                Task { await self.youtubePlayerService.skipForward() }
+                Task {
+                    await self.youtubePlayerService.skipForward()
+                    self.scheduleSnapshotWrite(immediate: true)
+                }
             } else {
-                Task { await self.playerService.next() }
+                Task {
+                    await self.playerService.next()
+                    await self.ensureMusicPlaybackStartsAfterWidgetSkip()
+                    self.scheduleSnapshotWrite(immediate: true)
+                }
             }
 
         case WidgetIPC.DarwinNotification.previousTrack:
             if self.playbackArbiter.routesMediaKeysToVideo {
                 self.youtubePlayerService.skipBackward()
+                self.scheduleSnapshotWrite(immediate: true)
             } else {
-                Task { await self.playerService.previous() }
+                Task {
+                    await self.playerService.previous()
+                    await self.ensureMusicPlaybackStartsAfterWidgetSkip()
+                    self.scheduleSnapshotWrite(immediate: true)
+                }
             }
 
         case WidgetIPC.DarwinNotification.toggleLike:
             if self.playbackArbiter.routesMediaKeysToVideo {
-                Task { await self.youtubePlayerService.toggleLike() }
+                Task {
+                    await self.youtubePlayerService.toggleLike()
+                    self.scheduleSnapshotWrite(immediate: true)
+                }
             } else {
                 self.playerService.likeCurrentTrack()
+                self.scheduleSnapshotWrite(immediate: true)
             }
 
         default:
             break
+        }
+    }
+
+    private func ensureMusicPlaybackStartsAfterWidgetSkip() async {
+        guard self.playerService.currentTrack != nil else { return }
+        if self.playerService.state == .paused {
+            await self.playerService.resume()
+        } else if self.playerService.state == .loading,
+                  !self.playerService.isPlayingOfflineTrack
+        {
+            SingletonPlayerWebView.shared.play()
         }
     }
 }

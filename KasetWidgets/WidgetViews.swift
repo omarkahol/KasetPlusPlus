@@ -121,7 +121,7 @@ private struct LargeNowPlayingView: View {
                             title: item.title,
                             subtitle: item.subtitle,
                             systemImage: "music.note",
-                            url: item.deepLinkURL
+                            destination: .playTrack(videoId: item.videoId)
                         )
                     }
                 }
@@ -136,7 +136,7 @@ private struct LargeNowPlayingView: View {
                             title: fav.title,
                             subtitle: fav.subtitle ?? fav.kind,
                             systemImage: "pin.fill",
-                            url: fav.deepLinkURL
+                            destination: .link(fav.deepLinkURL)
                         )
                     }
                 }
@@ -354,10 +354,15 @@ private struct SectionHeaderLabel: View {
 // MARK: - QuickLaunchRow
 
 private struct QuickLaunchRow: View {
+    enum Destination {
+        case link(URL?)
+        case playTrack(videoId: String)
+    }
+
     let title: String
     let subtitle: String
     let systemImage: String
-    let url: URL?
+    let destination: Destination
 
     var body: some View {
         let content = HStack(spacing: 8) {
@@ -386,12 +391,21 @@ private struct QuickLaunchRow: View {
         .padding(.horizontal, 6)
         .background(.white.opacity(0.07), in: .rect(cornerRadius: 7))
 
-        if let url {
-            Link(destination: url) {
+        switch self.destination {
+        case let .link(url):
+            if let url {
+                Link(destination: url) {
+                    content
+                }
+            } else {
                 content
             }
-        } else {
-            content
+
+        case let .playTrack(videoId):
+            Button(intent: PlayTrackIntent(videoId: videoId)) {
+                content
+            }
+            .buttonStyle(.plain)
         }
     }
 }

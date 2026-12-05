@@ -21,11 +21,6 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
         }
     }
 
-    private struct ContentSplitIdentity: Hashable {
-        let resetID: UUID
-        let appSource: AppSource
-    }
-
     private struct PodcastsProbeTaskID: Hashable {
         let authGeneration: UInt64
         let accountID: String
@@ -596,7 +591,7 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
                     )
                 }
             }
-            .id(ContentSplitIdentity(resetID: self.contentResetID, appSource: self.settings.appSource))
+            .id(self.contentResetID)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { notification in
                 guard let window = notification.object as? NSWindow,

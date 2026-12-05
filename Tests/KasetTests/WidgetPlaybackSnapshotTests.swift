@@ -82,8 +82,14 @@ struct WidgetPlaybackSnapshotTests {
         #expect(WidgetIPC.snapshotFileURL(homeDirectoryURL: fakeHome).lastPathComponent == "snapshot.json")
         #expect(WidgetIPC.artworkFileURL(fileName: "cover.jpg", homeDirectoryURL: fakeHome).lastPathComponent == "cover.jpg")
         #expect(WidgetIPC.playVideoURL(videoId: "xyz") == URL(string: "kaset://video?v=xyz"))
+        #expect(WidgetIPC.playSongURL(videoId: "xyz", background: true) == URL(string: "kaset://play?v=xyz&background=1"))
         #expect(WidgetIPC.albumURL(id: "MPRE1") == URL(string: "kaset://album?id=MPRE1"))
         #expect(WidgetIPC.artistURL(id: "UC1") == URL(string: "kaset://artist?id=UC1"))
         #expect(WidgetIPC.playSongURL(videoId: "") == nil)
+        #expect(WidgetIPC.playSongURL(videoId: "", background: true) == nil)
+
+        let intent = PlayTrackIntent(videoId: "xyz")
+        #expect(intent.videoId == "xyz")
+        #expect(PlayTrackIntent.openAppWhenRun == false)
     }
 }

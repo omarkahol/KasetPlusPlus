@@ -959,10 +959,12 @@ extension KasetApp {
     /// Handles parsed URL content.
     private func handleParsedContent(_ content: URLHandler.ParsedContent) {
         switch content {
-        case let .song(videoId):
-            self.showMainWindow()
+        case let .song(videoId, background):
+            if !background {
+                self.showMainWindow()
+            }
             if self.playerService.currentTrack?.videoId == videoId {
-                DiagnosticsLogger.app.info("Song \(videoId) is already active; focusing window without restarting")
+                DiagnosticsLogger.app.info("Song \(videoId) is already active; skipping restart")
                 return
             }
             DiagnosticsLogger.app.info("Playing song from URL: \(videoId)")

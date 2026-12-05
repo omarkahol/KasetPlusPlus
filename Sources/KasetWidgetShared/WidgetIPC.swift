@@ -94,8 +94,17 @@ public enum WidgetIPC {
         return components.url
     }
 
-    public static func playSongURL(videoId: String) -> URL? {
-        self.makeKasetURL(host: "play", queryName: "v", queryValue: videoId)
+    public static func playSongURL(videoId: String, background: Bool = false) -> URL? {
+        guard !videoId.isEmpty else { return nil }
+        var components = URLComponents()
+        components.scheme = "kaset"
+        components.host = "play"
+        var queryItems = [URLQueryItem(name: "v", value: videoId)]
+        if background {
+            queryItems.append(URLQueryItem(name: "background", value: "1"))
+        }
+        components.queryItems = queryItems
+        return components.url
     }
 
     public static func playVideoURL(videoId: String) -> URL? {
