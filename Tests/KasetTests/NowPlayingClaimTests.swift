@@ -38,6 +38,27 @@ struct NowPlayingClaimTests {
         #expect(NowPlayingManager.desiredClaim(state: .paused, track: nil, activeVideo: nil) == .release)
     }
 
+    @Test("Confirmed web playback hands the Now Playing card to WebKit")
+    func confirmedWebPlaybackIsHandsOff() {
+        let track = (title: "Song", artist: "Artist")
+
+        #expect(NowPlayingManager.desiredClaim(
+            state: .playing,
+            track: track,
+            activeVideo: nil,
+            isPlayingOffline: false,
+            hasConfirmedWebPlayback: true
+        ) == .handsOff)
+
+        #expect(NowPlayingManager.desiredClaim(
+            state: .playing,
+            track: track,
+            activeVideo: nil,
+            isPlayingOffline: true,
+            hasConfirmedWebPlayback: true
+        ) == .claim(title: "Song", artist: "Artist", playbackState: .playing))
+    }
+
     @Test("Video media-key ownership uses video metadata until playback is confirmed")
     func videoOwnershipUsesFallbackClaim() {
         let track = (title: "Song", artist: "Artist")

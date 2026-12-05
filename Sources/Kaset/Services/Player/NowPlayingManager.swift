@@ -184,8 +184,8 @@ final class NowPlayingManager {
         state: PlayerService.PlaybackState,
         track: (title: String, artist: String)?,
         activeVideo: ActiveVideoClaim?,
-        isPlayingOffline _: Bool = false,
-        hasConfirmedWebPlayback _: Bool = false
+        isPlayingOffline: Bool = false,
+        hasConfirmedWebPlayback: Bool = false
     ) -> NowPlayingClaim {
         if let activeVideo {
             guard activeVideo.isPlaybackConfirmed else {
@@ -195,6 +195,13 @@ final class NowPlayingManager {
                     playbackState: activeVideo.playbackState
                 )
             }
+            return .handsOff
+        }
+
+        // When WebView playback is active (non-offline), WebKit's MediaSessionManagerCocoa
+        // publishes its own Now Playing session for the playing <video>. Hand off
+        // MPNowPlayingInfoCenter so Control Center does not display two rows.
+        if hasConfirmedWebPlayback, !isPlayingOffline {
             return .handsOff
         }
 
@@ -275,7 +282,8 @@ final class NowPlayingManager {
             guard self.isAssertingNativeClaim else { return }
             self.isAssertingNativeClaim = false
             guard Self.isNativeClaim(center.nowPlayingInfo) else { return }
-            center.playbackState = .playing
+            center.playbackState = .stopped
+            center.nowPlayingInfo = nil
         case .release:
             self.lastPublishedElapsedTime = nil
             self.lastPublishedAt = nil

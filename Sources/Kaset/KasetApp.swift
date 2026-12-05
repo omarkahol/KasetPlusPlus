@@ -522,18 +522,6 @@ struct KasetApp: App {
         }
         .defaultSize(width: 460, height: 500)
         .windowResizability(.contentMinSize)
-
-        MenuBarExtra(isInserted: self.$settings.showMenuBarExtra) {
-            MenuBarPlayerView()
-                .tint(self.settings.accentColor)
-                .environment(\.locale, self.settings.contentLanguage.locale)
-                .environment(self.playerService)
-                .environment(self.youtubePlayerService)
-                .environment(self.playbackArbiter)
-        } label: {
-            self.menuBarIcon
-        }
-        .menuBarExtraStyle(.window)
         .commands {
             // Check for Updates command in app menu
             CommandGroup(after: .appInfo) {
@@ -779,15 +767,6 @@ struct KasetApp: App {
                     self.showWhatsNew = true
                 }
             }
-        }
-    }
-
-    @ViewBuilder private var menuBarIcon: some View {
-        if self.playerService.isPlaying {
-            Image(systemName: "waveform")
-                .symbolEffect(.variableColor.iterative, isActive: true)
-        } else {
-            Image(systemName: "music.note")
         }
     }
 }

@@ -40,6 +40,10 @@ final class PlaybackArbiter {
             || self.playerService.pendingPlayVideoId != nil
         guard hasActiveOrPendingMusic else { return }
         self.logger.info("Arbiter: pausing music for video playback")
+        // Synchronously fence off late music state callbacks before the async
+        // WebView pause executes so an in-flight `.playing`/`.buffering` event
+        // cannot reclaim `activeSource = .music` and pause the starting video.
+        self.playerService.prepareForExternalPause()
         Task {
             await self.playerService.pause(intent: intent)
         }
@@ -48,10 +52,12 @@ final class PlaybackArbiter {
     /// Music playback started — pause video (call from KasetApp's existing
     /// `onChange(of: playerService.isPlaying)` hook).
     func musicDidStartPlaying() {
-        guard self.activeSource != .music else { return }
+        guard !self.playerService.isExplicitPauseIntentActive,
+              self.activeSource != .music
+        else { return }
         self.activeSource = .music
 
-        guard self.youtubePlayerService.isPlaying else { return }
+        guard self.youtubePlayerService.isPlaying || self.youtubePlayerService.isPlaybackLoading else { return }
         self.logger.info("Arbiter: pausing video for music playback")
         self.youtubePlayerService.pause()
     }

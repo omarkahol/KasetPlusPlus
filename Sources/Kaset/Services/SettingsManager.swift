@@ -53,7 +53,6 @@ final class SettingsManager {
         static let contentLanguage = "settings.contentLanguage"
         static let keepMiniPlayerOnTop = "settings.keepMiniPlayerOnTop"
         static let keepYouTubeVideoOnTop = "settings.keepYouTubeVideoOnTop"
-        static let showMenuBarExtra = "settings.showMenuBarExtra"
         static let smartShuffleEnabled = "settings.smartShuffleEnabled"
         static let smartShuffleSuggestEveryN = "settings.smartShuffleSuggestEveryN"
         static let smartShuffleBurst = "settings.smartShuffleBurst"
@@ -292,13 +291,6 @@ final class SettingsManager {
     var keepYouTubeVideoOnTop: Bool {
         didSet {
             self.defaults.set(self.keepYouTubeVideoOnTop, forKey: Keys.keepYouTubeVideoOnTop)
-        }
-    }
-
-    /// Whether to show the native menu bar extra player item.
-    var showMenuBarExtra: Bool {
-        didSet {
-            self.defaults.set(self.showMenuBarExtra, forKey: Keys.showMenuBarExtra)
         }
     }
 
@@ -751,7 +743,6 @@ final class SettingsManager {
         self.keepMiniPlayerOnTop = defaults.object(forKey: Keys.keepMiniPlayerOnTop) as? Bool ?? false
         // Default on: the fork's pop-out has always floated on top; the toggle lets users turn it off.
         self.keepYouTubeVideoOnTop = defaults.object(forKey: Keys.keepYouTubeVideoOnTop) as? Bool ?? true
-        self.showMenuBarExtra = defaults.object(forKey: Keys.showMenuBarExtra) as? Bool ?? true
         self.smartShuffleEnabled = defaults.object(forKey: Keys.smartShuffleEnabled) as? Bool ?? true
         // Property observers do not fire for assignments in init, so clamp persisted values here too.
         self.smartShuffleSuggestEveryN = Self.clamp(
