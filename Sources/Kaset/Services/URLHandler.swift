@@ -37,6 +37,12 @@ enum URLHandler {
 
         /// A regular YouTube video to play (switches to the video source).
         case youtubeVideo(videoId: String)
+
+        /// Resumes playback on launch (optionally falling back to a specific item if queue is empty).
+        case resume(fallbackVideoId: String?, isYouTubeVideo: Bool)
+
+        /// Opens/focuses the main window without interrupting active playback.
+        case openApp
     }
 
     // MARK: - URL Parsing
@@ -137,6 +143,25 @@ enum URLHandler {
             if let artistId = Self.queryValue(for: "id", in: queryItems), !artistId.isEmpty {
                 return .artist(id: artistId)
             }
+
+        case "open":
+            // kaset://open
+            return .openApp
+
+        case "video":
+            // kaset://video?v=videoId
+            if let videoId = Self.queryValue(for: "v", in: queryItems), !videoId.isEmpty {
+                return .youtubeVideo(videoId: videoId)
+            }
+
+        case "resume":
+            // kaset://resume or kaset://resume?v=videoId&source=music|video
+            let videoId = Self.queryValue(for: "v", in: queryItems)
+            let source = Self.queryValue(for: "source", in: queryItems)?.lowercased()
+            return .resume(
+                fallbackVideoId: videoId?.isEmpty == false ? videoId : nil,
+                isYouTubeVideo: source == "video"
+            )
 
         default:
             break

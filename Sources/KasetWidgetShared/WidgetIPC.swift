@@ -76,7 +76,23 @@ public enum WidgetIPC {
 
     // MARK: - Deep Links
 
+    public static let appBundleIdentifier = "com.sertacozercan.KasetPlus"
     public static let openAppURL = URL(string: "kaset://open")
+    public static let resumePlaybackURL = URL(string: "kaset://resume")
+
+    public static func resumeURL(fallbackVideoId: String?, source: WidgetPlaybackSnapshot.Source) -> URL? {
+        guard let fallbackVideoId, !fallbackVideoId.isEmpty else {
+            return self.resumePlaybackURL
+        }
+        var components = URLComponents()
+        components.scheme = "kaset"
+        components.host = "resume"
+        components.queryItems = [
+            URLQueryItem(name: "v", value: fallbackVideoId),
+            URLQueryItem(name: "source", value: source.rawValue),
+        ]
+        return components.url
+    }
 
     public static func playSongURL(videoId: String) -> URL? {
         self.makeKasetURL(host: "play", queryName: "v", queryValue: videoId)

@@ -22,7 +22,7 @@ struct KasetNowPlayingWidgetView: View {
                 MediumNowPlayingView(entry: self.entry)
             }
         }
-        .widgetURL(self.entry.snapshot.currentItemDeepLinkURL)
+        .widgetURL(WidgetIPC.openAppURL)
     }
 }
 
@@ -79,7 +79,7 @@ private struct SmallNowPlayingView: View {
                     }
                 }
             }
-            .padding(12)
+            .padding(16)
         }
         .clipShape(.rect(cornerRadius: 16))
     }
@@ -114,8 +114,9 @@ private struct LargeNowPlayingView: View {
 
             if !self.snapshot.upNext.isEmpty {
                 SectionHeaderLabel(title: "Up Next")
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(self.snapshot.upNext.prefix(3)) { item in
+                VStack(alignment: .leading, spacing: 5) {
+                    let upNextLimit = self.snapshot.favorites.isEmpty ? 4 : 2
+                    ForEach(self.snapshot.upNext.prefix(upNextLimit)) { item in
                         QuickLaunchRow(
                             title: item.title,
                             subtitle: item.subtitle,
@@ -128,7 +129,7 @@ private struct LargeNowPlayingView: View {
 
             if !self.snapshot.favorites.isEmpty {
                 SectionHeaderLabel(title: "Pinned & Favorites")
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 5) {
                     let limit = self.snapshot.upNext.isEmpty ? 4 : 2
                     ForEach(self.snapshot.favorites.prefix(limit)) { fav in
                         QuickLaunchRow(
@@ -152,7 +153,8 @@ private struct LargeNowPlayingView: View {
 
             Spacer(minLength: 0)
         }
-        .padding(14)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
     }
 }
 
@@ -171,7 +173,7 @@ private struct NowPlayingHeaderView: View {
             ArtworkThumbnailView(
                 artwork: self.entry.artwork,
                 source: self.snapshot.source,
-                size: self.compact ? 72 : 96
+                size: self.compact ? 64 : 96
             )
 
             VStack(alignment: .leading, spacing: 4) {
@@ -243,6 +245,7 @@ private struct NowPlayingHeaderView: View {
                 }
             }
         }
+        .frame(height: self.compact ? 64 : 96)
     }
 }
 
