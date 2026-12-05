@@ -21,11 +21,6 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
         }
     }
 
-    private struct ContentSplitIdentity: Hashable {
-        let resetID: UUID
-        let appSource: AppSource
-    }
-
     private struct PodcastsProbeTaskID: Hashable {
         let authGeneration: UInt64
         let accountID: String
@@ -387,6 +382,10 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
                 navigationPaths: self.$pinnedNavigationPaths,
                 committedRemovalGenerations: self.sidebarPinnedItemsManager.committedRemovalGenerations
             ))
+            .onReceive(NotificationCenter.default.publisher(for: .openMusicDestinationFromURL)) { notification in
+                guard let content = notification.object as? URLHandler.ParsedContent else { return }
+                self.handleOpenMusicDestinationFromURL(content)
+            }
             .onChange(of: self.authService.state) { oldState, newState in
                 self.handleAuthStateChange(oldState: oldState, newState: newState)
             }
@@ -592,7 +591,7 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
                     )
                 }
             }
-            .id(ContentSplitIdentity(resetID: self.contentResetID, appSource: self.settings.appSource))
+            .id(self.contentResetID)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { notification in
                 guard let window = notification.object as? NSWindow,
@@ -813,6 +812,49 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding()
+    }
+
+    /// Handles URL-driven navigation to a playlist or album (pinned or unpinned).
+    private func handleOpenMusicDestinationFromURL(_ content: URLHandler.ParsedContent) {
+        self.settings.appSource = .music
+        switch content {
+        case let .playlist(id):
+            if let pinned = self.sidebarPinnedItemsManager.items.first(where: { $0.contentId == id }) {
+                self.navigationSelection = nil
+                self.selectedSidebarPinnedItem = pinned
+                self.pinnedNavigationPaths[pinned.contentId] = NavigationPath()
+            } else {
+                let playlist = Playlist(
+                    id: id,
+                    title: String(localized: "Playlist"),
+                    description: nil,
+                    thumbnailURL: nil,
+                    trackCount: nil,
+                    author: nil
+                )
+                self.navigationSelection = nil
+                self.selectedSidebarPinnedItem = SidebarPinnedItem(itemType: .playlist(playlist))
+            }
+        case let .album(id):
+            if let pinned = self.sidebarPinnedItemsManager.items.first(where: { $0.contentId == id }) {
+                self.navigationSelection = nil
+                self.selectedSidebarPinnedItem = pinned
+                self.pinnedNavigationPaths[pinned.contentId] = NavigationPath()
+            } else {
+                let album = Album(
+                    id: id,
+                    title: String(localized: "Album"),
+                    artists: nil,
+                    thumbnailURL: nil,
+                    year: nil,
+                    trackCount: nil
+                )
+                self.navigationSelection = nil
+                self.selectedSidebarPinnedItem = SidebarPinnedItem(itemType: .album(album))
+            }
+        case .artist, .song, .youtubeVideo, .resume, .openApp:
+            break
+        }
     }
 
     /// Returns the view for a specific navigation item.
