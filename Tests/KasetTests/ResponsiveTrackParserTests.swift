@@ -5,11 +5,28 @@ import Testing
 /// Tests for `ResponsiveTrackParser`.
 @Suite("ResponsiveTrackParser", .tags(.parser))
 struct ResponsiveTrackParserTests {
-    private static func makeTrackRenderer(
-        videoId: String = "track-1",
-        creditsVideoId: String? = nil,
-        setVideoId: String? = "set-123"
-    ) -> [String: Any] {
+    private static func makeTrackOverlay(videoId: String) -> [String: Any] {
+        [
+            "musicItemThumbnailOverlayRenderer": [
+                "content": [
+                    "musicPlayButtonRenderer": [
+                        "playNavigationEndpoint": [
+                            "watchEndpoint": [
+                                "videoId": videoId,
+                                "watchEndpointMusicSupportedConfigs": [
+                                    "watchEndpointMusicConfig": [
+                                        "musicVideoType": "MUSIC_VIDEO_TYPE_OMV",
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ]
+    }
+
+    private static func makeTrackMenuItems(creditsVideoId: String?) -> [[String: Any]] {
         var menuItems: [[String: Any]] = [
             [
                 "toggleMenuServiceItemRenderer": [
@@ -29,19 +46,37 @@ struct ResponsiveTrackParserTests {
             menuItems.append([
                 "menuNavigationItemRenderer": [
                     "icon": ["iconType": "MUSIC_SHUFFLE"],
-                    "text": ["runs": [["text": "Go to song"]]],
+                    "text": ["runs": [["text": "View song credits"]]],
                     "navigationEndpoint": [
-                        "watchEndpoint": ["videoId": creditsVideoId],
+                        "browseEndpoint": [
+                            "browseId": "MPTC\(creditsVideoId)",
+                            "browseEndpointContextSupportedConfigs": [
+                                "browseEndpointContextMusicConfig": [
+                                    "pageType": "MUSIC_PAGE_TYPE_TRACK_CREDITS",
+                                ],
+                            ],
+                        ],
                     ],
                 ],
             ])
         }
+
+        return menuItems
+    }
+
+    private static func makeTrackRenderer(
+        videoId: String = "track-1",
+        creditsVideoId: String? = nil,
+        setVideoId: String? = "set-123"
+    ) -> [String: Any] {
+        let menuItems = Self.makeTrackMenuItems(creditsVideoId: creditsVideoId)
 
         var renderer: [String: Any] = [
             "playlistItemData": [
                 "videoId": videoId,
                 "playlistSetVideoId": setVideoId as Any,
             ].compactMapValues { $0 },
+            "overlay": Self.makeTrackOverlay(videoId: videoId),
             "flexColumns": [
                 [
                     "musicResponsiveListItemFlexColumnRenderer": [

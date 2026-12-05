@@ -281,11 +281,10 @@ final class InnerTubeTransport {
             }
         }
 
-        let cacheWrite = cacheKey.flatMap { key in
-            cacheWriteTicket.flatMap { cache.beginWrite(for: key, ticket: $0) }
-        }
-
         let executeNetworkRequest: @MainActor () async throws -> [String: Any] = { [self] in
+            let cacheWrite = cacheKey.flatMap { key in
+                cacheWriteTicket.flatMap { cache.beginWrite(for: key, ticket: $0) }
+            }
             let performRequest = perform ?? { endpoint, fullBody, requestAuth in
                 try await self.performRequest(endpoint, fullBody: fullBody, requestAuth: requestAuth)
             }

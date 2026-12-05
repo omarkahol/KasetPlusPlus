@@ -581,6 +581,7 @@ final class YouTubePlayerService: YouTubePlayerServiceProtocol {
         self.currentWatchConcluded = false
         self.hasRequestedInitialWebAutoplay = false
         self.isIdentityReloadInFlight = false
+        self.pauseInPlaceOnDisappear = false
         self.resetPerVideoState()
         if let normalizedStartAt {
             self.pendingExplicitStartTarget = ExplicitStartTarget(
@@ -1293,6 +1294,7 @@ extension YouTubePlayerService {
         self.currentWatchConcluded = false
         self.hasRequestedInitialWebAutoplay = false
         self.isIdentityReloadInFlight = false
+        self.pauseInPlaceOnDisappear = false
         self.resetPerVideoState()
         self.streamResolutionTask?.cancel()
         self.streamResolutionTask = nil

@@ -765,6 +765,21 @@ extension PlayerService {
         }
     }
 
+    /// Synchronously fences music state before an async pause triggered by external
+    /// playback handoff (e.g. YouTube video playback) so late WebView state
+    /// transitions cannot reclaim active-source ownership in the interim.
+    func prepareForExternalPause() {
+        self.shouldResumeAfterInterruption = false
+        self.isAwaitingPlaybackConfirmation = false
+        self.isExplicitPauseIntentActive = true
+        if self.isPlayingOfflineTrack {
+            NativeAudioPlayer.shared.pause()
+        }
+        if self.state != .ended {
+            self.state = .paused
+        }
+    }
+
     /// Pauses playback.
     func pause() async {
         let intent = self.beginMusicPlaybackIntent()
