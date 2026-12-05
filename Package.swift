@@ -18,6 +18,10 @@ let package = Package(
             name: "api-explorer",
             targets: ["APIExplorer"]
         ),
+        .library(
+            name: "KasetWidgetShared",
+            targets: ["KasetWidgetShared"]
+        ),
     ],
     dependencies: [
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.8.1"),
@@ -27,6 +31,7 @@ let package = Package(
         .executableTarget(
             name: "KasetPlus",
             dependencies: [
+                "KasetWidgetShared",
                 "YouTubeAskCore",
                 .product(name: "Sparkle", package: "Sparkle"),
             ],
@@ -96,6 +101,14 @@ let package = Package(
             ],
             swiftSettings: [
                 .swiftLanguageMode(.v6),
+            ]
+        ),
+        // Shared Foundation/AppIntents core for main app & WidgetKit extension
+        .target(
+            name: "KasetWidgetShared",
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
+                .enableExperimentalFeature("StrictConcurrency"),
             ]
         ),
         // Unit tests

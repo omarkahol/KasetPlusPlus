@@ -83,6 +83,7 @@ struct KasetApp: App {
     @State private var equalizerService = EqualizerService.shared
     @State private var settings = SettingsManager.shared
     @State private var podcastsAvailabilityService = PodcastsAvailabilityService()
+    @State private var widgetSnapshotService: WidgetSnapshotService
 
     /// Triggers search field focus when set to true.
     @State private var searchFocusTrigger = false
@@ -253,10 +254,18 @@ struct KasetApp: App {
         scrobblingCoordinator.startMonitoring()
         _scrobblingCoordinator = State(initialValue: scrobblingCoordinator)
 
+        let widgetSnapshotService = WidgetSnapshotService(
+            playerService: player,
+            youtubePlayerService: youtubePlayer,
+            playbackArbiter: arbiter
+        )
+        _widgetSnapshotService = State(initialValue: widgetSnapshotService)
+
         // Wire up PlayerService to AppDelegate immediately (not in onAppear)
         // This ensures playerService is available for lifecycle events like queue restoration
         self.appDelegate.playerService = player
         self.appDelegate.scrobblingCoordinator = scrobblingCoordinator
+        self.appDelegate.widgetSnapshotService = widgetSnapshotService
 
         if UITestConfig.isUITestMode {
             DiagnosticsLogger.ui.info("App launched in UI Test mode")
@@ -269,6 +278,7 @@ struct KasetApp: App {
 
         if !UITestConfig.isRunningUnitTests {
             Self.syncAudioPlaybackSettings()
+            widgetSnapshotService.start()
             _ = ICloudSyncService.shared
             _ = GlobalHotKeyService.shared
         }

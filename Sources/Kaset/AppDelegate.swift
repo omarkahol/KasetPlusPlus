@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Set by KasetApp after initialization.
     weak var playerService: PlayerService?
     weak var scrobblingCoordinator: ScrobblingCoordinator?
+    weak var widgetSnapshotService: WidgetSnapshotService?
 
     /// URLs received before the SwiftUI scene is ready to observe deep links.
     private var pendingOpenURLs: [URL] = []
@@ -56,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_: Notification) {
         // Save queue for persistence on next launch
         self.playerService?.saveQueueForPersistence()
+        self.widgetSnapshotService?.prepareForTermination()
         DiagnosticsLogger.player.info("Application will terminate - saved queue for persistence")
     }
 

@@ -81,6 +81,29 @@ installer_xpc = app_path / "Contents/Frameworks/Sparkle.framework/Versions/B/XPC
 if not installer_xpc.exists():
     errors.append(f"Sparkle Installer.xpc is missing at {installer_xpc}")
 
+widgets_appex = app_path / "Contents/PlugIns/KasetWidgets.appex"
+if not widgets_appex.exists():
+    errors.append(f"KasetWidgets.appex is missing at {widgets_appex}")
+else:
+    widgets_info_path = widgets_appex / "Contents/Info.plist"
+    if not widgets_info_path.exists():
+        errors.append(f"KasetWidgets.appex Info.plist is missing at {widgets_info_path}")
+    else:
+        with widgets_info_path.open("rb") as handle:
+            widgets_info = plistlib.load(handle)
+        expected_widget_id = f"{expected_bundle_id}.KasetWidgets"
+        if widgets_info.get("CFBundleIdentifier") != expected_widget_id:
+            errors.append(
+                f"KasetWidgets CFBundleIdentifier must be {expected_widget_id}, "
+                f"found {widgets_info.get('CFBundleIdentifier')!r}"
+            )
+        ext_point = (widgets_info.get("NSExtension") or {}).get("NSExtensionPointIdentifier")
+        if ext_point != "com.apple.widgetkit-extension":
+            errors.append(
+                "KasetWidgets NSExtensionPointIdentifier must be "
+                f"'com.apple.widgetkit-extension', found {ext_point!r}"
+            )
+
 if entitlements.get("com.apple.security.app-sandbox") is True:
     expected_mach_services = {
         f"{expected_bundle_id}-spks",

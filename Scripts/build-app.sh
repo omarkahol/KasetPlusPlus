@@ -240,6 +240,7 @@ echo "📦 Creating app bundle..."
 mkdir -p "$APP_BUNDLE/Contents/MacOS"
 mkdir -p "$APP_BUNDLE/Contents/Resources"
 mkdir -p "$APP_BUNDLE/Contents/Frameworks"
+mkdir -p "$APP_BUNDLE/Contents/PlugIns"
 
 # ── Executable ───────────────────────────────────────────────────────────────
 
@@ -346,6 +347,36 @@ if [[ -n "$SPARKLE_FRAMEWORK" ]]; then
   install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP_BUNDLE/Contents/MacOS/$APP_NAME" 2>/dev/null || true
 else
   echo "WARN: Sparkle.framework not found in build output. Auto-updates will not work."
+fi
+
+# ── KasetWidgets.appex (WidgetKit Extension) ─────────────────────────────────
+
+WIDGETS_PROJECT="$ROOT/KasetWidgets.xcodeproj"
+if [[ -d "$WIDGETS_PROJECT" ]] && command -v xcodebuild &>/dev/null; then
+  WIDGETS_CONF=$(printf '%s' "$CONF" | tr '[:upper:]' '[:lower:]')
+  WIDGETS_CONF="$(tr '[:lower:]' '[:upper:]' <<< "${WIDGETS_CONF:0:1}")${WIDGETS_CONF:1}"
+  WIDGETS_DD="$ROOT/.build/widgets-dd"
+  echo "🧩 Building KasetWidgets.appex ($WIDGETS_CONF)..."
+  xcodebuild \
+    -project "$WIDGETS_PROJECT" \
+    -scheme KasetWidgets \
+    -configuration "$WIDGETS_CONF" \
+    -derivedDataPath "$WIDGETS_DD" \
+    ARCHS="${ARCH_LIST[*]}" \
+    ONLY_ACTIVE_ARCH=NO \
+    MARKETING_VERSION="$MARKETING_VERSION" \
+    CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+    CODE_SIGN_IDENTITY="-" \
+    CODE_SIGNING_ALLOWED=YES \
+    CODE_SIGNING_REQUIRED=NO \
+    build >/dev/null
+  WIDGETS_PRODUCT="$WIDGETS_DD/Build/Products/$WIDGETS_CONF/KasetWidgets.appex"
+  if [[ ! -d "$WIDGETS_PRODUCT" ]]; then
+    echo "ERROR: Missing KasetWidgets.appex at $WIDGETS_PRODUCT" >&2
+    exit 1
+  fi
+  cp -R "$WIDGETS_PRODUCT" "$APP_BUNDLE/Contents/PlugIns/"
+  echo "   ✓ Embedded KasetWidgets.appex"
 fi
 
 # ── SwiftPM resource bundles ──────────────────────────────────────────────────
@@ -559,6 +590,14 @@ YTDLP_BUNDLED="$APP_BUNDLE/Contents/Resources/yt-dlp"
 if [[ -f "$YTDLP_BUNDLED" ]]; then
   echo "  → Signing yt-dlp..."
   codesign "${CODESIGN_ARGS[@]}" --entitlements "$ROOT/ytdlp.entitlements" "$YTDLP_BUNDLED"
+fi
+
+# Sign KasetWidgets.appex with its sandbox + WidgetSnapshot read-only entitlements
+# BEFORE signing the outer $APP_BUNDLE.
+WIDGETS_APPEX="$APP_BUNDLE/Contents/PlugIns/KasetWidgets.appex"
+if [[ -d "$WIDGETS_APPEX" ]]; then
+  echo "  → Signing KasetWidgets.appex..."
+  codesign "${CODESIGN_ARGS[@]}" --entitlements "$ROOT/KasetWidgets/KasetWidgets.entitlements" "$WIDGETS_APPEX"
 fi
 
 if [[ -f "$ROOT/Kaset.entitlements" ]]; then
