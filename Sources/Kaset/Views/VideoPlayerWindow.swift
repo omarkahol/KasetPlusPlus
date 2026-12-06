@@ -41,13 +41,25 @@ struct VideoWebViewContainer: NSViewRepresentable {
     }
 
     private func attachPlayerWebView(to container: VideoContainerView) {
-        _ = SingletonPlayerWebView.shared.getWebView(
+        let webView = SingletonPlayerWebView.shared.getWebView(
             webKitManager: self.webKitManager,
             playerService: self.playerService,
             usesCookieFreeDataStore: self.authService.shouldUseCookieFreePlaybackDataStore
         )
+        let didReparent = webView.superview !== container
         SingletonPlayerWebView.shared.ensureInHierarchy(container: container)
-        SingletonPlayerWebView.shared.updateDisplayMode(.video)
+        if webView.superview === container, webView.frame != container.bounds {
+            webView.frame = container.bounds
+        }
+
+        if SingletonPlayerWebView.shared.displayMode != .video {
+            SingletonPlayerWebView.shared.updateDisplayMode(.video)
+        } else if didReparent {
+            SingletonPlayerWebView.shared.waitForValidBoundsAndInject()
+            SingletonPlayerWebView.shared.refreshVideoModeCSS()
+        } else if container.bounds.width > 0, container.bounds.height > 0 {
+            SingletonPlayerWebView.shared.refreshVideoModeCSS()
+        }
 
         if let videoId = self.videoId,
            self.playerService.shouldAutoloadPendingVideo,
@@ -86,6 +98,12 @@ final class VideoContainerView: NSView {
         self.refreshTask = Task { @MainActor in
             try? await Task.sleep(for: .nanoseconds(16_666_666)) // ~60fps
             if !Task.isCancelled, SingletonPlayerWebView.shared.displayMode == .video {
+                if let webView = SingletonPlayerWebView.shared.webView,
+                   webView.superview === self,
+                   webView.frame != self.bounds
+                {
+                    webView.frame = self.bounds
+                }
                 SingletonPlayerWebView.shared.refreshVideoModeCSS()
             }
         }

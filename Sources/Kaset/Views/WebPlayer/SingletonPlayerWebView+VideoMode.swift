@@ -144,7 +144,7 @@ extension SingletonPlayerWebView {
                         console.log('[Kaset] Forced videoMode = true via property');
                         return { clicked: true, method: 'propertySet' };
                     }
-                    return { clicked: false, message: 'Already in video mode (property)' };
+                    return { clicked: true, method: 'alreadyVideoMode' };
                 }
 
                 // Method 2: Click the AV Switcher (Native feel)
@@ -607,6 +607,14 @@ extension SingletonPlayerWebView {
     func refreshVideoModeCSS() {
         guard self.displayMode == .video, let webView else { return }
 
+        if let superview = webView.superview,
+           superview.bounds.width > 0,
+           superview.bounds.height > 0,
+           webView.frame != superview.bounds
+        {
+            webView.frame = superview.bounds
+        }
+
         // Use superview frame since that's the actual container size
         let superviewFrame = webView.superview?.frame ?? webView.frame
         let width = Int(superviewFrame.width)
@@ -616,12 +624,13 @@ extension SingletonPlayerWebView {
 
         // Update the video UI to ensure everything stays hidden and centered
         let refreshScript = Self.videoModeRefreshScript()
-        webView.evaluateJavaScript(refreshScript) { result, _ in
+        webView.evaluateJavaScript(refreshScript) { [weak self] result, _ in
             if let dict = result as? [String: Any],
                let success = dict["success"] as? Bool,
                !success
             {
-                DiagnosticsLogger.player.debug("Video refresh skipped: no style yet")
+                DiagnosticsLogger.player.debug("Video refresh skipped: no style yet, injecting")
+                self?.waitForValidBoundsAndInject()
             }
         }
     }

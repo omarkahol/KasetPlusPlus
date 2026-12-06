@@ -38,6 +38,7 @@ struct PersistentPlayerView: NSViewRepresentable {
         webView.frame = container.bounds
         webView.autoresizingMask = [.width, .height]
         container.addSubview(webView)
+        SingletonPlayerWebView.shared.updateDisplayMode(.hidden)
 
         // Restored sessions keep the hidden WebView inert until the user explicitly resumes.
         if shouldAutoload, let videoId = self.videoId {
@@ -66,6 +67,10 @@ struct PersistentPlayerView: NSViewRepresentable {
             webView.frame = container.bounds
             webView.autoresizingMask = [.width, .height]
             container.addSubview(webView)
+        }
+
+        if SingletonPlayerWebView.shared.displayMode != .hidden {
+            SingletonPlayerWebView.shared.updateDisplayMode(.hidden)
         }
 
         webView.frame = container.bounds

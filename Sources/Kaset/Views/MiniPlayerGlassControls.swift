@@ -51,44 +51,87 @@ struct MiniPlayerQueuePane: View {
                     .frame(maxWidth: .infinity, minHeight: 210)
                 } else {
                     ForEach(Array(self.playerService.queueEntries.enumerated()), id: \.element.id) { index, entry in
-                        let song = entry.song
-                        HStack(spacing: 7) {
-                            SongThumbnailView(song: song, size: 21, cornerRadius: 4)
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 4) {
-                                    PlayerBarMarqueeText(
-                                        text: song.title,
-                                        font: .system(size: 9, weight: index == self.playerService.activePlaybackQueueIndex ? .semibold : .regular),
-                                        color: .white.opacity(0.88),
-                                        height: 12,
-                                        reduceMotion: self.reduceMotion
-                                    )
-                                    .id("\(song.videoId)-\(index == self.playerService.activePlaybackQueueIndex)")
-
-                                    if entry.source == .suggested {
-                                        Image(systemName: "sparkles")
-                                            .font(.system(size: 8, weight: .semibold))
-                                            .foregroundStyle(SettingsManager.shared.accentColor)
-                                            .accessibilityLabel(Text(String(localized: "Suggested")))
-                                    }
-                                }
-                                Text(song.artistsDisplay)
-                                    .font(.system(size: 8))
-                                    .foregroundStyle(.white.opacity(0.58))
-                                    .lineLimit(1)
+                        MiniPlayerQueueRow(
+                            song: entry.song,
+                            isSuggested: entry.source == .suggested,
+                            isCurrentTrack: index == self.playerService.activePlaybackQueueIndex,
+                            reduceMotion: self.reduceMotion
+                        ) {
+                            let intent = self.playerService.beginMusicPlaybackIntent()
+                            Task { @MainActor in
+                                await self.playerService.playFromQueue(entryID: entry.id, intent: intent)
                             }
-                            Spacer()
                         }
-                        .foregroundStyle(.white.opacity(0.88))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(index == self.playerService.activePlaybackQueueIndex ? Color.white.opacity(0.12) : Color.clear, in: .rect(cornerRadius: 10))
                     }
                 }
             }
             .padding(8)
         }
         .background(.white.opacity(0.07), in: .rect(cornerRadius: 12))
+    }
+}
+
+// MARK: - MiniPlayerQueueRow
+
+private struct MiniPlayerQueueRow: View {
+    let song: Song
+    let isSuggested: Bool
+    let isCurrentTrack: Bool
+    let reduceMotion: Bool
+    let onTap: () -> Void
+
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: self.onTap) {
+            HStack(spacing: 7) {
+                SongThumbnailView(song: self.song, size: 21, cornerRadius: 4)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        PlayerBarMarqueeText(
+                            text: self.song.title,
+                            font: .system(size: 9, weight: self.isCurrentTrack ? .semibold : .regular),
+                            color: .white.opacity(0.88),
+                            height: 12,
+                            reduceMotion: self.reduceMotion
+                        )
+                        .id("\(self.song.videoId)-\(self.isCurrentTrack)")
+
+                        if self.isSuggested {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 8, weight: .semibold))
+                                .foregroundStyle(SettingsManager.shared.accentColor)
+                                .accessibilityLabel(Text(String(localized: "Suggested")))
+                        }
+                    }
+                    Text(self.song.artistsDisplay)
+                        .font(.system(size: 8))
+                        .foregroundStyle(.white.opacity(0.58))
+                        .lineLimit(1)
+                }
+                Spacer()
+            }
+            .foregroundStyle(.white.opacity(0.88))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(self.rowBackground, in: .rect(cornerRadius: 10))
+            .contentShape(.rect(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+        .pointerStyle(.link)
+        .onHover { hovering in
+            self.isHovering = hovering
+        }
+    }
+
+    private var rowBackground: Color {
+        if self.isCurrentTrack {
+            return Color.white.opacity(0.12)
+        }
+        if self.isHovering {
+            return Color.white.opacity(0.07)
+        }
+        return Color.clear
     }
 }
 
