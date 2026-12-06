@@ -196,6 +196,42 @@ struct MiniPlayerWindowControllerTests {
         #expect(!playerService.shouldHostVideoInMiniPlayer)
     }
 
+    @Test("Keep Mini Player on Top sets floating window level on open and updates on toggle")
+    func keepMiniPlayerOnTopAppliesWindowLevelOnOpenAndToggle() async throws {
+        let suiteName = "MiniPlayerWindowControllerTests.KeepOnTop.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = SettingsManager(defaults: defaults)
+        settings.keepMiniPlayerOnTop = true
+
+        let playerService = PlayerService()
+        let window = Self.makeWindow()
+        let controller = MiniPlayerWindowController.makeTestInstance(
+            window: window,
+            playerService: playerService,
+            userDefaults: defaults,
+            settingsManager: settings
+        )
+        defer { controller.close() }
+
+        #expect(window.level == .floating)
+        #expect(!window.hidesOnDeactivate)
+        #expect(window.collectionBehavior.contains(.canJoinAllSpaces))
+
+        settings.keepMiniPlayerOnTop = false
+        for _ in 0 ..< 20 where window.level != .normal {
+            await Task.yield()
+        }
+        #expect(window.level == .normal)
+
+        settings.keepMiniPlayerOnTop = true
+        for _ in 0 ..< 20 where window.level != .floating {
+            await Task.yield()
+        }
+        #expect(window.level == .floating)
+    }
+
     private static func makeWindow() -> NSWindow {
         let window = MiniPlayerTestWindow(
             contentRect: NSRect(x: 0, y: 0, width: 320, height: 184),

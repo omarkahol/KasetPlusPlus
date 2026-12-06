@@ -15,6 +15,8 @@ final class MiniPlayerWindowController {
     private weak var playerService: PlayerService?
     private var resizeGuard: MiniPlayerResizeGuard?
     private var userDefaults: UserDefaults = .standard
+    private var settingsManager: SettingsManager = .shared
+    private var keepOnTopObservationGeneration: UInt64 = 0
 
     private var window: NSWindow? {
         self.lifecycle.window
@@ -26,11 +28,13 @@ final class MiniPlayerWindowController {
     static func makeTestInstance(
         window: NSWindow,
         playerService: PlayerService,
-        userDefaults: UserDefaults = .standard
+        userDefaults: UserDefaults = .standard,
+        settingsManager: SettingsManager = .shared
     ) -> MiniPlayerWindowController {
         let controller = MiniPlayerWindowController()
         controller.playerService = playerService
         controller.userDefaults = userDefaults
+        controller.settingsManager = settingsManager
         controller.attachResizeGuard(to: window)
         controller.observeWindow(window, hostingView: nil)
         return controller
@@ -126,9 +130,11 @@ final class MiniPlayerWindowController {
     }
 
     func syncWindowState() {
-        guard let window, let playerService else { return }
+        guard let window else { return }
         self.applyWindowLevel(window)
-        self.applySize(for: playerService.miniPlayerPanel, window: window, animated: true)
+        if let playerService {
+            self.applySize(for: playerService.miniPlayerPanel, window: window, animated: true)
+        }
     }
 
     func orderFrontIfVisible() {
@@ -216,6 +222,7 @@ final class MiniPlayerWindowController {
 
     private func observeWindow(_ window: NSWindow, hostingView: NSHostingView<AnyView>?) {
         self.playerService?.isMiniPlayerMiniaturized = window.isMiniaturized
+        self.applyWindowLevel(window)
         self.lifecycle.attach(window: window, hostingView: hostingView) { [weak self] in
             guard let self else { return }
             _ = self.playerService?.closeMiniPlayer() ?? false
@@ -229,6 +236,27 @@ final class MiniPlayerWindowController {
                 object: window
             )
         }
+        self.keepOnTopObservationGeneration &+= 1
+        self.observeKeepOnTopSetting(generation: self.keepOnTopObservationGeneration)
+    }
+
+    private func observeKeepOnTopSetting(generation: UInt64) {
+        guard generation == self.keepOnTopObservationGeneration, self.window != nil else { return }
+        withObservationTracking {
+            _ = self.settingsManager.keepMiniPlayerOnTop
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self,
+                      generation == self.keepOnTopObservationGeneration,
+                      let window = self.window
+                else { return }
+                self.applyWindowLevel(window)
+                if self.settingsManager.keepMiniPlayerOnTop, window.isVisible {
+                    window.orderFrontRegardless()
+                }
+                self.observeKeepOnTopSetting(generation: generation)
+            }
+        }
     }
 
     @objc private func windowMiniaturizationChanged(_ notification: Notification) {
@@ -237,6 +265,7 @@ final class MiniPlayerWindowController {
     }
 
     private func performCleanup() {
+        self.keepOnTopObservationGeneration &+= 1
         if let window = self.window {
             NotificationCenter.default.removeObserver(self, name: NSWindow.didMiniaturizeNotification, object: window)
             NotificationCenter.default.removeObserver(self, name: NSWindow.didDeminiaturizeNotification, object: window)
@@ -248,7 +277,9 @@ final class MiniPlayerWindowController {
     }
 
     private func applyWindowLevel(_ window: NSWindow) {
-        window.level = SettingsManager.shared.keepMiniPlayerOnTop ? .floating : .normal
+        window.hidesOnDeactivate = false
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        window.level = self.settingsManager.keepMiniPlayerOnTop ? .floating : .normal
     }
 
     private func applySize(for panel: PlayerService.MiniPlayerPanel, window: NSWindow, animated: Bool = false) {
