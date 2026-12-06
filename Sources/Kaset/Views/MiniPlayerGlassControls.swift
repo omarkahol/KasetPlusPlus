@@ -407,22 +407,30 @@ struct MiniPlayerFullArtwork: View {
     let track: Song?
 
     var body: some View {
-        Group {
-            if let track = self.track {
-                SongThumbnailView(song: track, size: 320, cornerRadius: 0)
-                    .scaleEffect(1.04)
-            } else {
-                Rectangle()
-                    .fill(.white.opacity(0.88))
-                    .overlay {
-                        Image(systemName: "music.note")
-                            .font(.system(size: 96, weight: .semibold))
-                            .foregroundStyle(.black.opacity(0.32))
+        Color.clear
+            .overlay {
+                GeometryReader { geometry in
+                    let targetSide = max(geometry.size.width, geometry.size.height, 1)
+                    Group {
+                        if let track = self.track {
+                            let baseSide: CGFloat = 320
+                            SongThumbnailView(song: track, size: baseSide, cornerRadius: 0)
+                                .scaleEffect((targetSide / baseSide) * 1.04)
+                        } else {
+                            Rectangle()
+                                .fill(.white.opacity(0.88))
+                                .overlay {
+                                    Image(systemName: "music.note")
+                                        .font(.system(size: min(96, targetSide * 0.3), weight: .semibold))
+                                        .foregroundStyle(.black.opacity(0.32))
+                                }
+                                .frame(width: geometry.size.width, height: geometry.size.height)
+                        }
                     }
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                }
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
+            .clipped()
     }
 }
 

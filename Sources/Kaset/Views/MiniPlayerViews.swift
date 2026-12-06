@@ -8,7 +8,7 @@ struct MiniPlayerWindow: View {
         static let chromeTopInset: CGFloat = 12
         static let trafficLightSize: CGFloat = 13
         static let contentChromeGap: CGFloat = 20
-        static let compactChromeGap: CGFloat = 12
+        static let compactChromeGap: CGFloat = 10
         static let headerTopInset = Self.chromeTopInset + Self.trafficLightSize + Self.contentChromeGap
         static let compactHeaderTopInset = Self.chromeTopInset + Self.trafficLightSize + Self.compactChromeGap
         static let videoOverlayAutoHideDelay: Duration = .seconds(2)
@@ -36,7 +36,6 @@ struct MiniPlayerWindow: View {
     @State private var volumeValue: Double = 1
     @State private var isAdjustingVolume = false
     @State private var detailPane: DetailPane = .lyrics
-    @State private var isHovering = false
     @State private var areVideoControlsVisible = false
     @State private var videoControlsHideTask: Task<Void, Never>?
     @State private var airPlayAnchor = AirPlayPickerAnchor()
@@ -148,7 +147,7 @@ struct MiniPlayerWindow: View {
     private func panelBody(for mode: LayoutMode, size: CGSize) -> some View {
         switch mode {
         case .compact:
-            self.compactBody
+            self.compactBody(height: size.height)
         case .artworkOrVideo:
             self.artworkOrVideoBody
         case .expandedVertical:
@@ -182,10 +181,13 @@ struct MiniPlayerWindow: View {
         .padding(.horizontal, 14)
     }
 
-    private var compactBody: some View {
-        VStack(spacing: 6) {
+    private func compactBody(height: CGFloat) -> some View {
+        let isTight = height < 148
+        let mediaHeight: CGFloat = isTight ? 36 : 38
+
+        return VStack(spacing: isTight ? 2 : 4) {
             HStack(spacing: 10) {
-                self.compactMediaSlot
+                self.compactMediaSlot(height: mediaHeight)
 
                 MiniPlayerTrackTitleBlock(track: self.playerService.currentTrack)
 
@@ -197,23 +199,26 @@ struct MiniPlayerWindow: View {
                     .frame(width: 44, height: 18)
                 }
 
-                self.hoverOnly {
-                    MiniPlayerTrackActions()
-                }
+                MiniPlayerTrackActions()
             }
 
             MiniPlayerSeekSection(compact: true)
-            MiniPlayerTransportControls(playSize: 24, sideSize: 15, spacing: 28)
+            MiniPlayerTransportControls(
+                playSize: isTight ? 21 : 22,
+                sideSize: 14,
+                spacing: 28
+            )
         }
-        .padding(.top, Self.Layout.compactHeaderTopInset)
+        .padding(.top, isTight ? 34 : Self.Layout.compactHeaderTopInset)
         .padding(.horizontal, 16)
-        .padding(.bottom, 10)
+        .padding(.bottom, isTight ? 6 : 8)
     }
 
-    @ViewBuilder private var compactMediaSlot: some View {
+    @ViewBuilder
+    private func compactMediaSlot(height: CGFloat) -> some View {
         if self.isVideoModeActive {
             self.videoOrPlaceholderView(compact: true)
-                .frame(width: 74, height: 42)
+                .frame(width: round(height * (74.0 / 42.0)), height: height)
                 .clipShape(.rect(cornerRadius: 6))
                 .overlay {
                     RoundedRectangle(cornerRadius: 6)
@@ -221,7 +226,7 @@ struct MiniPlayerWindow: View {
                 }
                 .shadow(color: .black.opacity(0.24), radius: 8, y: 3)
         } else {
-            MiniPlayerArtworkThumb(track: self.playerService.currentTrack, size: 42, cornerRadius: 6)
+            MiniPlayerArtworkThumb(track: self.playerService.currentTrack, size: height, cornerRadius: 6)
                 .overlay { WindowDragHandle() }
         }
     }
@@ -266,9 +271,7 @@ struct MiniPlayerWindow: View {
                         .frame(width: 48, height: 18)
                     }
 
-                    self.hoverOnly {
-                        MiniPlayerTrackActions()
-                    }
+                    MiniPlayerTrackActions()
                 }
 
                 MiniPlayerSeekSection()
@@ -315,9 +318,7 @@ struct MiniPlayerWindow: View {
                         .frame(width: 44, height: 18)
                     }
 
-                    self.hoverOnly {
-                        MiniPlayerTrackActions()
-                    }
+                    MiniPlayerTrackActions()
                 }
 
                 MiniPlayerSeekSection(compact: true)
@@ -362,9 +363,7 @@ struct MiniPlayerWindow: View {
                             .frame(width: 44, height: 18)
                         }
 
-                        self.hoverOnly {
-                            MiniPlayerTrackActions()
-                        }
+                        MiniPlayerTrackActions()
                     }
 
                     MiniPlayerSeekSection(compact: true)
@@ -579,16 +578,6 @@ struct MiniPlayerWindow: View {
         }
     }
 
-    private func hoverOnly(@ViewBuilder content: () -> some View) -> some View {
-        let visible = self.isHovering
-        return content()
-            .opacity(visible ? 1 : 0)
-            .blur(radius: visible ? 0 : 4)
-            .scaleEffect(visible ? 1 : 0.97)
-            .allowsHitTesting(visible)
-            .animation(AppAnimation.snappy, value: visible)
-    }
-
     private func trafficButton(color: Color, accessibilityLabel: String, accessibilityID: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Circle()
@@ -696,11 +685,10 @@ struct MiniPlayerWindow: View {
         if self.isShowingVideo, mode == .artworkOrVideo {
             return self.areVideoControlsVisible
         }
-        return self.isHovering || self.playerService.miniPlayerPanel == .expanded
+        return true
     }
 
     private func handleHoverChanged(_ hovering: Bool) {
-        self.isHovering = hovering
         if self.isShowingVideo {
             if hovering {
                 self.revealVideoControlsAndScheduleHide()

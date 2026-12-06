@@ -8,7 +8,7 @@ import SwiftUI
 final class MiniPlayerWindowController {
     static let shared = MiniPlayerWindowController()
 
-    static let minContentSize = NSSize(width: 320, height: 110)
+    static let minContentSize = NSSize(width: 320, height: 140)
     static let maxContentSize = NSSize(width: 960, height: 760)
 
     private let lifecycle = FloatingWindowLifecycle(frameAutosaveKey: "KasetMiniPlayerWindow")
