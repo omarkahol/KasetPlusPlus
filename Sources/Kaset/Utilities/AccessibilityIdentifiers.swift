@@ -39,7 +39,6 @@ enum AccessibilityID {
         static let queueButton = "playerBar.queue"
         static let sleepTimerButton = "playerBar.sleepTimer"
         static let miniPlayerButton = "playerBar.miniPlayer"
-        static let videoButton = "playerBar.video"
         static let airplayButton = "playerBar.airplayButton"
         static let mixTracksButton = "playerBar.mixTracks"
         static let adIndicator = "playerBar.adIndicator"

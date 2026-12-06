@@ -54,7 +54,8 @@ struct PlayerBar: View { // swiftlint:disable:this type_body_length
                         .frame(height: 52)
 
                     self.playbackOptionsSection
-                        .frame(width: 178, height: 52)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .frame(height: 52)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -521,18 +522,6 @@ struct PlayerBar: View { // swiftlint:disable:this type_body_length
         }
     }
 
-    private var canShowCurrentTrackVideo: Bool {
-        guard let track = self.playerService.currentTrack else { return false }
-        if UITestConfig.isUITestMode,
-           UITestConfig.environmentValue(for: UITestConfig.mockHasVideoKey) == "true"
-        {
-            return true
-        }
-        return self.playerService.currentTrackHasVideo
-            || track.musicVideoType?.hasVideoContent == true
-            || track.hasVideo == true
-    }
-
     private var currentSeekIdentity: String {
         self.playerService.currentTrack?.videoId ?? "none"
     }
@@ -543,13 +532,12 @@ struct PlayerBar: View { // swiftlint:disable:this type_body_length
         HStack(spacing: 6) {
             self.lyricsButton
             self.queueButton
-            self.pictureButton
             self.sleepTimerButton
             AudioOutputDevicePickerMenu()
             self.miniPlayerButton
         }
         .padding(.trailing, 14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+        .frame(maxHeight: .infinity, alignment: .trailing)
     }
 
     private var lyricsButton: some View {
@@ -599,28 +587,6 @@ struct PlayerBar: View { // swiftlint:disable:this type_body_length
             }
         )
         .compatGlassID("queue", in: self.playerNamespace)
-    }
-
-    private var pictureButton: some View {
-        PlayerBarIconButton(
-            action: {
-                self.toggleVideo()
-            },
-            isSelected: self.playerService.showVideo,
-            accessibilityID: AccessibilityID.PlayerBar.videoButton,
-            accessibilityLabel: String(localized: "Video"),
-            accessibilityValue: self.playerService.showVideo ? String(localized: "Playing") : String(localized: "Off"),
-            icon: {
-                Image(systemName: self.pictureButtonIcon)
-                    .font(.system(size: 15, weight: .regular))
-                    .frame(width: 13, height: 14)
-                    .foregroundStyle(self.playerService.showVideo ? Self.brandAccent : .primary)
-                    .contentTransition(.symbolEffect(.replace))
-            }
-        )
-        .compatGlassID("picture", in: self.playerNamespace)
-        .keyboardShortcut("v", modifiers: [.command, .shift])
-        .disabled(!self.canShowCurrentTrackVideo)
     }
 
     private var sleepTimerButton: some View {
@@ -686,21 +652,6 @@ struct PlayerBar: View { // swiftlint:disable:this type_body_length
             }
         )
         .compatGlassID("miniPlayer", in: self.playerNamespace)
-    }
-
-    private var pictureButtonIcon: String {
-        self.playerService.showVideo ? "pip.exit" : "pip.enter"
-    }
-
-    private func toggleVideo() {
-        guard self.canShowCurrentTrackVideo else { return }
-        HapticService.toggle()
-        DiagnosticsLogger.player.debug(
-            "Video button clicked, toggling showVideo from \(self.playerService.showVideo)"
-        )
-        withAnimation(AppAnimation.standard) {
-            self.playerService.showVideo.toggle()
-        }
     }
 
     // MARK: - Current Song Context Menu
