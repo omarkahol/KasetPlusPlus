@@ -7,12 +7,14 @@ import SwiftUI
 struct MiniPlayerSeekSection: View {
     @Environment(PlayerService.self) private var playerService
 
+    var compact: Bool = false
+
     @State private var seekValue: Double = 0
     @State private var isSeeking = false
     @State private var seekHold = PlayerBarSeekHold()
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: self.compact ? 4 : 8) {
             Slider(value: self.$seekValue, in: 0 ... 1) { editing in
                 self.isSeeking = editing
                 if !editing {
