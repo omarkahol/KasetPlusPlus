@@ -8,9 +8,8 @@ struct MiniPlayerWindow: View {
         static let chromeTopInset: CGFloat = 12
         static let trafficLightSize: CGFloat = 13
         static let contentChromeGap: CGFloat = 20
-        static let compactChromeGap: CGFloat = 10
         static let headerTopInset = Self.chromeTopInset + Self.trafficLightSize + Self.contentChromeGap
-        static let compactHeaderTopInset = Self.chromeTopInset + Self.trafficLightSize + Self.compactChromeGap
+        static let compactHeaderTopInset: CGFloat = 46
         static let videoOverlayAutoHideDelay: Duration = .seconds(2)
     }
 
@@ -114,20 +113,14 @@ struct MiniPlayerWindow: View {
     // MARK: - Layout Classification
 
     private func layoutMode(for size: CGSize) -> LayoutMode {
-        if size.height < 170 {
+        if size.height < 210 {
             return .compact
         }
         if size.width >= 520 {
             return .expandedHorizontal
         }
-        if size.height >= 380 {
+        if size.height >= 380 || self.playerService.miniPlayerPanel == .lyrics {
             return .expandedVertical
-        }
-        if self.playerService.miniPlayerPanel == .lyrics {
-            return .expandedVertical
-        }
-        if self.playerService.miniPlayerPanel == .compact, size.height < 200 {
-            return .compact
         }
         return .artworkOrVideo
     }
@@ -147,7 +140,7 @@ struct MiniPlayerWindow: View {
     private func panelBody(for mode: LayoutMode, size: CGSize) -> some View {
         switch mode {
         case .compact:
-            self.compactBody(height: size.height)
+            self.compactBody
         case .artworkOrVideo:
             self.artworkOrVideoBody
         case .expandedVertical:
@@ -181,11 +174,10 @@ struct MiniPlayerWindow: View {
         .padding(.horizontal, 14)
     }
 
-    private func compactBody(height: CGFloat) -> some View {
-        let isTight = height < 148
-        let mediaHeight: CGFloat = isTight ? 36 : 38
+    private var compactBody: some View {
+        let mediaHeight: CGFloat = 40
 
-        return VStack(spacing: isTight ? 2 : 4) {
+        return VStack(spacing: 6) {
             HStack(spacing: 10) {
                 self.compactMediaSlot(height: mediaHeight)
 
@@ -204,14 +196,14 @@ struct MiniPlayerWindow: View {
 
             MiniPlayerSeekSection(compact: true)
             MiniPlayerTransportControls(
-                playSize: isTight ? 21 : 22,
+                playSize: 22,
                 sideSize: 14,
                 spacing: 28
             )
         }
-        .padding(.top, isTight ? 34 : Self.Layout.compactHeaderTopInset)
+        .padding(.top, Self.Layout.compactHeaderTopInset)
         .padding(.horizontal, 16)
-        .padding(.bottom, isTight ? 6 : 8)
+        .padding(.bottom, 10)
     }
 
     @ViewBuilder

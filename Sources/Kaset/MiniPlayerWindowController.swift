@@ -8,7 +8,7 @@ import SwiftUI
 final class MiniPlayerWindowController {
     static let shared = MiniPlayerWindowController()
 
-    static let minContentSize = NSSize(width: 320, height: 140)
+    static let minContentSize = NSSize(width: 320, height: 180)
     static let maxContentSize = NSSize(width: 960, height: 760)
 
     private let lifecycle = FloatingWindowLifecycle(frameAutosaveKey: "KasetMiniPlayerWindow")
@@ -145,7 +145,7 @@ final class MiniPlayerWindowController {
     static func defaultContentSize(for panel: PlayerService.MiniPlayerPanel) -> NSSize {
         switch panel {
         case .compact:
-            NSSize(width: 320, height: 148)
+            NSSize(width: 320, height: 184)
         case .expanded:
             NSSize(width: 320, height: 320)
         case .lyrics:

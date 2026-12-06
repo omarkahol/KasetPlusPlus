@@ -138,14 +138,14 @@ struct MiniPlayerWindowControllerTests {
         )
         defer { controller.close() }
 
-        #expect(controller.preferredContentSize(for: .compact) == NSSize(width: 320, height: 148))
+        #expect(controller.preferredContentSize(for: .compact) == NSSize(width: 320, height: 184))
         #expect(controller.preferredContentSize(for: .expanded) == NSSize(width: 320, height: 320))
         #expect(controller.preferredContentSize(for: .lyrics) == NSSize(width: 320, height: 500))
 
-        window.setContentSize(NSSize(width: 480, height: 140))
+        window.setContentSize(NSSize(width: 480, height: 180))
         window.delegate?.windowDidEndLiveResize?(Notification(name: NSWindow.didEndLiveResizeNotification, object: window))
 
-        #expect(controller.preferredContentSize(for: .compact) == NSSize(width: 480, height: 140))
+        #expect(controller.preferredContentSize(for: .compact) == NSSize(width: 480, height: 180))
         #expect(controller.preferredContentSize(for: .expanded) == NSSize(width: 320, height: 320))
         #expect(controller.preferredContentSize(for: .lyrics) == NSSize(width: 320, height: 500))
     }
