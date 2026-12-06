@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import MediaToolbox
 
 // MARK: - NativeAudioPlayer
 
@@ -236,6 +237,7 @@ final class NativeAudioPlayer: BaseAVPlayerController {
                 if duration.isFinite, duration > 0 {
                     self.onDurationResolved?(duration)
                 }
+                self.attachSpectrumTap(to: item)
                 if self.shouldBePlaying, let player = self.player, player.rate == 0 {
                     player.play()
                 }
@@ -345,6 +347,7 @@ final class NativeAudioPlayer: BaseAVPlayerController {
         self.isPlaying = false
         self.hasFiredNearEnd = false
         self.hasFiredCrossfadeTrigger = false
+        AudioSpectrumService.resetLiveAudio()
     }
 
     // MARK: - Crossfade Helpers
@@ -425,4 +428,117 @@ final class NativeAudioPlayer: BaseAVPlayerController {
         self.outgoingSamplePlayer = nil
         self.applyEffectiveVolume()
     }
+
+    // MARK: - Audio Spectrum Tap
+
+    private func attachSpectrumTap(to playerItem: AVPlayerItem) {
+        guard playerItem.audioMix == nil, let audioTrack = playerItem.tracks.first(where: { $0.assetTrack?.mediaType == .audio })?.assetTrack else {
+            return
+        }
+
+        let context = SpectrumTapContext()
+        let clientInfo = Unmanaged.passRetained(context).toOpaque()
+        var callbacks = MTAudioProcessingTapCallbacks(
+            version: kMTAudioProcessingTapCallbacksVersion_0,
+            clientInfo: clientInfo,
+            init: { _, clientInfo, tapStorageOut in
+                tapStorageOut.pointee = clientInfo
+            },
+            finalize: { tap in
+                let storage = MTAudioProcessingTapGetStorage(tap)
+                Unmanaged<SpectrumTapContext>.fromOpaque(storage).release()
+            },
+            prepare: { tap, _, processingFormat in
+                let storage = MTAudioProcessingTapGetStorage(tap)
+                let ctx = Unmanaged<SpectrumTapContext>.fromOpaque(storage).takeUnretainedValue()
+                let asbd = processingFormat.pointee
+                ctx.sampleRate = asbd.mSampleRate > 0 ? Float(asbd.mSampleRate) : 48000
+                ctx.channelCount = asbd.mChannelsPerFrame
+                ctx.isFloat = (asbd.mFormatFlags & kAudioFormatFlagIsFloat) != 0
+                ctx.isNonInterleaved = (asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0
+            },
+            unprepare: nil,
+            process: { tap, numberFrames, _, bufferListInOut, numberFramesOut, flagsOut in
+                let status = MTAudioProcessingTapGetSourceAudio(
+                    tap,
+                    numberFrames,
+                    bufferListInOut,
+                    flagsOut,
+                    nil,
+                    numberFramesOut
+                )
+                guard status == noErr else { return }
+                let frames = Int(numberFramesOut.pointee)
+                guard frames > 0 else { return }
+
+                let storage = MTAudioProcessingTapGetStorage(tap)
+                let ctx = Unmanaged<SpectrumTapContext>.fromOpaque(storage).takeUnretainedValue()
+                guard ctx.isFloat else { return }
+
+                let buffers = UnsafeMutableAudioBufferListPointer(bufferListInOut)
+                if ctx.isNonInterleaved {
+                    guard !buffers.isEmpty,
+                          let left = buffers[0].mData?.bindMemory(to: Float.self, capacity: frames)
+                    else {
+                        return
+                    }
+                    let right: UnsafePointer<Float>? = buffers.count >= 2
+                        ? UnsafePointer(buffers[1].mData?.bindMemory(to: Float.self, capacity: frames))
+                        : nil
+                    AudioSpectrumService.submitAudioSamples(
+                        left: left,
+                        right: right,
+                        frameCount: frames,
+                        sampleRate: ctx.sampleRate
+                    )
+                } else if ctx.channelCount == 2,
+                          !buffers.isEmpty,
+                          let interleaved = buffers[0].mData?.bindMemory(to: Float.self, capacity: frames * 2)
+                {
+                    AudioSpectrumService.submitInterleavedStereoSamples(
+                        samples: interleaved,
+                        frameCount: frames,
+                        sampleRate: ctx.sampleRate
+                    )
+                } else if ctx.channelCount == 1,
+                          !buffers.isEmpty,
+                          let mono = buffers[0].mData?.bindMemory(to: Float.self, capacity: frames)
+                {
+                    AudioSpectrumService.submitAudioSamples(
+                        left: mono,
+                        right: nil,
+                        frameCount: frames,
+                        sampleRate: ctx.sampleRate
+                    )
+                }
+            }
+        )
+
+        var tapOut: MTAudioProcessingTap?
+        let status = MTAudioProcessingTapCreate(
+            kCFAllocatorDefault,
+            &callbacks,
+            kMTAudioProcessingTapCreationFlag_PostEffects,
+            &tapOut
+        )
+        guard status == noErr, let tap = tapOut else {
+            Unmanaged<SpectrumTapContext>.fromOpaque(clientInfo).release()
+            return
+        }
+
+        let inputParams = AVMutableAudioMixInputParameters(track: audioTrack)
+        inputParams.audioTapProcessor = tap
+        let audioMix = AVMutableAudioMix()
+        audioMix.inputParameters = [inputParams]
+        playerItem.audioMix = audioMix
+    }
+}
+
+// MARK: - SpectrumTapContext
+
+private final class SpectrumTapContext {
+    var sampleRate: Float = 48000
+    var channelCount: UInt32 = 2
+    var isFloat: Bool = true
+    var isNonInterleaved: Bool = true
 }

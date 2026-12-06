@@ -133,7 +133,8 @@ extension PlaylistDetailView {
                 downloadManager.downloadAll(
                     songs: playableTracks,
                     playlistId: detail.id,
-                    playlistTitle: detail.title
+                    playlistTitle: detail.title,
+                    playlistThumbnailURL: detail.thumbnailURL
                 )
             }
         } label: {
@@ -182,6 +183,7 @@ extension PlaylistDetailView {
                 syncService.enableKeepDownloaded(
                     playlistId: detail.id,
                     title: detail.title,
+                    thumbnailURL: detail.thumbnailURL,
                     songs: playableTracks
                 )
             }
@@ -203,7 +205,12 @@ extension PlaylistDetailView {
         )
         .task(id: detail.id) {
             if syncService.isPlaylistKeptDownloaded(detail.id) {
-                syncService.syncPlaylist(playlistId: detail.id, title: detail.title, currentSongs: playableTracks)
+                syncService.syncPlaylist(
+                    playlistId: detail.id,
+                    title: detail.title,
+                    thumbnailURL: detail.thumbnailURL,
+                    currentSongs: playableTracks
+                )
             }
         }
     }

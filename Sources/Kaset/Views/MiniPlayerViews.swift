@@ -3,12 +3,22 @@ import SwiftUI
 
 // MARK: - MiniPlayerWindow
 
-struct MiniPlayerWindow: View { // swiftlint:disable:this type_body_length
+struct MiniPlayerWindow: View {
     private enum Layout {
         static let chromeTopInset: CGFloat = 12
         static let trafficLightSize: CGFloat = 13
         static let contentChromeGap: CGFloat = 20
+        static let compactChromeGap: CGFloat = 12
         static let headerTopInset = Self.chromeTopInset + Self.trafficLightSize + Self.contentChromeGap
+        static let compactHeaderTopInset = Self.chromeTopInset + Self.trafficLightSize + Self.compactChromeGap
+        static let videoOverlayAutoHideDelay: Duration = .seconds(2)
+    }
+
+    private enum LayoutMode {
+        case compact
+        case artworkOrVideo
+        case expandedVertical
+        case expandedHorizontal
     }
 
     private enum DetailPane {
@@ -16,9 +26,8 @@ struct MiniPlayerWindow: View { // swiftlint:disable:this type_body_length
         case queue
     }
 
-    @Environment(AuthService.self) private var authService
     @Environment(PlayerService.self) private var playerService
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(SyncedLyricsService.self) private var syncedLyricsService
 
     let client: any YTMusicClientProtocol
 
@@ -28,21 +37,45 @@ struct MiniPlayerWindow: View { // swiftlint:disable:this type_body_length
     @State private var isAdjustingVolume = false
     @State private var detailPane: DetailPane = .lyrics
     @State private var isHovering = false
+    @State private var areVideoControlsVisible = false
+    @State private var videoControlsHideTask: Task<Void, Never>?
     @State private var airPlayAnchor = AirPlayPickerAnchor()
+    @State private var lastPrefetchedLyricsVideoId: String?
 
     var body: some View {
-        ZStack(alignment: .top) {
-            self.surface.overlay { WindowDragHandle() }
+        GeometryReader { geometry in
+            let mode = self.layoutMode(for: geometry.size)
+            ZStack(alignment: .top) {
+                MiniPlayerSurface(
+                    cornerRadius: self.panelCornerRadius(for: mode),
+                    fillOpacity: mode == .artworkOrVideo ? 0.76 : 0.50
+                )
+                .overlay { WindowDragHandle() }
 
-            self.panelBody
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                self.panelBody(for: mode, size: geometry.size)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            self.hoverChrome
+                self.hoverChrome(for: mode)
+
+                MiniPlayerHoverTracker(
+                    onHoverChanged: { hovering in
+                        self.handleHoverChanged(hovering)
+                    },
+                    onMouseMoved: {
+                        self.handleMouseMoved()
+                    }
+                )
+            }
+            .clipShape(.rect(cornerRadius: self.panelCornerRadius(for: mode)))
         }
         .background(alignment: .bottomTrailing) {
             // The picker needs the playback WebView in a visible window. Move
-            // the same WebView here while the main window is hidden.
-            if self.playerService.shouldHostPlaybackInMiniPlayer {
+            // the same WebView here while the main window is hidden, unless
+            // playing an offline track or hosting video directly.
+            if self.playerService.shouldHostPlaybackInMiniPlayer,
+               !self.playerService.isPlayingOfflineTrack,
+               !self.isShowingVideo
+            {
                 PersistentPlayerView(videoId: self.playerService.pendingPlayVideoId, isExpanded: false)
                     .frame(width: 1, height: 1)
                     .opacity(0)
@@ -51,187 +84,314 @@ struct MiniPlayerWindow: View { // swiftlint:disable:this type_body_length
         }
         .environment(\.usesLegacyMacOS15UI, self.settings.useLegacyMacOS15UI)
         .contentShape(.rect)
-        .onHover { hovering in
-            self.isHovering = hovering
-        }
-        .clipShape(.rect(cornerRadius: self.cornerRadius))
         .accessibilityIdentifier(AccessibilityID.MiniPlayer.container)
         .onChange(of: self.playerService.volume) { _, newValue in
             if !self.isAdjustingVolume {
                 self.volumeValue = newValue
             }
         }
+        .onChange(of: self.isShowingVideo) { _, showingVideo in
+            if showingVideo {
+                self.revealVideoControlsAndScheduleHide()
+            } else {
+                self.videoControlsHideTask?.cancel()
+                self.areVideoControlsVisible = false
+            }
+        }
         .onAppear {
             self.volumeValue = self.playerService.volume
+            if self.isShowingVideo {
+                self.revealVideoControlsAndScheduleHide()
+            }
+        }
+        .onDisappear {
+            self.videoControlsHideTask?.cancel()
+        }
+        .task(id: self.playerService.currentTrack?.videoId) {
+            await self.prefetchLyricsIfNeeded()
         }
     }
 
-    private var cornerRadius: CGFloat {
-        switch self.playerService.miniPlayerPanel {
+    // MARK: - Layout Classification
+
+    private func layoutMode(for size: CGSize) -> LayoutMode {
+        if size.height < 170 {
+            return .compact
+        }
+        if size.width >= 520 {
+            return .expandedHorizontal
+        }
+        if size.height >= 380 {
+            return .expandedVertical
+        }
+        if self.playerService.miniPlayerPanel == .lyrics {
+            return .expandedVertical
+        }
+        if self.playerService.miniPlayerPanel == .compact, size.height < 200 {
+            return .compact
+        }
+        return .artworkOrVideo
+    }
+
+    private func panelCornerRadius(for mode: LayoutMode) -> CGFloat {
+        switch mode {
         case .compact:
             18
-        case .expanded, .lyrics:
+        case .artworkOrVideo, .expandedVertical, .expandedHorizontal:
             22
         }
     }
 
-    private var surface: some View {
-        RoundedRectangle(cornerRadius: self.cornerRadius, style: .continuous)
-            .fill(.black.opacity(self.playerService.miniPlayerPanel == .expanded ? 0.76 : 0.50))
-            .compatGlass(interactive: true, in: .rect(cornerRadius: self.cornerRadius))
-            .overlay {
-                RoundedRectangle(cornerRadius: self.cornerRadius, style: .continuous)
-                    .stroke(.white.opacity(0.20), lineWidth: 1)
-            }
-            .overlay {
-                LinearGradient(
-                    colors: [
-                        .white.opacity(0.12),
-                        .clear,
-                        .black.opacity(0.18),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .clipShape(.rect(cornerRadius: self.cornerRadius))
-                .allowsHitTesting(false)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: self.cornerRadius, style: .continuous)
-                    .stroke(
-                        LinearGradient(
-                            colors: [
-                                .white.opacity(0.34),
-                                .white.opacity(0.06),
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: 0.8
-                    )
-            }
-    }
+    // MARK: - Panel Bodies
 
-    @ViewBuilder private var panelBody: some View {
-        switch self.playerService.miniPlayerPanel {
+    @ViewBuilder
+    private func panelBody(for mode: LayoutMode, size: CGSize) -> some View {
+        switch mode {
         case .compact:
             self.compactBody
-        case .expanded:
-            self.squareArtworkBody
-        case .lyrics:
-            self.lyricsBody
+        case .artworkOrVideo:
+            self.artworkOrVideoBody
+        case .expandedVertical:
+            self.expandedVerticalBody(height: size.height)
+        case .expandedHorizontal:
+            self.expandedHorizontalBody
         }
     }
 
-    private var hoverChrome: some View {
-        HStack(alignment: .center, spacing: 8) {
+    private func hoverChrome(for mode: LayoutMode) -> some View {
+        let chromeVisible = self.showsTopChrome(for: mode)
+        let pillVisible = self.showsCommandPill(for: mode)
+
+        return HStack(alignment: .center, spacing: 8) {
             self.trafficLights
                 .fixedSize()
+                .opacity(chromeVisible ? 1 : 0)
+                .allowsHitTesting(chromeVisible)
+                .animation(AppAnimation.quick, value: chromeVisible)
+
             Spacer(minLength: 8)
-            self.hoverCommandPill
-                .opacity(self.showsCommandPill ? 1 : 0)
-                .blur(radius: self.showsCommandPill ? 0 : 5)
-                .scaleEffect(self.showsCommandPill ? 1 : 0.96, anchor: .topTrailing)
-                .animation(AppAnimation.snappy, value: self.showsCommandPill)
+
+            self.hoverCommandPill(for: mode)
+                .opacity(pillVisible ? 1 : 0)
+                .blur(radius: pillVisible ? 0 : 5)
+                .scaleEffect(pillVisible ? 1 : 0.96, anchor: .topTrailing)
+                .allowsHitTesting(pillVisible)
+                .animation(AppAnimation.snappy, value: pillVisible)
         }
         .padding(.top, Self.Layout.chromeTopInset)
         .padding(.horizontal, 14)
     }
 
     private var compactBody: some View {
-        VStack(spacing: 7) {
+        VStack(spacing: 6) {
             HStack(spacing: 10) {
-                self.artwork(size: 42, cornerRadius: 6)
-                    .overlay { WindowDragHandle() }
+                self.compactMediaSlot
 
-                VStack(alignment: .leading, spacing: 2) {
-                    self.titleText
-                        .font(.system(size: 13, weight: .semibold))
-                    self.artistText
-                        .font(.system(size: 10, weight: .medium))
-                        .opacity(0.8)
+                MiniPlayerTrackTitleBlock(track: self.playerService.currentTrack)
+
+                if !self.isShowingVideo {
+                    MiniPlayerSoundbarView(
+                        isPlaying: self.playerService.isPlaying,
+                        barCount: 12
+                    )
+                    .frame(width: 44, height: 18)
                 }
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                .overlay { WindowDragHandle() }
 
                 self.hoverOnly {
-                    self.trackActionButtons
+                    MiniPlayerTrackActions()
                 }
             }
 
-            self.seekSection
-            self.transportControls(playSize: 25, sideSize: 16, spacing: 30)
+            MiniPlayerSeekSection(compact: true)
+            MiniPlayerTransportControls(playSize: 24, sideSize: 15, spacing: 28)
         }
-        .padding(.top, Self.Layout.headerTopInset)
+        .padding(.top, Self.Layout.compactHeaderTopInset)
         .padding(.horizontal, 16)
-        .padding(.bottom, 12)
+        .padding(.bottom, 10)
     }
 
-    private var squareArtworkBody: some View {
-        ZStack(alignment: .bottom) {
-            self.fullFrameArtwork
+    @ViewBuilder private var compactMediaSlot: some View {
+        if self.isShowingVideo {
+            VideoWebViewContainer(videoId: self.playerService.pendingPlayVideoId)
+                .frame(width: 74, height: 42)
+                .clipShape(.rect(cornerRadius: 6))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(.white.opacity(0.18), lineWidth: 0.8)
+                }
+                .shadow(color: .black.opacity(0.24), radius: 8, y: 3)
+        } else {
+            MiniPlayerArtworkThumb(track: self.playerService.currentTrack, size: 42, cornerRadius: 6)
                 .overlay { WindowDragHandle() }
-            self.squareArtworkTopBackdrop
+        }
+    }
 
-            self.hoverOnly {
-                self.squareArtworkControlBackdrop
+    private var artworkOrVideoBody: some View {
+        let controlsVisible = self.showsOverlayControlsInCard
+
+        return ZStack(alignment: .bottom) {
+            if self.isShowingVideo {
+                VideoWebViewContainer(videoId: self.playerService.pendingPlayVideoId)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(.black)
+                    .overlay(alignment: .top) {
+                        WindowDragHandle()
+                            .frame(height: Self.Layout.headerTopInset)
+                    }
+            } else {
+                MiniPlayerFullArtwork(track: self.playerService.currentTrack)
+                    .overlay { WindowDragHandle() }
             }
+
+            MiniPlayerTopBackdrop()
+                .opacity(controlsVisible ? 1 : 0)
+                .animation(AppAnimation.quick, value: controlsVisible)
+
+            MiniPlayerControlBackdrop()
+                .opacity(controlsVisible ? 1 : 0)
+                .animation(AppAnimation.quick, value: controlsVisible)
 
             VStack(spacing: 8) {
                 HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        self.titleText
-                            .font(.system(size: 13, weight: .bold))
-                        self.artistText
-                            .font(.system(size: 10, weight: .medium))
-                            .opacity(0.76)
+                    MiniPlayerTrackTitleBlock(
+                        track: self.playerService.currentTrack,
+                        titleWeight: .bold,
+                        artistOpacity: 0.76
+                    )
+
+                    if !self.isShowingVideo {
+                        MiniPlayerSoundbarView(
+                            isPlaying: self.playerService.isPlaying,
+                            barCount: 12
+                        )
+                        .frame(width: 48, height: 18)
                     }
-                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                    .overlay { WindowDragHandle() }
+
                     self.hoverOnly {
-                        self.trackActionButtons
+                        MiniPlayerTrackActions()
                     }
                 }
 
-                self.seekSection
-                self.transportControls(playSize: 27, sideSize: 17, spacing: 30)
+                MiniPlayerSeekSection()
+                MiniPlayerTransportControls(playSize: 27, sideSize: 17, spacing: 30)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 16)
             .shadow(color: .black.opacity(0.82), radius: 3, y: 1)
-            .opacity(self.isHovering ? 1 : 0)
-            .animation(AppAnimation.quick, value: self.isHovering)
+            .opacity(controlsVisible ? 1 : 0)
+            .allowsHitTesting(controlsVisible)
+            .animation(AppAnimation.quick, value: controlsVisible)
         }
     }
 
-    private var lyricsBody: some View {
-        VStack(spacing: 0) {
+    private func expandedVerticalBody(height: CGFloat) -> some View {
+        VStack(spacing: 10) {
+            if self.isShowingVideo {
+                VideoWebViewContainer(videoId: self.playerService.pendingPlayVideoId)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: min(176, max(120, height * 0.34)))
+                    .background(.black)
+                    .clipShape(.rect(cornerRadius: 12))
+                    .overlay(alignment: .top) {
+                        WindowDragHandle()
+                            .frame(height: 36)
+                    }
+                    .padding(.top, Self.Layout.headerTopInset)
+                    .padding(.horizontal, 14)
+            }
+
             VStack(spacing: 7) {
                 HStack(spacing: 10) {
-                    self.artwork(size: 42, cornerRadius: 6)
-                        .overlay { WindowDragHandle() }
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        self.titleText
-                            .font(.system(size: 13, weight: .semibold))
-                        self.artistText
-                            .font(.system(size: 10, weight: .medium))
-                            .opacity(0.8)
+                    if !self.isShowingVideo {
+                        MiniPlayerArtworkThumb(track: self.playerService.currentTrack, size: 42, cornerRadius: 6)
+                            .overlay { WindowDragHandle() }
                     }
-                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                    .overlay { WindowDragHandle() }
+
+                    MiniPlayerTrackTitleBlock(track: self.playerService.currentTrack)
+
+                    if !self.isShowingVideo {
+                        MiniPlayerSoundbarView(
+                            isPlaying: self.playerService.isPlaying,
+                            barCount: 12
+                        )
+                        .frame(width: 44, height: 18)
+                    }
 
                     self.hoverOnly {
-                        self.trackActionButtons
+                        MiniPlayerTrackActions()
                     }
                 }
 
-                self.seekSection
-                self.transportControls(playSize: 25, sideSize: 16, spacing: 30)
+                MiniPlayerSeekSection(compact: true)
+                MiniPlayerTransportControls(playSize: 25, sideSize: 16, spacing: 30)
             }
-            .padding(.top, Self.Layout.headerTopInset)
+            .padding(.top, self.isShowingVideo ? 0 : Self.Layout.headerTopInset)
             .padding(.horizontal, 16)
-            .padding(.bottom, 12)
+
+            self.detailPaneContainer
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 14)
+        }
+    }
+
+    private var expandedHorizontalBody: some View {
+        HStack(spacing: 12) {
+            VStack(spacing: 10) {
+                if self.isShowingVideo {
+                    VideoWebViewContainer(videoId: self.playerService.pendingPlayVideoId)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(.black)
+                        .clipShape(.rect(cornerRadius: 12))
+                        .overlay(alignment: .top) {
+                            WindowDragHandle()
+                                .frame(height: 36)
+                        }
+                } else {
+                    MiniPlayerFullArtwork(track: self.playerService.currentTrack)
+                        .clipShape(.rect(cornerRadius: 12))
+                        .overlay { WindowDragHandle() }
+                }
+
+                VStack(spacing: 7) {
+                    HStack(spacing: 10) {
+                        MiniPlayerTrackTitleBlock(track: self.playerService.currentTrack)
+
+                        if !self.isShowingVideo {
+                            MiniPlayerSoundbarView(
+                                isPlaying: self.playerService.isPlaying,
+                                barCount: 12
+                            )
+                            .frame(width: 44, height: 18)
+                        }
+
+                        self.hoverOnly {
+                            MiniPlayerTrackActions()
+                        }
+                    }
+
+                    MiniPlayerSeekSection(compact: true)
+                    MiniPlayerTransportControls(playSize: 25, sideSize: 16, spacing: 26)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            self.detailPaneContainer
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .padding(.top, Self.Layout.headerTopInset)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 14)
+    }
+
+    private var detailPaneContainer: some View {
+        VStack(spacing: 8) {
+            MiniPlayerDetailSwitcher(
+                isLyricsSelected: self.detailPane == .lyrics,
+                hasAvailableLyrics: self.hasAvailableLyrics,
+                onSelectLyrics: { self.detailPane = .lyrics },
+                onSelectQueue: { self.detailPane = .queue }
+            )
 
             Group {
                 switch self.detailPane {
@@ -245,14 +405,14 @@ struct MiniPlayerWindow: View { // swiftlint:disable:this type_body_length
                     }
                     .accessibilityIdentifier(AccessibilityID.MiniPlayer.lyricsView)
                 case .queue:
-                    self.queuePane
+                    MiniPlayerQueuePane(reduceMotion: self.settings.useLegacyMacOS15UI)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.horizontal, 14)
-            .padding(.bottom, 14)
         }
     }
+
+    // MARK: - Chrome & Actions
 
     private var trafficLights: some View {
         HStack(spacing: 7) {
@@ -268,100 +428,23 @@ struct MiniPlayerWindow: View { // swiftlint:disable:this type_body_length
         }
     }
 
-    private var hoverCommandPill: some View {
+    private func hoverCommandPill(for mode: LayoutMode) -> some View {
         ViewThatFits(in: .horizontal) {
-            self.hoverCommandPillContent(spacing: 9, horizontalPadding: 9, collapsesSecondaryActions: false)
-            self.hoverCommandPillContent(spacing: 6, horizontalPadding: 7, collapsesSecondaryActions: false)
-            self.hoverCommandPillContent(spacing: 6, horizontalPadding: 7, collapsesSecondaryActions: true)
+            self.hoverCommandPillContent(for: mode, spacing: 9, horizontalPadding: 9, collapsesSecondaryActions: false)
+            self.hoverCommandPillContent(for: mode, spacing: 6, horizontalPadding: 7, collapsesSecondaryActions: false)
+            self.hoverCommandPillContent(for: mode, spacing: 6, horizontalPadding: 7, collapsesSecondaryActions: true)
         }
     }
 
     private func hoverCommandPillContent(
+        for mode: LayoutMode,
         spacing: CGFloat,
         horizontalPadding: CGFloat,
         collapsesSecondaryActions: Bool
     ) -> some View {
         HStack(spacing: spacing) {
-            self.hoverIconButton(
-                systemName: "macwindow",
-                accessibilityID: AccessibilityID.MiniPlayer.returnToKasetButton,
-                label: String(localized: "Return to Kaset++")
-            ) {
-                MiniPlayerWindowController.shared.returnToMainWindowFromUserAction()
-            }
-
-            self.hoverIconButton(
-                systemName: self.panelToggleIcon,
-                accessibilityID: AccessibilityID.MiniPlayer.panelToggleButton,
-                label: self.panelToggleLabel,
-                isActive: self.playerService.miniPlayerPanel == .expanded
-            ) {
-                self.playerService.toggleMiniPlayerPanel()
-            }
-
-            self.hoverIconButton(
-                systemName: "quote.bubble",
-                accessibilityID: AccessibilityID.MiniPlayer.lyricsButton,
-                label: String(localized: "Lyrics"),
-                isActive: self.playerService.miniPlayerPanel == .lyrics && self.detailPane == .lyrics
-            ) {
-                if self.playerService.miniPlayerPanel == .lyrics, self.detailPane == .lyrics {
-                    self.playerService.miniPlayerPanel = .compact
-                } else {
-                    self.detailPane = .lyrics
-                    self.playerService.miniPlayerPanel = .lyrics
-                }
-            }
-
-            self.hoverIconButton(
-                systemName: "list.bullet",
-                accessibilityID: AccessibilityID.MiniPlayer.queueButton,
-                label: String(localized: "Queue"),
-                isActive: self.playerService.miniPlayerPanel == .lyrics && self.detailPane == .queue
-            ) {
-                if self.playerService.miniPlayerPanel == .lyrics, self.detailPane == .queue {
-                    self.playerService.miniPlayerPanel = .compact
-                } else {
-                    self.detailPane = .queue
-                    self.playerService.miniPlayerPanel = .lyrics
-                }
-            }
-
-            if collapsesSecondaryActions {
-                self.hoverIconButton(systemName: self.volumeIcon, accessibilityID: AccessibilityID.MiniPlayer.volumeButton, label: String(localized: "Volume"), isActive: self.playerService.isMuted) {
-                    Task { await self.playerService.toggleMute() }
-                }
-
-                Menu {
-                    Button(self.playerService.isAirPlayConnected ? String(localized: "AirPlay Connected") : String(localized: "AirPlay")) {
-                        HapticService.toggle()
-                        self.playerService.showAirPlayPicker(at: self.airPlayAnchor.screenPoint)
-                    }
-                    if let currentTrack = self.playerService.currentTrack,
-                       !self.downloadManager.isDownloaded(videoId: currentTrack.videoId)
-                    {
-                        Button(String(localized: "Download for Offline Playback")) {
-                            self.downloadManager.download(song: currentTrack)
-                        }
-                    }
-                } label: {
-                    MiniPlayerGlassIconLabel(systemName: "ellipsis", isActive: false, size: 22)
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .frame(width: 22, height: 22)
-                .compatGlass(interactive: true, in: .circle)
-                .shadow(color: .black.opacity(0.46), radius: 7, y: 2)
-                .accessibilityLabel(String(localized: "More options"))
-            } else {
-                self.airPlayButton
-
-                self.hoverIconButton(systemName: self.volumeIcon, accessibilityID: AccessibilityID.MiniPlayer.volumeButton, label: String(localized: "Volume"), isActive: self.playerService.isMuted) {
-                    Task { await self.playerService.toggleMute() }
-                }
-
-                self.downloadButton
-            }
+            self.primaryCommandButtons(for: mode)
+            self.secondaryCommandButtons(collapsesSecondaryActions: collapsesSecondaryActions)
         }
         .font(.system(size: 14, weight: .semibold))
         .foregroundStyle(.white.opacity(0.94))
@@ -387,12 +470,127 @@ struct MiniPlayerWindow: View { // swiftlint:disable:this type_body_length
         .shadow(color: .black.opacity(0.36), radius: 16, y: 6)
     }
 
+    @ViewBuilder
+    private func primaryCommandButtons(for mode: LayoutMode) -> some View {
+        let isShowingDetail = mode == .expandedVertical || mode == .expandedHorizontal
+
+        self.hoverIconButton(
+            systemName: "macwindow",
+            accessibilityID: AccessibilityID.MiniPlayer.returnToKasetButton,
+            label: String(localized: "Return to Kaset++")
+        ) {
+            MiniPlayerWindowController.shared.returnToMainWindowFromUserAction()
+        }
+
+        if self.canToggleVideo {
+            self.hoverIconButton(
+                systemName: self.playerService.showVideoInMiniPlayer ? "photo" : "play.rectangle",
+                accessibilityID: "miniPlayer.videoToggle",
+                label: self.playerService.showVideoInMiniPlayer
+                    ? String(localized: "Show Large Artwork")
+                    : String(localized: "Video"),
+                isActive: self.playerService.showVideoInMiniPlayer
+            ) {
+                self.playerService.showVideoInMiniPlayer.toggle()
+            }
+        }
+
+        self.hoverIconButton(
+            systemName: self.panelToggleIcon,
+            accessibilityID: AccessibilityID.MiniPlayer.panelToggleButton,
+            label: self.panelToggleLabel,
+            isActive: self.playerService.miniPlayerPanel == .expanded
+        ) {
+            self.playerService.toggleMiniPlayerPanel()
+        }
+
+        self.hoverIconButton(
+            systemName: self.hasAvailableLyrics ? "quote.bubble.fill" : "quote.bubble",
+            accessibilityID: AccessibilityID.MiniPlayer.lyricsButton,
+            label: String(localized: "Lyrics"),
+            isActive: isShowingDetail && self.detailPane == .lyrics,
+            showsBadge: self.hasAvailableLyrics && !(isShowingDetail && self.detailPane == .lyrics)
+        ) {
+            if isShowingDetail, self.detailPane == .lyrics {
+                self.playerService.miniPlayerPanel = .compact
+            } else {
+                self.detailPane = .lyrics
+                self.playerService.miniPlayerPanel = .lyrics
+            }
+        }
+
+        self.hoverIconButton(
+            systemName: "list.bullet",
+            accessibilityID: AccessibilityID.MiniPlayer.queueButton,
+            label: String(localized: "Queue"),
+            isActive: isShowingDetail && self.detailPane == .queue
+        ) {
+            if isShowingDetail, self.detailPane == .queue {
+                self.playerService.miniPlayerPanel = .compact
+            } else {
+                self.detailPane = .queue
+                self.playerService.miniPlayerPanel = .lyrics
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func secondaryCommandButtons(collapsesSecondaryActions: Bool) -> some View {
+        if collapsesSecondaryActions {
+            self.hoverIconButton(
+                systemName: self.volumeIcon,
+                accessibilityID: AccessibilityID.MiniPlayer.volumeButton,
+                label: String(localized: "Volume"),
+                isActive: self.playerService.isMuted
+            ) {
+                Task { await self.playerService.toggleMute() }
+            }
+
+            Menu {
+                Button(self.playerService.isAirPlayConnected ? String(localized: "AirPlay Connected") : String(localized: "AirPlay")) {
+                    HapticService.toggle()
+                    self.playerService.showAirPlayPicker(at: self.airPlayAnchor.screenPoint)
+                }
+                if let currentTrack = self.playerService.currentTrack,
+                   !self.downloadManager.isDownloaded(videoId: currentTrack.videoId)
+                {
+                    Button(String(localized: "Download for Offline Playback")) {
+                        self.downloadManager.download(song: currentTrack)
+                    }
+                }
+            } label: {
+                MiniPlayerGlassIconLabel(systemName: "ellipsis", isActive: false, size: 22)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .frame(width: 22, height: 22)
+            .compatGlass(interactive: true, in: .circle)
+            .shadow(color: .black.opacity(0.46), radius: 7, y: 2)
+            .accessibilityLabel(String(localized: "More options"))
+        } else {
+            self.airPlayButton
+
+            self.hoverIconButton(
+                systemName: self.volumeIcon,
+                accessibilityID: AccessibilityID.MiniPlayer.volumeButton,
+                label: String(localized: "Volume"),
+                isActive: self.playerService.isMuted
+            ) {
+                Task { await self.playerService.toggleMute() }
+            }
+
+            MiniPlayerDownloadButton()
+        }
+    }
+
     private func hoverOnly(@ViewBuilder content: () -> some View) -> some View {
-        content()
-            .opacity(self.isHovering ? 1 : 0)
-            .blur(radius: self.isHovering ? 0 : 4)
-            .scaleEffect(self.isHovering ? 1 : 0.97)
-            .animation(AppAnimation.snappy, value: self.isHovering)
+        let visible = self.isHovering
+        return content()
+            .opacity(visible ? 1 : 0)
+            .blur(radius: visible ? 0 : 4)
+            .scaleEffect(visible ? 1 : 0.97)
+            .allowsHitTesting(visible)
+            .animation(AppAnimation.snappy, value: visible)
     }
 
     private func trafficButton(color: Color, accessibilityLabel: String, accessibilityID: String, action: @escaping () -> Void) -> some View {
@@ -410,9 +608,21 @@ struct MiniPlayerWindow: View { // swiftlint:disable:this type_body_length
         .accessibilityLabel(accessibilityLabel)
     }
 
-    private func hoverIconButton(systemName: String, accessibilityID: String, label: String, isActive: Bool = false, action: @escaping () -> Void) -> some View {
+    private func hoverIconButton(
+        systemName: String,
+        accessibilityID: String,
+        label: String,
+        isActive: Bool = false,
+        showsBadge: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
-            MiniPlayerGlassIconLabel(systemName: systemName, isActive: isActive, size: 22)
+            MiniPlayerGlassIconLabel(
+                systemName: systemName,
+                isActive: isActive,
+                size: 22,
+                showsBadge: showsBadge
+            )
         }
         .buttonStyle(.plain)
         .compatGlass(interactive: true, in: .circle)
@@ -446,378 +656,97 @@ struct MiniPlayerWindow: View { // swiftlint:disable:this type_body_length
         }
     }
 
-    @ViewBuilder private var downloadButton: some View {
-        if let currentTrack = self.playerService.currentTrack {
-            let isDownloaded = self.downloadManager.isDownloaded(videoId: currentTrack.videoId)
-            let status = self.downloadManager.status(for: currentTrack.videoId)
+    // MARK: - Hover & State Helpers
 
-            if isDownloaded {
-                Menu {
-                    Button(String(localized: "Show in Finder")) {
-                        if let fileURL = self.downloadManager.fileURL(for: currentTrack.videoId) {
-                            NSWorkspace.shared.activateFileViewerSelecting([fileURL])
-                        }
-                    }
+    private var isShowingVideo: Bool {
+        self.playerService.shouldHostVideoInMiniPlayer && !self.playerService.isPlayingOfflineTrack
+    }
 
-                    Divider()
+    private var canToggleVideo: Bool {
+        self.playerService.currentTrackHasVideo && !self.playerService.isPlayingOfflineTrack
+    }
 
-                    Button(role: .destructive) {
-                        self.downloadManager.removeDownload(videoId: currentTrack.videoId)
-                    } label: {
-                        Label(String(localized: "Remove Download"), systemImage: "trash")
-                    }
-                } label: {
-                    MiniPlayerGlassIconLabel(
-                        systemName: "checkmark.circle.fill",
-                        isActive: true,
-                        size: 22,
-                        fontSize: 13
-                    )
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .frame(width: 22, height: 22)
-                .compatGlass(interactive: true, in: .circle)
-                .shadow(color: .black.opacity(0.46), radius: 7, y: 2)
-                .accessibilityIdentifier(AccessibilityID.MiniPlayer.downloadButton)
-                .accessibilityLabel(String(localized: "Downloaded"))
-                .help(String(localized: "Downloaded"))
-            } else if let status, status.isDownloading {
-                Button {
-                    self.downloadManager.cancel(videoId: currentTrack.videoId)
-                } label: {
-                    ZStack {
-                        ProgressView(value: max(0.05, status.progress))
-                            .progressViewStyle(.circular)
-                            .controlSize(.mini)
-                    }
-                    .frame(width: 22, height: 22)
-                    .background(.white.opacity(0.05), in: .circle)
-                    .overlay {
-                        Circle()
-                            .stroke(.white.opacity(0.26), lineWidth: 1)
-                    }
-                }
-                .buttonStyle(.plain)
-                .compatGlass(interactive: true, in: .circle)
-                .shadow(color: .black.opacity(0.46), radius: 7, y: 2)
-                .accessibilityIdentifier(AccessibilityID.MiniPlayer.downloadButton)
-                .accessibilityLabel(DownloadButton(song: currentTrack).downloadingHelpText(for: status))
-                .help(DownloadButton(song: currentTrack).downloadingHelpText(for: status))
+    private var hasAvailableLyrics: Bool {
+        if self.syncedLyricsService.currentLyrics.isAvailable {
+            return true
+        }
+        if let videoId = self.playerService.currentTrack?.videoId,
+           self.downloadManager.cachedLyrics(for: videoId)?.isAvailable == true
+        {
+            return true
+        }
+        return false
+    }
+
+    private var showsOverlayControlsInCard: Bool {
+        if self.isShowingVideo {
+            return self.areVideoControlsVisible
+        }
+        return true
+    }
+
+    private func showsTopChrome(for mode: LayoutMode) -> Bool {
+        if self.isShowingVideo, mode == .artworkOrVideo {
+            return self.areVideoControlsVisible
+        }
+        return true
+    }
+
+    private func showsCommandPill(for mode: LayoutMode) -> Bool {
+        if self.isShowingVideo, mode == .artworkOrVideo {
+            return self.areVideoControlsVisible
+        }
+        return self.isHovering || self.playerService.miniPlayerPanel == .expanded
+    }
+
+    private func handleHoverChanged(_ hovering: Bool) {
+        self.isHovering = hovering
+        if self.isShowingVideo {
+            if hovering {
+                self.revealVideoControlsAndScheduleHide()
             } else {
-                self.hoverIconButton(
-                    systemName: "arrow.down.circle",
-                    accessibilityID: AccessibilityID.MiniPlayer.downloadButton,
-                    label: String(localized: "Download for Offline Playback")
-                ) {
-                    self.downloadManager.download(song: currentTrack)
-                }
+                self.videoControlsHideTask?.cancel()
+                self.areVideoControlsVisible = false
             }
         }
     }
 
-    @ViewBuilder private var trackActionButtons: some View {
-        if self.hasPersonalAccount {
-            HStack(spacing: 5) {
-                self.likeButton
-                self.moreMenu
-            }
+    private func handleMouseMoved() {
+        if self.isShowingVideo {
+            self.revealVideoControlsAndScheduleHide()
         }
     }
 
-    private var hasPersonalAccount: Bool {
-        self.authService.hasPersonalAccount
-    }
-
-    private var likeButton: some View {
-        let isLiked = self.playerService.currentTrackLikeStatus == .like
-        let label = isLiked ? String(localized: "Remove Like") : String(localized: "Like")
-
-        return Button {
-            guard self.hasPersonalAccount else { return }
-            self.playerService.likeCurrentTrack()
-        } label: {
-            MiniPlayerGlassIconLabel(systemName: isLiked ? "hand.thumbsup.fill" : "hand.thumbsup", isActive: isLiked, size: 23, fontSize: 12)
-        }
-        .buttonStyle(.plain)
-        .compatGlass(interactive: true, in: .circle)
-        .shadow(color: .black.opacity(0.46), radius: 7, y: 2)
-        .disabled(self.playerService.currentTrack == nil)
-        .accessibilityIdentifier(AccessibilityID.MiniPlayer.likeButton)
-        .accessibilityLabel(label)
-        .accessibilityValue(isLiked ? String(localized: "Liked") : String(localized: "Not liked"))
-        .help(label)
-    }
-
-    private var moreMenu: some View {
-        Menu {
-            Button {
-                self.playerService.toggleLibraryStatus()
-            } label: {
-                Label(
-                    self.playerService.currentTrackInLibrary ? "Remove from Library" : "Add to Library",
-                    systemImage: self.playerService.currentTrackInLibrary ? "minus.circle" : "plus.circle"
-                )
-            }
-            .disabled(self.playerService.currentTrack == nil)
-
-            Button {
-                self.playerService.dislikeCurrentTrack()
-            } label: {
-                Label(
-                    self.playerService.currentTrackLikeStatus == .dislike ? "Remove Dislike" : "Dislike",
-                    systemImage: self.playerService.currentTrackLikeStatus == .dislike ? "hand.thumbsdown.fill" : "hand.thumbsdown"
-                )
-            }
-            .disabled(self.playerService.currentTrack == nil)
-        } label: {
-            MiniPlayerGlassIconLabel(systemName: "ellipsis", isActive: false, size: 23, fontSize: 12)
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .compatGlass(interactive: true, in: .circle)
-        .shadow(color: .black.opacity(0.46), radius: 7, y: 2)
-        .accessibilityLabel(String(localized: "More"))
-    }
-
-    private func artwork(size: CGFloat, cornerRadius: CGFloat) -> some View {
-        Group {
-            if let track = self.playerService.currentTrack {
-                SongThumbnailView(song: track, size: size, cornerRadius: cornerRadius)
-            } else {
-                RoundedRectangle(cornerRadius: cornerRadius)
-                    .fill(.white.opacity(0.88))
-                    .overlay {
-                        Image(systemName: "music.note")
-                            .font(.system(size: size * 0.42, weight: .semibold))
-                            .foregroundStyle(.black.opacity(0.32))
-                    }
-                    .frame(width: size, height: size)
-            }
-        }
-        .shadow(color: .black.opacity(0.20), radius: 10, y: 4)
-    }
-
-    private var fullFrameArtwork: some View {
-        Group {
-            if let track = self.playerService.currentTrack {
-                SongThumbnailView(song: track, size: 320, cornerRadius: 0)
-                    .scaleEffect(1.04)
-            } else {
-                Rectangle()
-                    .fill(.white.opacity(0.88))
-                    .overlay {
-                        Image(systemName: "music.note")
-                            .font(.system(size: 96, weight: .semibold))
-                            .foregroundStyle(.black.opacity(0.32))
-                    }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
-    }
-
-    private var squareArtworkTopBackdrop: some View {
-        VStack {
-            LinearGradient(
-                colors: [
-                    .black.opacity(0.58),
-                    .black.opacity(0.34),
-                    .clear,
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(height: 104)
-
-            Spacer()
-        }
-        .allowsHitTesting(false)
-    }
-
-    private var squareArtworkControlBackdrop: some View {
-        VStack {
-            Spacer()
-            ZStack {
-                Color.clear
-                    .compatGlass(in: Rectangle())
-                    .blur(radius: 22)
-                    .opacity(0.66)
-
-                LinearGradient(
-                    colors: [
-                        .clear,
-                        .black.opacity(0.40),
-                        .black.opacity(0.86),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
-            .frame(height: 170)
-            .mask {
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: .black.opacity(0.65), location: 0.26),
-                        .init(color: .black, location: 1),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
-        }
-        .allowsHitTesting(false)
-    }
-
-    private var titleText: some View {
-        Text(self.playerService.currentTrack?.title ?? String(localized: "Not Playing"))
-            .lineLimit(1)
-            .foregroundStyle(.white.opacity(0.96))
-            .shadow(color: .black.opacity(0.62), radius: 2, y: 1)
-            .accessibilityIdentifier(AccessibilityID.MiniPlayer.trackTitle)
-    }
-
-    private var artistText: some View {
-        Text(self.playerService.currentTrack?.artistsDisplay.isEmpty == false ? self.playerService.currentTrack?.artistsDisplay ?? "" : String(localized: "Kaset++"))
-            .lineLimit(1)
-            .foregroundStyle(.white.opacity(0.78))
-            .shadow(color: .black.opacity(0.58), radius: 2, y: 1)
-            .accessibilityIdentifier(AccessibilityID.MiniPlayer.trackArtist)
-    }
-
-    private var seekSection: some View {
-        MiniPlayerSeekSection()
-    }
-
-    private func transportControls(playSize: CGFloat, sideSize: CGFloat, spacing: CGFloat) -> some View {
-        HStack(spacing: spacing) {
-            self.transportButton(
-                systemName: "shuffle",
-                size: sideSize,
-                active: self.playerService.shuffleEnabled,
-                accessibilityID: AccessibilityID.MiniPlayer.shuffleButton,
-                label: String(localized: "Shuffle")
-            ) {
-                self.playerService.toggleShuffle()
-            }
-
-            self.transportButton(
-                systemName: "backward.fill",
-                size: sideSize + 2,
-                accessibilityID: AccessibilityID.MiniPlayer.previousButton,
-                label: String(localized: "Previous track")
-            ) {
-                Task { await self.playerService.previous() }
-            }
-            .disabled(self.playerService.currentEpisode != nil)
-
-            self.transportButton(
-                systemName: self.playerService.isPlaying ? "pause.fill" : "play.fill",
-                size: playSize,
-                accessibilityID: AccessibilityID.MiniPlayer.playPauseButton,
-                label: self.playerService.isPlaying ? String(localized: "Pause") : String(localized: "Play")
-            ) {
-                Task { await self.playerService.playPause() }
-            }
-
-            self.transportButton(
-                systemName: "forward.fill",
-                size: sideSize + 2,
-                accessibilityID: AccessibilityID.MiniPlayer.nextButton,
-                label: String(localized: "Next track")
-            ) {
-                Task { await self.playerService.next() }
-            }
-            .disabled(self.playerService.currentEpisode != nil)
-
-            self.transportButton(
-                systemName: PlayerBarVolumeControl.repeatIcon(for: self.playerService.repeatMode),
-                size: sideSize,
-                active: self.playerService.repeatMode != .off,
-                accessibilityID: AccessibilityID.MiniPlayer.repeatButton,
-                label: String(localized: "Repeat")
-            ) {
-                self.playerService.cycleRepeatMode()
-            }
+    private func revealVideoControlsAndScheduleHide() {
+        self.areVideoControlsVisible = true
+        self.videoControlsHideTask?.cancel()
+        self.videoControlsHideTask = Task { @MainActor in
+            try? await Task.sleep(for: Self.Layout.videoOverlayAutoHideDelay)
+            guard !Task.isCancelled else { return }
+            self.areVideoControlsVisible = false
         }
     }
 
-    private func transportButton(
-        systemName: String,
-        size: CGFloat,
-        active: Bool = false,
-        accessibilityID: String,
-        label: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: size, weight: .bold))
-                .foregroundStyle(active ? SettingsManager.shared.accentColor : .white.opacity(0.90))
-                .frame(width: max(21, size + 7), height: max(21, size + 7))
-                .shadow(color: .black.opacity(0.62), radius: 2, y: 1)
+    private func prefetchLyricsIfNeeded() async {
+        guard let track = self.playerService.currentTrack else {
+            self.lastPrefetchedLyricsVideoId = nil
+            return
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(accessibilityID)
-        .accessibilityLabel(label)
-    }
+        guard self.lastPrefetchedLyricsVideoId != track.videoId else { return }
+        self.lastPrefetchedLyricsVideoId = track.videoId
 
-    private var queuePane: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 8) {
-                if self.playerService.queue.isEmpty {
-                    ContentUnavailableView(
-                        String(localized: "No Queue"),
-                        systemImage: "list.bullet",
-                        description: Text(String(localized: "Songs you play next will appear here."))
-                    )
-                    .foregroundStyle(.white.opacity(0.76))
-                    .frame(maxWidth: .infinity, minHeight: 210)
-                } else {
-                    ForEach(Array(self.playerService.queueEntries.enumerated()), id: \.element.id) { index, entry in
-                        let song = entry.song
-                        HStack(spacing: 7) {
-                            SongThumbnailView(song: song, size: 21, cornerRadius: 4)
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 4) {
-                                    PlayerBarMarqueeText(
-                                        text: song.title,
-                                        font: .system(size: 9, weight: index == self.playerService.activePlaybackQueueIndex ? .semibold : .regular),
-                                        color: .white.opacity(0.88),
-                                        height: 12,
-                                        reduceMotion: self.reduceMotion
-                                    )
-                                    .id("\(song.videoId)-\(index == self.playerService.activePlaybackQueueIndex)")
-
-                                    if entry.source == .suggested {
-                                        Image(systemName: "sparkles")
-                                            .font(.system(size: 8, weight: .semibold))
-                                            .foregroundStyle(SettingsManager.shared.accentColor)
-                                            .accessibilityLabel(Text(String(localized: "Suggested")))
-                                    }
-                                }
-                                Text(song.artistsDisplay)
-                                    .font(.system(size: 8))
-                                    .foregroundStyle(.white.opacity(0.58))
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                        }
-                        .foregroundStyle(.white.opacity(0.88))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(index == self.playerService.activePlaybackQueueIndex ? Color.white.opacity(0.12) : Color.clear, in: .rect(cornerRadius: 10))
-                    }
-                }
-            }
-            .padding(8)
+        // When the Lyrics pane is already mounted, LyricsView/SimpleLyricsView owns loading.
+        if self.playerService.miniPlayerPanel == .lyrics, self.detailPane == .lyrics {
+            return
         }
-        .background(.white.opacity(0.07), in: .rect(cornerRadius: 12))
-    }
 
-    private var showsCommandPill: Bool {
-        self.isHovering || self.playerService.miniPlayerPanel == .expanded
+        await MiniPlayerLyricsPrefetcher.prefetchIfNeeded(
+            track: track,
+            client: self.client,
+            playerService: self.playerService,
+            syncedLyricsService: self.syncedLyricsService,
+            downloadManager: self.downloadManager
+        )
     }
 
     private var panelToggleIcon: String {

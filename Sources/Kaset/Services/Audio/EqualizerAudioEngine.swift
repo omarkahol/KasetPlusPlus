@@ -208,6 +208,7 @@ final class EqualizerAudioEngine: EqualizerAudioEngineProtocol {
         self.tapHelper.stop()
         self.renderFormat = nil
         self.isRunning = false
+        AudioSpectrumService.resetLiveAudio()
         // Reset so a stop/start cycle (e.g., after permission revoke) starts
         // the silence verifier with a clean slate.
         self.observedAudioLock.withLock { $0 = false }
@@ -391,6 +392,8 @@ final class EqualizerAudioEngine: EqualizerAudioEngineProtocol {
             }
             self.envStereo = env
             self.limiterGainStereo = gR
+            let sampleRate = Float(self.renderFormat?.mSampleRate ?? Self.fallbackSampleRate)
+            AudioSpectrumService.submitAudioSamples(left: leftPtr, right: rightPtr, frameCount: frames, sampleRate: sampleRate)
         } else if channelCount == 1 {
             guard let ptr = mutableOutput[0].mData?
                 .bindMemory(to: Float.self, capacity: frames),
@@ -413,6 +416,8 @@ final class EqualizerAudioEngine: EqualizerAudioEngineProtocol {
             }
             self.envMono = env
             self.limiterGainMono = gm
+            let sampleRate = Float(self.renderFormat?.mSampleRate ?? Self.fallbackSampleRate)
+            AudioSpectrumService.submitAudioSamples(left: ptr, right: nil, frameCount: frames, sampleRate: sampleRate)
         }
 
         self.wetMix = mix

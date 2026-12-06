@@ -7,19 +7,21 @@ private struct CachedAsyncImageRequest: Equatable {
     let targetSize: CGSize
 }
 
-// MARK: - CachedAsyncImageMemoryCache
+// MARK: - CachedAsyncImageCache
 
 /// Main-actor fast-path memory cache so reused/newly-mounted views with
 /// already-decoded images resolve synchronously without a 1-frame
 /// placeholder flash or actor hop.
 @MainActor
-private enum CachedAsyncImageMemoryCache {
+enum CachedAsyncImageCache {
     static let cache: NSCache<NSString, NSImage> = {
         let cache = NSCache<NSString, NSImage>()
         cache.countLimit = 200
         cache.totalCostLimit = 50 * 1024 * 1024
         return cache
     }()
+
+    static var keysByURL: [URL: Set<NSString>] = [:]
 
     static func key(for url: URL, targetSize: CGSize) -> NSString {
         "\(url.absoluteString)@\(Int(targetSize.width))x\(Int(targetSize.height))" as NSString
@@ -32,7 +34,16 @@ private enum CachedAsyncImageMemoryCache {
 
     static func store(_ image: NSImage, for url: URL, targetSize: CGSize) {
         let cost = Int(image.size.width * image.size.height * 4)
-        Self.cache.setObject(image, forKey: Self.key(for: url, targetSize: targetSize), cost: cost)
+        let key = Self.key(for: url, targetSize: targetSize)
+        Self.cache.setObject(image, forKey: key, cost: cost)
+        Self.keysByURL[url, default: []].insert(key)
+    }
+
+    static func invalidate(for url: URL) {
+        guard let keys = keysByURL.removeValue(forKey: url) else { return }
+        for key in keys {
+            Self.cache.removeObject(forKey: key)
+        }
     }
 }
 
@@ -67,7 +78,7 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
         self.onFailure = onFailure
         self.content = content
         self.placeholder = placeholder
-        let cached = CachedAsyncImageMemoryCache.image(for: url, targetSize: targetSize)
+        let cached = CachedAsyncImageCache.image(for: url, targetSize: targetSize)
         self._image = State(initialValue: cached)
         self._isLoaded = State(initialValue: cached != nil)
     }
@@ -92,7 +103,7 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
             }
         }
         .onChange(of: self.request) { _, newRequest in
-            if let cached = CachedAsyncImageMemoryCache.image(for: newRequest.url, targetSize: newRequest.targetSize) {
+            if let cached = CachedAsyncImageCache.image(for: newRequest.url, targetSize: newRequest.targetSize) {
                 self.image = cached
                 self.isLoaded = true
             } else {
@@ -105,7 +116,7 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
         .task(id: self.request) {
             let request = self.request
             guard let url = request.url else { return }
-            if let cached = CachedAsyncImageMemoryCache.image(for: url, targetSize: request.targetSize) {
+            if let cached = CachedAsyncImageCache.image(for: url, targetSize: request.targetSize) {
                 self.image = cached
                 self.isLoaded = true
                 return
@@ -120,7 +131,7 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
                 return
             }
 
-            CachedAsyncImageMemoryCache.store(loadedImage, for: url, targetSize: request.targetSize)
+            CachedAsyncImageCache.store(loadedImage, for: url, targetSize: request.targetSize)
             self.image = loadedImage
             self.isLoaded = true
         }

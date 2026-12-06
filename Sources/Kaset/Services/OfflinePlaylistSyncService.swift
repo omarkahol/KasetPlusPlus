@@ -24,6 +24,12 @@ protocol OfflinePlaylistDownloadManaging: AnyObject {
     func isDownloaded(videoId: String) -> Bool
     func download(song: Song, mediaType: MediaType, playlistId: String?, playlistTitle: String?)
     func removeDownload(videoId: String)
+    @discardableResult
+    func addPlaylistMembership(videoId: String, playlistId: String, playlistTitle: String) -> Bool
+    func removePlaylistMembership(videoId: String, playlistId: String)
+    func backfillMetadataIfNeeded(for song: Song)
+    @discardableResult
+    func cachePlaylistArtwork(playlistId: String, thumbnailURL: URL?, forceRefresh: Bool) async -> String?
 }
 
 // MARK: - DownloadManager + OfflinePlaylistDownloadManaging
@@ -73,17 +79,34 @@ final class OfflinePlaylistSyncService {
 
     /// Returns true if the given playlist is marked "Keep Downloaded".
     func isPlaylistKeptDownloaded(_ playlistId: String) -> Bool {
-        self.syncedPlaylists.contains { $0.playlistId == playlistId }
+        let canonicalId = DownloadedSong.canonicalPlaylistId(playlistId)
+        return self.syncedPlaylists.contains {
+            DownloadedSong.canonicalPlaylistId($0.playlistId) == canonicalId
+        }
     }
 
     /// Enables "Keep Downloaded" for a playlist and immediately syncs its current tracks if online.
-    func enableKeepDownloaded(playlistId: String, title: String, songs: [Song]) {
-        if let index = self.syncedPlaylists.firstIndex(where: { $0.playlistId == playlistId }) {
-            self.syncedPlaylists[index].title = title
+    func enableKeepDownloaded(
+        playlistId: String,
+        title: String,
+        thumbnailURL: URL? = nil,
+        songs: [Song]
+    ) {
+        let canonicalId = DownloadedSong.canonicalPlaylistId(playlistId)
+        if let index = self.syncedPlaylists.firstIndex(where: {
+            DownloadedSong.canonicalPlaylistId($0.playlistId) == canonicalId
+        }) {
+            let existing = self.syncedPlaylists[index]
+            self.syncedPlaylists[index] = SyncedOfflinePlaylist(
+                playlistId: canonicalId,
+                title: title,
+                lastSyncedAt: existing.lastSyncedAt,
+                trackCount: existing.trackCount
+            )
         } else {
             self.syncedPlaylists.append(
                 SyncedOfflinePlaylist(
-                    playlistId: playlistId,
+                    playlistId: canonicalId,
                     title: title,
                     lastSyncedAt: nil,
                     trackCount: songs.count
@@ -91,18 +114,35 @@ final class OfflinePlaylistSyncService {
             )
         }
         self.save()
-        self.syncPlaylist(playlistId: playlistId, title: title, currentSongs: songs)
+        self.syncPlaylist(
+            playlistId: canonicalId,
+            title: title,
+            thumbnailURL: thumbnailURL,
+            currentSongs: songs
+        )
     }
 
     /// Disables "Keep Downloaded" for a playlist, optionally removing its downloaded tracks.
     func disableKeepDownloaded(playlistId: String, removeDownloads: Bool = false) {
-        self.syncedPlaylists.removeAll { $0.playlistId == playlistId }
+        let canonicalId = DownloadedSong.canonicalPlaylistId(playlistId)
+        self.syncedPlaylists.removeAll {
+            DownloadedSong.canonicalPlaylistId($0.playlistId) == canonicalId
+        }
         self.save()
 
         if removeDownloads {
-            let matchingSongs = self.downloadManager.downloadedSongs.filter { $0.playlistId == playlistId }
+            let matchingSongs = self.downloadManager.downloadedSongs.filter {
+                $0.belongsToPlaylist(id: canonicalId)
+            }
             for song in matchingSongs {
-                self.downloadManager.removeDownload(videoId: song.videoId)
+                let remainingOtherPlaylists = song.playlists.contains {
+                    DownloadedSong.canonicalPlaylistId($0.id) != canonicalId
+                }
+                if remainingOtherPlaylists {
+                    self.downloadManager.removePlaylistMembership(videoId: song.videoId, playlistId: canonicalId)
+                } else {
+                    self.downloadManager.removeDownload(videoId: song.videoId)
+                }
             }
         }
     }
@@ -123,45 +163,74 @@ final class OfflinePlaylistSyncService {
     func syncPlaylist(
         playlistId: String,
         title: String,
+        thumbnailURL: URL? = nil,
         currentSongs: [Song],
         allowEmptyPrune: Bool = false
     ) -> (added: Int, pruned: Int) {
-        guard self.isOnline(), self.isPlaylistKeptDownloaded(playlistId) else {
+        let canonicalId = DownloadedSong.canonicalPlaylistId(playlistId)
+        guard self.isOnline(), self.isPlaylistKeptDownloaded(canonicalId) else {
             return (0, 0)
         }
 
         let currentVideoIds = Set(currentSongs.map(\.videoId))
         var addedCount = 0
 
-        for song in currentSongs where !self.downloadManager.isDownloaded(videoId: song.videoId) {
-            self.downloadManager.download(
-                song: song,
-                mediaType: .audio,
-                playlistId: playlistId,
-                playlistTitle: title
-            )
-            addedCount += 1
+        for song in currentSongs {
+            if self.downloadManager.isDownloaded(videoId: song.videoId) {
+                self.downloadManager.addPlaylistMembership(
+                    videoId: song.videoId,
+                    playlistId: canonicalId,
+                    playlistTitle: title
+                )
+                self.downloadManager.backfillMetadataIfNeeded(for: song)
+            } else {
+                self.downloadManager.download(
+                    song: song,
+                    mediaType: .audio,
+                    playlistId: canonicalId,
+                    playlistTitle: title
+                )
+                addedCount += 1
+            }
         }
 
         var prunedCount = 0
         if !currentSongs.isEmpty || allowEmptyPrune {
             let staleSongs = self.downloadManager.downloadedSongs.filter {
-                $0.playlistId == playlistId && !currentVideoIds.contains($0.videoId)
+                $0.belongsToPlaylist(id: canonicalId) && !currentVideoIds.contains($0.videoId)
             }
             for stale in staleSongs {
-                self.downloadManager.removeDownload(videoId: stale.videoId)
+                let hasOtherPlaylists = stale.playlists.contains {
+                    DownloadedSong.canonicalPlaylistId($0.id) != canonicalId
+                }
+                if hasOtherPlaylists {
+                    self.downloadManager.removePlaylistMembership(videoId: stale.videoId, playlistId: canonicalId)
+                } else {
+                    self.downloadManager.removeDownload(videoId: stale.videoId)
+                }
                 prunedCount += 1
             }
         }
 
-        if let index = self.syncedPlaylists.firstIndex(where: { $0.playlistId == playlistId }) {
+        if let index = self.syncedPlaylists.firstIndex(where: {
+            DownloadedSong.canonicalPlaylistId($0.playlistId) == canonicalId
+        }) {
             self.syncedPlaylists[index].title = title
             self.syncedPlaylists[index].lastSyncedAt = self.now()
             self.syncedPlaylists[index].trackCount = currentSongs.count
             self.save()
         }
 
-        self.logger.info("Synced offline playlist \(playlistId): added=\(addedCount), pruned=\(prunedCount)")
+        self.logger.info("Synced offline playlist \(canonicalId): added=\(addedCount), pruned=\(prunedCount)")
+        if let thumbnailURL {
+            Task { @MainActor [weak self] in
+                _ = await self?.downloadManager.cachePlaylistArtwork(
+                    playlistId: canonicalId,
+                    thumbnailURL: thumbnailURL,
+                    forceRefresh: true
+                )
+            }
+        }
         return (addedCount, prunedCount)
     }
 
@@ -197,7 +266,42 @@ final class OfflinePlaylistSyncService {
         guard FileManager.default.fileExists(atPath: self.storageURL.path) else { return }
         do {
             let data = try Data(contentsOf: self.storageURL)
-            self.syncedPlaylists = try JSONDecoder().decode([SyncedOfflinePlaylist].self, from: data)
+            let decoded = try JSONDecoder().decode([SyncedOfflinePlaylist].self, from: data)
+            var deduped: [SyncedOfflinePlaylist] = []
+            var didMutate = false
+            for entry in decoded {
+                let canonicalId = DownloadedSong.canonicalPlaylistId(entry.playlistId)
+                if canonicalId != entry.playlistId {
+                    didMutate = true
+                }
+                if let idx = deduped.firstIndex(where: { $0.playlistId == canonicalId }) {
+                    didMutate = true
+                    let existing = deduped[idx]
+                    let newerDate: Date? = switch (existing.lastSyncedAt, entry.lastSyncedAt) {
+                    case let (lhs?, rhs?): max(lhs, rhs)
+                    case let (lhs?, nil): lhs
+                    case let (nil, rhs?): rhs
+                    case (nil, nil): nil
+                    }
+                    deduped[idx] = SyncedOfflinePlaylist(
+                        playlistId: canonicalId,
+                        title: entry.title.isEmpty ? existing.title : entry.title,
+                        lastSyncedAt: newerDate,
+                        trackCount: max(existing.trackCount, entry.trackCount)
+                    )
+                } else {
+                    deduped.append(SyncedOfflinePlaylist(
+                        playlistId: canonicalId,
+                        title: entry.title,
+                        lastSyncedAt: entry.lastSyncedAt,
+                        trackCount: entry.trackCount
+                    ))
+                }
+            }
+            self.syncedPlaylists = deduped
+            if didMutate {
+                self.save()
+            }
         } catch {
             self.logger.error("Failed to load offline synced playlists: \(error.localizedDescription)")
             self.syncedPlaylists = []

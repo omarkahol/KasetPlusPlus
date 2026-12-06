@@ -19,6 +19,7 @@ actor ImageCache {
     private static let defaultDiskEvictionWriteThreshold = 32
 
     private let memoryCache = NSCache<NSString, NSImage>()
+    private var memoryKeysByURL: [URL: Set<NSString>] = [:]
     /// Keyed by URL + target size (the memory-cache key), so an in-flight
     /// 320×180 fetch is not awaited by a 1280×720 request and handed back the
     /// small downsampled image.
@@ -117,7 +118,7 @@ actor ImageCache {
                 self.loadFromDisk(url: url, targetSize: targetSize)
             }).value {
                 let cost = Self.pixelByteCost(for: diskImage)
-                self.memoryCache.setObject(diskImage, forKey: memoryKey, cost: cost)
+                self.storeInMemoryCache(diskImage, for: url, memoryKey: memoryKey, cost: cost)
                 return diskImage
             }
 
@@ -126,7 +127,7 @@ actor ImageCache {
                   let image = Self.createImage(from: data, targetSize: targetSize)
             else { return nil }
             let cost = targetSize != nil ? Int(image.size.width * image.size.height * 4) : data.count
-            self.memoryCache.setObject(image, forKey: memoryKey, cost: cost)
+            self.storeInMemoryCache(image, for: url, memoryKey: memoryKey, cost: cost)
             return image
         }
 
@@ -259,9 +260,26 @@ actor ImageCache {
         return NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
     }
 
+    private func storeInMemoryCache(_ image: NSImage, for url: URL, memoryKey: NSString, cost: Int) {
+        self.memoryCache.setObject(image, forKey: memoryKey, cost: cost)
+        self.memoryKeysByURL[url, default: []].insert(memoryKey)
+    }
+
+    /// Removes cached in-memory decodes for a specific URL (e.g., when a local file is overwritten).
+    func removeMemoryCache(for url: URL) {
+        if let keys = self.memoryKeysByURL.removeValue(forKey: url) {
+            for key in keys {
+                self.memoryCache.removeObject(forKey: key)
+                self.inFlight.removeValue(forKey: key)
+            }
+        }
+        self.rawDataInFlight.removeValue(forKey: self.cacheKey(for: url))
+    }
+
     /// Clears the memory cache.
     func clearMemoryCache() {
         self.memoryCache.removeAllObjects()
+        self.memoryKeysByURL.removeAll()
         self.inFlight.removeAll()
         self.rawDataInFlight.removeAll()
     }
@@ -318,7 +336,7 @@ actor ImageCache {
     /// the `ImageCache` actor (every visible card used to queue its decode
     /// behind the others). Touches only immutable state (`diskCacheURL`).
     nonisolated private func loadFromDisk(url: URL, targetSize: CGSize? = nil) -> NSImage? {
-        let path = self.diskCachePath(for: url)
+        let path = url.isFileURL ? url : self.diskCachePath(for: url)
         guard let data = try? Data(contentsOf: path) else {
             return nil
         }
