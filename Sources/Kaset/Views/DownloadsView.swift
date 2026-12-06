@@ -14,15 +14,35 @@ struct DownloadedPlaylistGroup: Identifiable, Hashable {
     let id: String
     let playlistId: String?
     let title: String
+    let artworkPath: String?
     let songs: [DownloadedSong]
     let isOtherGroup: Bool
+
+    init(
+        id: String,
+        playlistId: String?,
+        title: String,
+        artworkPath: String? = nil,
+        songs: [DownloadedSong],
+        isOtherGroup: Bool
+    ) {
+        self.id = id
+        self.playlistId = playlistId
+        self.title = title
+        self.artworkPath = artworkPath
+        self.songs = songs
+        self.isOtherGroup = isOtherGroup
+    }
 
     var totalDuration: TimeInterval {
         self.songs.compactMap(\.duration).reduce(0, +)
     }
 
     var primaryArtworkPath: String? {
-        self.songs.compactMap(\.artworkPath).first
+        if let artworkPath, !artworkPath.isEmpty {
+            return artworkPath
+        }
+        return self.songs.compactMap(\.artworkPath).first
     }
 }
 
@@ -609,39 +629,62 @@ struct DownloadsView: View {
 private extension DownloadsView {
     struct PlaylistGroupAccumulator {
         let playlistId: String?
-        let title: String
+        var title: String
+        var artworkPath: String?
         var songs: [DownloadedSong]
     }
 
     var playlistGroups: [DownloadedPlaylistGroup] {
         var groupedById: [String: PlaylistGroupAccumulator] = [:]
         var otherSongs: [DownloadedSong] = []
+        let fallbackTitle = String(localized: "Downloaded Playlist")
 
         for song in self.filteredSongs {
             if !song.playlists.isEmpty {
                 for ref in song.playlists {
+                    let canonicalId = DownloadedSong.canonicalPlaylistId(ref.id)
                     let trimmed = ref.title.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let displayTitle = trimmed.isEmpty ? String(localized: "Downloaded Playlist") : trimmed
-                    var existing = groupedById[ref.id] ?? PlaylistGroupAccumulator(
-                        playlistId: ref.id,
+                    let isPlaceholderTitle = trimmed.isEmpty || trimmed == "Unknown Playlist"
+                    let displayTitle = isPlaceholderTitle ? fallbackTitle : trimmed
+                    let resolvedArtwork = (ref.artworkPath?.isEmpty == false)
+                        ? ref.artworkPath
+                        : self.downloadManager.existingPlaylistArtworkPath(for: canonicalId)
+
+                    var existing = groupedById[canonicalId] ?? PlaylistGroupAccumulator(
+                        playlistId: canonicalId,
                         title: displayTitle,
+                        artworkPath: resolvedArtwork,
                         songs: []
                     )
+                    if !isPlaceholderTitle,
+                       existing.title == fallbackTitle || existing.title == "Unknown Playlist" || existing.title.isEmpty
+                    {
+                        existing.title = displayTitle
+                    }
+                    if existing.artworkPath == nil, let resolvedArtwork {
+                        existing.artworkPath = resolvedArtwork
+                    }
                     if !existing.songs.contains(where: { $0.id == song.id }) {
                         existing.songs.append(song)
                     }
-                    groupedById[ref.id] = existing
+                    groupedById[canonicalId] = existing
                 }
             } else if let playlistId = song.playlistId, !playlistId.isEmpty {
+                let canonicalId = DownloadedSong.canonicalPlaylistId(playlistId)
                 let title = song.playlistTitle?.trimmingCharacters(in: .whitespacesAndNewlines)
-                let displayTitle = (title?.isEmpty == false ? title : nil) ?? String(localized: "Downloaded Playlist")
-                var existing = groupedById[playlistId] ?? PlaylistGroupAccumulator(
-                    playlistId: playlistId,
+                let displayTitle = (title?.isEmpty == false ? title : nil) ?? fallbackTitle
+                let resolvedArtwork = self.downloadManager.existingPlaylistArtworkPath(for: canonicalId)
+                var existing = groupedById[canonicalId] ?? PlaylistGroupAccumulator(
+                    playlistId: canonicalId,
                     title: displayTitle,
+                    artworkPath: resolvedArtwork,
                     songs: []
                 )
+                if existing.artworkPath == nil, let resolvedArtwork {
+                    existing.artworkPath = resolvedArtwork
+                }
                 existing.songs.append(song)
-                groupedById[playlistId] = existing
+                groupedById[canonicalId] = existing
             } else if let playlistTitle = song.playlistTitle?.trimmingCharacters(in: .whitespacesAndNewlines),
                       !playlistTitle.isEmpty
             {
@@ -649,6 +692,7 @@ private extension DownloadsView {
                 var existing = groupedById[key] ?? PlaylistGroupAccumulator(
                     playlistId: nil,
                     title: playlistTitle,
+                    artworkPath: nil,
                     songs: []
                 )
                 existing.songs.append(song)
@@ -663,6 +707,7 @@ private extension DownloadsView {
                 id: key,
                 playlistId: value.playlistId,
                 title: value.title,
+                artworkPath: value.artworkPath,
                 songs: value.songs,
                 isOtherGroup: false
             )
@@ -755,6 +800,17 @@ private extension DownloadsView {
             }
             if let playlistId = group.playlistId {
                 Divider()
+                if let client = self.playerService.ytMusicClient,
+                   NetworkMonitor.shared.isConnected,
+                   !SettingsManager.shared.isOfflineModeEnabled
+                {
+                    Button(String(localized: "Sync")) {
+                        Task {
+                            await self.downloadManager.syncPlaylist(id: playlistId, using: client)
+                        }
+                    }
+                    .disabled(self.downloadManager.isSyncingPlaylists)
+                }
                 if isKeptDownloaded {
                     Button(String(localized: "Stop Auto-Syncing Playlist")) {
                         self.playlistSyncService.disableKeepDownloaded(playlistId: playlistId, removeDownloads: false)

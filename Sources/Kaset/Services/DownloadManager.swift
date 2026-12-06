@@ -51,6 +51,9 @@ final class DownloadManager {
     /// Whether a playlist-membership sync pass is currently running.
     var isSyncingPlaylists = false
 
+    /// Incremented whenever a playlist cover file on disk is updated, so SwiftUI image views reload it.
+    var playlistArtworkRevisions: [String: Int] = [:]
+
     // MARK: - DownloadItem
 
     /// Represents an item in the download queue.
@@ -150,13 +153,25 @@ final class DownloadManager {
     @ObservationIgnored private var downloadQueue: [DownloadItem] = []
     @ObservationIgnored private var activeProcesses: [String: Process] = [:]
     @ObservationIgnored private var canceledVideoIds: Set<String> = []
+    @ObservationIgnored private let customDownloadsDirectory: URL?
+    @ObservationIgnored private let imageFetcher: @Sendable (URL) async throws -> Data
     @ObservationIgnored let logger = DiagnosticsLogger.download
 
-    private init() {
+    init(
+        downloadsDirectory: URL? = nil,
+        imageFetcher: (@Sendable (URL) async throws -> Data)? = nil
+    ) {
+        self.customDownloadsDirectory = downloadsDirectory
+        self.imageFetcher = imageFetcher ?? { url in
+            let (data, _) = try await URLSession.shared.data(from: url)
+            return data
+        }
         self.loadIndex()
-        self.cleanupLegacyVideosDirectory()
-        _ = Self.cleanupOrphanedPartialFiles(in: [self.musicDirectory, self.videosDirectory])
-        SpotlightIndexService.shared.reindexAll(self.downloadedSongs, baseDirectory: self.downloadsDirectory)
+        if downloadsDirectory == nil {
+            self.cleanupLegacyVideosDirectory()
+            _ = Self.cleanupOrphanedPartialFiles(in: [self.musicDirectory, self.videosDirectory])
+            SpotlightIndexService.shared.reindexAll(self.downloadedSongs, baseDirectory: self.downloadsDirectory)
+        }
     }
 
     /// Removes orphaned `.part`, `.ytdl`, and `.temp` partial-download files left behind by interrupted runs.
@@ -188,9 +203,9 @@ final class DownloadManager {
 
     // MARK: - Directories
 
-    /// Base download directory configured in settings.
+    /// Base download directory configured in settings (or overridden in tests).
     var downloadsDirectory: URL {
-        let dir = SettingsManager.shared.resolvedDownloadDirectory
+        let dir = self.customDownloadsDirectory ?? SettingsManager.shared.resolvedDownloadDirectory
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
@@ -225,6 +240,13 @@ final class DownloadManager {
     /// Subdirectory for cached track artwork.
     var artworksDirectory: URL {
         let dir = self.downloadsDirectory.appendingPathComponent("Artworks", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    /// Subdirectory for cached playlist cover artwork.
+    var playlistArtworksDirectory: URL {
+        let dir = self.downloadsDirectory.appendingPathComponent("PlaylistArtworks", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
@@ -365,13 +387,23 @@ final class DownloadManager {
 
     /// Enqueues all tracks in a playlist for offline download, tagging each with the playlist's metadata.
     /// Already-downloaded tracks missing this playlist membership are updated in place.
-    func downloadPlaylist(id playlistId: String, title: String, songs: [Song]) {
+    func downloadPlaylist(
+        id playlistId: String,
+        title: String,
+        thumbnailURL: URL? = nil,
+        songs: [Song]
+    ) {
+        let existingCover = self.existingPlaylistArtworkPath(for: playlistId)
         var didUpdateMetadata = false
         for song in songs {
             if let existingIndex = self.downloadedSongs.firstIndex(where: { $0.videoId == song.videoId }),
                self.isDownloaded(videoId: song.videoId)
             {
-                if self.downloadedSongs[existingIndex].addPlaylistMembership(id: playlistId, title: title) {
+                if self.downloadedSongs[existingIndex].addPlaylistMembership(
+                    id: playlistId,
+                    title: title,
+                    artworkPath: existingCover
+                ) {
                     didUpdateMetadata = true
                 }
                 continue
@@ -380,6 +412,15 @@ final class DownloadManager {
         }
         if didUpdateMetadata {
             self.saveIndex()
+        }
+        if let thumbnailURL {
+            Task { @MainActor [weak self] in
+                _ = await self?.cachePlaylistArtwork(
+                    playlistId: playlistId,
+                    thumbnailURL: thumbnailURL,
+                    forceRefresh: false
+                )
+            }
         }
     }
 
@@ -446,8 +487,10 @@ final class DownloadManager {
         songs: [Song],
         mediaType: MediaType = .audio,
         playlistId: String? = nil,
-        playlistTitle: String? = nil
+        playlistTitle: String? = nil,
+        playlistThumbnailURL: URL? = nil
     ) {
+        let existingCover = playlistId.flatMap { self.existingPlaylistArtworkPath(for: $0) }
         var didUpdateMetadata = false
         for song in songs {
             if let playlistId, !playlistId.isEmpty,
@@ -456,7 +499,8 @@ final class DownloadManager {
             {
                 if self.downloadedSongs[existingIndex].addPlaylistMembership(
                     id: playlistId,
-                    title: playlistTitle ?? ""
+                    title: playlistTitle ?? "",
+                    artworkPath: existingCover
                 ) {
                     didUpdateMetadata = true
                 }
@@ -482,6 +526,15 @@ final class DownloadManager {
         }
         if didUpdateMetadata {
             self.saveIndex()
+        }
+        if let playlistId, !playlistId.isEmpty, let playlistThumbnailURL {
+            Task { @MainActor [weak self] in
+                _ = await self?.cachePlaylistArtwork(
+                    playlistId: playlistId,
+                    thumbnailURL: playlistThumbnailURL,
+                    forceRefresh: false
+                )
+            }
         }
         self.processQueue()
     }
@@ -520,6 +573,7 @@ final class DownloadManager {
 
             self.downloadedSongs.remove(at: index)
             self.saveIndex()
+            self.pruneOrphanedPlaylistArtworks()
             SpotlightIndexService.shared.remove(videoId: videoId)
         }
 
@@ -543,6 +597,7 @@ final class DownloadManager {
         let legacyVideosDir = self.downloadsDirectory.appendingPathComponent("Videos", isDirectory: true)
         try? FileManager.default.removeItem(at: legacyVideosDir)
         try? FileManager.default.removeItem(at: self.artworksDirectory)
+        try? FileManager.default.removeItem(at: self.playlistArtworksDirectory)
         try? FileManager.default.removeItem(at: self.lyricsDirectory)
         try? FileManager.default.removeItem(at: self.indexFileURL)
 
@@ -660,6 +715,17 @@ final class DownloadManager {
                 []
             }
 
+            let existingPlaylistCover = item.playlistId.flatMap { self.existingPlaylistArtworkPath(for: $0) }
+            let playlistRefs: [DownloadedPlaylistRef]? = item.playlistId.flatMap { rawId in
+                let canonicalId = DownloadedSong.canonicalPlaylistId(rawId)
+                guard !canonicalId.isEmpty else { return nil }
+                return [DownloadedPlaylistRef(
+                    id: canonicalId,
+                    title: item.playlistTitle ?? "",
+                    artworkPath: existingPlaylistCover
+                )]
+            }
+
             let downloaded = DownloadedSong(
                 id: item.videoId,
                 videoId: item.videoId,
@@ -675,7 +741,8 @@ final class DownloadManager {
                 likeStatus: currentLikeStatus,
                 mediaType: item.mediaType,
                 playlistId: item.playlistId,
-                playlistTitle: item.playlistTitle
+                playlistTitle: item.playlistTitle,
+                playlists: playlistRefs
             )
 
             self.downloadedSongs.removeAll { $0.videoId == item.videoId }
@@ -698,7 +765,7 @@ final class DownloadManager {
 
     /// Fetches lyrics for a freshly downloaded track and stores them as a `.lrc` sidecar
     /// so they are available offline. Synced (LRCLIB) is preferred over plain (Lyrics.ovh).
-    private func prefetchLyricsSidecar(
+    func prefetchLyricsSidecar(
         videoId: String,
         title: String,
         artist: String,
@@ -727,8 +794,62 @@ final class DownloadManager {
         self.downloadedSongs[index] = updated
         self.saveIndex()
     }
+}
 
-    private func cacheArtwork(for song: Song) async -> String? {
+// MARK: - Artwork & Metadata Backfill
+
+extension DownloadManager {
+    /// Backfills missing artwork or lyrics sidecar for an already-downloaded song.
+    func backfillMetadataIfNeeded(for song: Song) {
+        guard let index = self.downloadedSongs.firstIndex(where: { $0.videoId == song.videoId }) else { return }
+        let existing = self.downloadedSongs[index]
+        let artworkMissing: Bool = if let artworkPath = existing.artworkPath {
+            !FileManager.default.fileExists(atPath: self.downloadsDirectory.appendingPathComponent(artworkPath).path)
+        } else {
+            true
+        }
+        let lyricsMissing = existing.mediaType == .audio && self.cachedLyrics(for: song.videoId) == nil
+        guard artworkMissing || lyricsMissing else { return }
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if artworkMissing, let relativePath = await self.cacheArtwork(for: song) {
+                if let idx = self.downloadedSongs.firstIndex(where: { $0.videoId == song.videoId }) {
+                    let current = self.downloadedSongs[idx]
+                    self.downloadedSongs[idx] = DownloadedSong(
+                        id: current.id,
+                        videoId: current.videoId,
+                        title: current.title,
+                        artists: current.artists,
+                        albumTitle: current.albumTitle,
+                        duration: current.duration,
+                        artworkPath: relativePath,
+                        localRelativePath: current.localRelativePath,
+                        fileSize: current.fileSize,
+                        downloadDate: current.downloadDate,
+                        audioFormat: current.audioFormat,
+                        likeStatus: current.likeStatus,
+                        mediaType: current.mediaType,
+                        playlistId: current.playlistId,
+                        playlistTitle: current.playlistTitle,
+                        playlists: current.playlists
+                    )
+                    self.saveIndex()
+                }
+            }
+            if lyricsMissing {
+                await self.prefetchLyricsSidecar(
+                    videoId: song.videoId,
+                    title: song.title,
+                    artist: song.artistsDisplay,
+                    album: song.album?.title,
+                    duration: song.duration
+                )
+            }
+        }
+    }
+
+    func cacheArtwork(for song: Song) async -> String? {
         await self.cacheArtwork(videoId: song.videoId, thumbnailURL: song.thumbnailURL)
     }
 
@@ -742,11 +863,96 @@ final class DownloadManager {
         }
 
         do {
-            let (data, _) = try await URLSession.shared.data(from: thumbnailURL)
+            let data = try await self.imageFetcher(thumbnailURL)
             try data.write(to: fileURL)
             return "Artworks/\(artworkFileName)"
         } catch {
             return nil
+        }
+    }
+}
+
+// MARK: - Playlist Cover Artwork
+
+extension DownloadManager {
+    /// Returns the relative path under `downloadsDirectory` for a playlist's local cover artwork.
+    static func playlistArtworkRelativePath(for playlistId: String) -> String? {
+        let canonicalId = DownloadedSong.canonicalPlaylistId(playlistId)
+        guard !canonicalId.isEmpty else { return nil }
+        let safeId = canonicalId.replacingOccurrences(of: "/", with: "_")
+        return "PlaylistArtworks/\(safeId).jpg"
+    }
+
+    /// Returns the relative path of an already-cached playlist cover thumbnail if it exists on disk.
+    func existingPlaylistArtworkPath(for playlistId: String) -> String? {
+        guard let relativePath = Self.playlistArtworkRelativePath(for: playlistId) else { return nil }
+        let fileURL = self.downloadsDirectory.appendingPathComponent(relativePath)
+        return FileManager.default.fileExists(atPath: fileURL.path) ? relativePath : nil
+    }
+
+    /// Downloads (or refreshes) a playlist's cover thumbnail locally, updates matching `DownloadedPlaylistRef`
+    /// entries, invalidates in-memory image caches, and returns the relative path on disk.
+    @discardableResult
+    func cachePlaylistArtwork(
+        playlistId: String,
+        thumbnailURL: URL?,
+        forceRefresh: Bool = false
+    ) async -> String? {
+        let canonicalId = DownloadedSong.canonicalPlaylistId(playlistId)
+        guard !canonicalId.isEmpty,
+              let relativePath = Self.playlistArtworkRelativePath(for: canonicalId)
+        else { return nil }
+
+        let fileURL = self.downloadsDirectory.appendingPathComponent(relativePath)
+        _ = self.playlistArtworksDirectory
+
+        if !forceRefresh, FileManager.default.fileExists(atPath: fileURL.path) {
+            self.attachPlaylistArtworkPath(relativePath, toPlaylistId: canonicalId)
+            return relativePath
+        }
+
+        guard let thumbnailURL else {
+            return self.existingPlaylistArtworkPath(for: canonicalId)
+        }
+
+        do {
+            let data = try await self.imageFetcher(thumbnailURL)
+            guard !data.isEmpty else {
+                return self.existingPlaylistArtworkPath(for: canonicalId)
+            }
+            try data.write(to: fileURL, options: .atomic)
+            await ImageCache.shared.removeMemoryCache(for: fileURL)
+            CachedAsyncImageCache.invalidate(for: fileURL)
+            self.playlistArtworkRevisions[canonicalId, default: 0] += 1
+            self.attachPlaylistArtworkPath(relativePath, toPlaylistId: canonicalId)
+            return relativePath
+        } catch {
+            self.logger.debug("Failed to cache playlist artwork for \(canonicalId): \(error.localizedDescription)")
+            return self.existingPlaylistArtworkPath(for: canonicalId)
+        }
+    }
+
+    /// Attaches a cached playlist artwork relative path to all downloaded songs belonging to `playlistId`.
+    private func attachPlaylistArtworkPath(_ relativePath: String, toPlaylistId playlistId: String) {
+        let canonicalId = DownloadedSong.canonicalPlaylistId(playlistId)
+        guard !canonicalId.isEmpty else { return }
+        var didMutate = false
+        for index in self.downloadedSongs.indices {
+            guard self.downloadedSongs[index].belongsToPlaylist(id: canonicalId) else { continue }
+            let currentTitle = self.downloadedSongs[index].playlists
+                .first(where: { DownloadedSong.canonicalPlaylistId($0.id) == canonicalId })?.title
+                ?? self.downloadedSongs[index].playlistTitle
+                ?? ""
+            if self.downloadedSongs[index].addPlaylistMembership(
+                id: canonicalId,
+                title: currentTitle,
+                artworkPath: relativePath
+            ) {
+                didMutate = true
+            }
+        }
+        if didMutate {
+            self.saveIndex()
         }
     }
 }
@@ -849,11 +1055,15 @@ extension DownloadManager {
             return
         }
 
-        // Migrate any legacy video records stored in downloadsDirectory and validate existence
+        // Migrate any legacy video records stored in downloadsDirectory, canonicalize playlist IDs,
+        // deduplicate by videoId, re-link existing artworks, and prune missing files.
         let legacyBaseDir = self.downloadsDirectory
         let videosDir = self.videosDirectory
         var didMigrate = false
-        self.downloadedSongs = decoded.compactMap { song in
+        var dedupedByVideoId: [String: DownloadedSong] = [:]
+        var orderedVideoIds: [String] = []
+
+        for song in decoded {
             var resolvedSong = song
             if song.mediaType == .video {
                 let normalizedPath = song.localRelativePath.hasPrefix("Videos/")
@@ -888,11 +1098,103 @@ extension DownloadManager {
                     )
                 }
             }
+
             let url = self.mediaFileURL(for: resolvedSong)
-            return FileManager.default.fileExists(atPath: url.path) ? resolvedSong : nil
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                didMigrate = true
+                continue
+            }
+
+            if resolvedSong.artworkPath == nil {
+                let fallbackArtRel = "Artworks/\(resolvedSong.videoId).jpg"
+                let fallbackArtURL = legacyBaseDir.appendingPathComponent(fallbackArtRel)
+                if FileManager.default.fileExists(atPath: fallbackArtURL.path) {
+                    didMigrate = true
+                    resolvedSong = DownloadedSong(
+                        id: resolvedSong.id,
+                        videoId: resolvedSong.videoId,
+                        title: resolvedSong.title,
+                        artists: resolvedSong.artists,
+                        albumTitle: resolvedSong.albumTitle,
+                        duration: resolvedSong.duration,
+                        artworkPath: fallbackArtRel,
+                        localRelativePath: resolvedSong.localRelativePath,
+                        fileSize: resolvedSong.fileSize,
+                        downloadDate: resolvedSong.downloadDate,
+                        audioFormat: resolvedSong.audioFormat,
+                        likeStatus: resolvedSong.likeStatus,
+                        mediaType: resolvedSong.mediaType,
+                        playlistId: resolvedSong.playlistId,
+                        playlistTitle: resolvedSong.playlistTitle,
+                        playlists: resolvedSong.playlists
+                    )
+                }
+            }
+
+            if var existing = dedupedByVideoId[resolvedSong.videoId] {
+                didMigrate = true
+                for ref in resolvedSong.playlists {
+                    _ = existing.addPlaylistMembership(id: ref.id, title: ref.title)
+                }
+                dedupedByVideoId[resolvedSong.videoId] = existing
+            } else {
+                dedupedByVideoId[resolvedSong.videoId] = resolvedSong
+                orderedVideoIds.append(resolvedSong.videoId)
+            }
         }
-        if didMigrate {
+
+        self.downloadedSongs = orderedVideoIds.compactMap { dedupedByVideoId[$0] }
+
+        if didMigrate || self.downloadedSongs.count != decoded.count {
             self.saveIndex()
+        }
+
+        self.pruneOrphanedArtworks()
+        self.pruneOrphanedPlaylistArtworks()
+    }
+
+    private func pruneOrphanedArtworks() {
+        let activeVideoIds = Set(self.downloadedSongs.map(\.videoId))
+        guard let artFiles = try? FileManager.default.contentsOfDirectory(
+            at: self.artworksDirectory,
+            includingPropertiesForKeys: nil
+        ) else { return }
+
+        for artFile in artFiles {
+            let baseName = artFile.deletingPathExtension().lastPathComponent
+            if !activeVideoIds.contains(baseName) {
+                try? FileManager.default.removeItem(at: artFile)
+            }
+        }
+    }
+
+    private func pruneOrphanedPlaylistArtworks() {
+        var activePlaylistIds: Set<String> = []
+        for song in self.downloadedSongs {
+            for ref in song.playlists {
+                let canonicalId = DownloadedSong.canonicalPlaylistId(ref.id)
+                if !canonicalId.isEmpty {
+                    activePlaylistIds.insert(canonicalId.replacingOccurrences(of: "/", with: "_"))
+                }
+            }
+            if let playlistId = song.playlistId {
+                let canonicalId = DownloadedSong.canonicalPlaylistId(playlistId)
+                if !canonicalId.isEmpty {
+                    activePlaylistIds.insert(canonicalId.replacingOccurrences(of: "/", with: "_"))
+                }
+            }
+        }
+
+        guard let artFiles = try? FileManager.default.contentsOfDirectory(
+            at: self.playlistArtworksDirectory,
+            includingPropertiesForKeys: nil
+        ) else { return }
+
+        for artFile in artFiles {
+            let baseName = artFile.deletingPathExtension().lastPathComponent
+            if !activePlaylistIds.contains(baseName) {
+                try? FileManager.default.removeItem(at: artFile)
+            }
         }
     }
 

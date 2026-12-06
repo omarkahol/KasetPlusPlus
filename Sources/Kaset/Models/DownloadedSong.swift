@@ -14,6 +14,13 @@ enum MediaType: String, Codable, Sendable, Equatable, CaseIterable {
 struct DownloadedPlaylistRef: Codable, Hashable, Sendable, Identifiable {
     let id: String
     var title: String
+    var artworkPath: String?
+
+    init(id: String, title: String, artworkPath: String? = nil) {
+        self.id = id
+        self.title = title
+        self.artworkPath = artworkPath
+    }
 }
 
 // MARK: - DownloadedSong
@@ -36,6 +43,14 @@ struct DownloadedSong: Identifiable, Codable, Hashable, Sendable {
     var playlistId: String?
     var playlistTitle: String?
     var playlists: [DownloadedPlaylistRef]
+
+    /// Canonicalizes YouTube Music playlist IDs so `VLLM` / `LM` and `VLPL...` / `PL...`
+    /// resolve to the same playlist instead of creating duplicate groups.
+    static func canonicalPlaylistId(_ id: String) -> String {
+        let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("VL"), trimmed.count > 2 else { return trimmed }
+        return String(trimmed.dropFirst(2))
+    }
 
     init(
         id: String,
@@ -69,13 +84,15 @@ struct DownloadedSong: Identifiable, Codable, Hashable, Sendable {
         self.likeStatus = likeStatus
         self.mediaType = mediaType
         if let playlists {
-            self.playlists = playlists
-            self.playlistId = playlists.first?.id ?? playlistId
-            self.playlistTitle = playlists.first?.title ?? playlistTitle
+            let deduped = Self.deduplicatePlaylists(playlists)
+            self.playlists = deduped
+            self.playlistId = deduped.first?.id ?? playlistId.map(Self.canonicalPlaylistId)
+            self.playlistTitle = deduped.first?.title ?? playlistTitle
         } else if let playlistId, !playlistId.isEmpty {
+            let canonicalId = Self.canonicalPlaylistId(playlistId)
             let title = (playlistTitle?.isEmpty == false ? playlistTitle : nil) ?? ""
-            self.playlists = [DownloadedPlaylistRef(id: playlistId, title: title)]
-            self.playlistId = playlistId
+            self.playlists = [DownloadedPlaylistRef(id: canonicalId, title: title)]
+            self.playlistId = canonicalId
             self.playlistTitle = playlistTitle
         } else {
             self.playlists = []
@@ -84,26 +101,84 @@ struct DownloadedSong: Identifiable, Codable, Hashable, Sendable {
         }
     }
 
+    /// Returns `true` if this song belongs to the given playlist (canonicalized).
+    func belongsToPlaylist(id: String) -> Bool {
+        let canonicalId = Self.canonicalPlaylistId(id)
+        guard !canonicalId.isEmpty else { return false }
+        if self.playlists.contains(where: { Self.canonicalPlaylistId($0.id) == canonicalId }) {
+            return true
+        }
+        if let playlistId = self.playlistId {
+            return Self.canonicalPlaylistId(playlistId) == canonicalId
+        }
+        return false
+    }
+
+    /// Deduplicates playlist references by canonical ID, preferring non-placeholder titles and non-nil artwork paths.
+    private static func deduplicatePlaylists(_ refs: [DownloadedPlaylistRef]) -> [DownloadedPlaylistRef] {
+        var deduped: [DownloadedPlaylistRef] = []
+        for ref in refs {
+            let canonicalId = Self.canonicalPlaylistId(ref.id)
+            guard !canonicalId.isEmpty else { continue }
+            if let idx = deduped.firstIndex(where: { $0.id == canonicalId }) {
+                let trimmed = ref.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty, trimmed != "Unknown Playlist" {
+                    deduped[idx].title = trimmed
+                }
+                if deduped[idx].artworkPath == nil, let artworkPath = ref.artworkPath, !artworkPath.isEmpty {
+                    deduped[idx].artworkPath = artworkPath
+                }
+            } else {
+                deduped.append(DownloadedPlaylistRef(
+                    id: canonicalId,
+                    title: ref.title,
+                    artworkPath: ref.artworkPath
+                ))
+            }
+        }
+        return deduped
+    }
+
     /// Adds or updates a playlist membership on this downloaded song. Returns `true` if modified.
     @discardableResult
-    mutating func addPlaylistMembership(id: String, title: String) -> Bool {
-        guard !id.isEmpty else { return false }
-        if let idx = self.playlists.firstIndex(where: { $0.id == id }) {
+    mutating func addPlaylistMembership(id: String, title: String, artworkPath: String? = nil) -> Bool {
+        let canonicalId = Self.canonicalPlaylistId(id)
+        guard !canonicalId.isEmpty else { return false }
+        let normalizedArtwork = (artworkPath?.isEmpty == false) ? artworkPath : nil
+        if let idx = self.playlists.firstIndex(where: { Self.canonicalPlaylistId($0.id) == canonicalId }) {
             let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
             let isBetterTitle = !trimmed.isEmpty && trimmed != "Unknown Playlist"
             let currentIsPlaceholder = self.playlists[idx].title.isEmpty || self.playlists[idx].title == "Unknown Playlist"
-            if self.playlists[idx].title != title, isBetterTitle || currentIsPlaceholder {
-                self.playlists[idx].title = title
-                if idx == 0 {
-                    self.playlistTitle = title
-                }
-                return true
+            var changed = false
+            if self.playlists[idx].id != canonicalId {
+                self.playlists[idx] = DownloadedPlaylistRef(
+                    id: canonicalId,
+                    title: self.playlists[idx].title,
+                    artworkPath: self.playlists[idx].artworkPath
+                )
+                changed = true
             }
-            return false
+            let targetTitle = isBetterTitle ? trimmed : title
+            if self.playlists[idx].title != targetTitle, isBetterTitle || currentIsPlaceholder {
+                self.playlists[idx].title = targetTitle
+                if idx == 0 {
+                    self.playlistTitle = targetTitle
+                }
+                changed = true
+            }
+            if let normalizedArtwork, self.playlists[idx].artworkPath != normalizedArtwork {
+                self.playlists[idx].artworkPath = normalizedArtwork
+                changed = true
+            }
+            return changed
         }
-        self.playlists.append(DownloadedPlaylistRef(id: id, title: title))
+        self.playlists.append(DownloadedPlaylistRef(
+            id: canonicalId,
+            title: title,
+            artworkPath: normalizedArtwork
+        ))
         if self.playlistId == nil {
-            self.playlistId = id
+            self.playlistId = canonicalId
             self.playlistTitle = title
         }
         return true
@@ -112,10 +187,11 @@ struct DownloadedSong: Identifiable, Codable, Hashable, Sendable {
     /// Removes a playlist membership from this downloaded song. Returns `true` if modified.
     @discardableResult
     mutating func removePlaylistMembership(id: String) -> Bool {
+        let canonicalId = Self.canonicalPlaylistId(id)
         let before = self.playlists.count
-        self.playlists.removeAll { $0.id == id }
+        self.playlists.removeAll { Self.canonicalPlaylistId($0.id) == canonicalId }
         let removed = self.playlists.count != before
-        if removed || self.playlistId == id {
+        if removed || self.playlistId.map(Self.canonicalPlaylistId) == canonicalId {
             self.playlistId = self.playlists.first?.id
             self.playlistTitle = self.playlists.first?.title
             return true
@@ -158,11 +234,13 @@ struct DownloadedSong: Identifiable, Codable, Hashable, Sendable {
         self.likeStatus = try container.decodeIfPresent(LikeStatus.self, forKey: .likeStatus)
         self.mediaType = try container.decodeIfPresent(MediaType.self, forKey: .mediaType) ?? .audio
         let decodedPlaylistId = try container.decodeIfPresent(String.self, forKey: .playlistId)
+            .map(Self.canonicalPlaylistId)
         let decodedPlaylistTitle = try container.decodeIfPresent(String.self, forKey: .playlistTitle)
         if let decodedPlaylists = try container.decodeIfPresent([DownloadedPlaylistRef].self, forKey: .playlists) {
-            self.playlists = decodedPlaylists
-            self.playlistId = decodedPlaylists.first?.id ?? decodedPlaylistId
-            self.playlistTitle = decodedPlaylists.first?.title ?? decodedPlaylistTitle
+            let deduped = Self.deduplicatePlaylists(decodedPlaylists)
+            self.playlists = deduped
+            self.playlistId = deduped.first?.id ?? decodedPlaylistId
+            self.playlistTitle = deduped.first?.title ?? decodedPlaylistTitle
         } else if let decodedPlaylistId, !decodedPlaylistId.isEmpty {
             let title = decodedPlaylistTitle ?? ""
             self.playlists = [DownloadedPlaylistRef(id: decodedPlaylistId, title: title)]
@@ -192,6 +270,9 @@ struct DownloadedSong: Identifiable, Codable, Hashable, Sendable {
         try container.encode(self.mediaType, forKey: .mediaType)
         try container.encodeIfPresent(self.playlistId, forKey: .playlistId)
         try container.encodeIfPresent(self.playlistTitle, forKey: .playlistTitle)
+        if !self.playlists.isEmpty {
+            try container.encode(self.playlists, forKey: .playlists)
+        }
     }
 
     var artistsDisplay: String {
