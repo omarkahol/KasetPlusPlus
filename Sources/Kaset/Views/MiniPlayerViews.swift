@@ -189,7 +189,7 @@ struct MiniPlayerWindow: View {
 
                 MiniPlayerTrackTitleBlock(track: self.playerService.currentTrack)
 
-                if !self.isShowingVideo {
+                if !self.isVideoModeActive {
                     MiniPlayerSoundbarView(
                         isPlaying: self.playerService.isPlaying,
                         barCount: 12
@@ -211,8 +211,8 @@ struct MiniPlayerWindow: View {
     }
 
     @ViewBuilder private var compactMediaSlot: some View {
-        if self.isShowingVideo {
-            VideoWebViewContainer(videoId: self.playerService.pendingPlayVideoId)
+        if self.isVideoModeActive {
+            self.videoOrPlaceholderView(compact: true)
                 .frame(width: 74, height: 42)
                 .clipShape(.rect(cornerRadius: 6))
                 .overlay {
@@ -230,10 +230,9 @@ struct MiniPlayerWindow: View {
         let controlsVisible = self.showsOverlayControlsInCard
 
         return ZStack(alignment: .bottom) {
-            if self.isShowingVideo {
-                VideoWebViewContainer(videoId: self.playerService.pendingPlayVideoId)
+            if self.isVideoModeActive {
+                self.videoOrPlaceholderView(compact: false)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(.black)
                     .overlay(alignment: .top) {
                         WindowDragHandle()
                             .frame(height: Self.Layout.headerTopInset)
@@ -259,7 +258,7 @@ struct MiniPlayerWindow: View {
                         artistOpacity: 0.76
                     )
 
-                    if !self.isShowingVideo {
+                    if !self.isVideoModeActive {
                         MiniPlayerSoundbarView(
                             isPlaying: self.playerService.isPlaying,
                             barCount: 12
@@ -286,11 +285,10 @@ struct MiniPlayerWindow: View {
 
     private func expandedVerticalBody(height: CGFloat) -> some View {
         VStack(spacing: 10) {
-            if self.isShowingVideo {
-                VideoWebViewContainer(videoId: self.playerService.pendingPlayVideoId)
+            if self.isVideoModeActive {
+                self.videoOrPlaceholderView(compact: false)
                     .frame(maxWidth: .infinity)
                     .frame(height: min(176, max(120, height * 0.34)))
-                    .background(.black)
                     .clipShape(.rect(cornerRadius: 12))
                     .overlay(alignment: .top) {
                         WindowDragHandle()
@@ -302,14 +300,14 @@ struct MiniPlayerWindow: View {
 
             VStack(spacing: 7) {
                 HStack(spacing: 10) {
-                    if !self.isShowingVideo {
+                    if !self.isVideoModeActive {
                         MiniPlayerArtworkThumb(track: self.playerService.currentTrack, size: 42, cornerRadius: 6)
                             .overlay { WindowDragHandle() }
                     }
 
                     MiniPlayerTrackTitleBlock(track: self.playerService.currentTrack)
 
-                    if !self.isShowingVideo {
+                    if !self.isVideoModeActive {
                         MiniPlayerSoundbarView(
                             isPlaying: self.playerService.isPlaying,
                             barCount: 12
@@ -325,7 +323,7 @@ struct MiniPlayerWindow: View {
                 MiniPlayerSeekSection(compact: true)
                 MiniPlayerTransportControls(playSize: 25, sideSize: 16, spacing: 30)
             }
-            .padding(.top, self.isShowingVideo ? 0 : Self.Layout.headerTopInset)
+            .padding(.top, self.isVideoModeActive ? 0 : Self.Layout.headerTopInset)
             .padding(.horizontal, 16)
 
             self.detailPaneContainer
@@ -338,10 +336,9 @@ struct MiniPlayerWindow: View {
     private var expandedHorizontalBody: some View {
         HStack(spacing: 12) {
             VStack(spacing: 10) {
-                if self.isShowingVideo {
-                    VideoWebViewContainer(videoId: self.playerService.pendingPlayVideoId)
+                if self.isVideoModeActive {
+                    self.videoOrPlaceholderView(compact: false)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(.black)
                         .clipShape(.rect(cornerRadius: 12))
                         .overlay(alignment: .top) {
                             WindowDragHandle()
@@ -357,7 +354,7 @@ struct MiniPlayerWindow: View {
                     HStack(spacing: 10) {
                         MiniPlayerTrackTitleBlock(track: self.playerService.currentTrack)
 
-                        if !self.isShowingVideo {
+                        if !self.isVideoModeActive {
                             MiniPlayerSoundbarView(
                                 isPlaying: self.playerService.isPlaying,
                                 barCount: 12
@@ -382,6 +379,37 @@ struct MiniPlayerWindow: View {
         .padding(.top, Self.Layout.headerTopInset)
         .padding(.horizontal, 14)
         .padding(.bottom, 14)
+    }
+
+    @ViewBuilder
+    private func videoOrPlaceholderView(compact: Bool) -> some View {
+        if self.isShowingVideo {
+            VideoWebViewContainer(videoId: self.playerService.pendingPlayVideoId)
+                .background(.black)
+        } else {
+            ZStack {
+                Color.black.opacity(0.68)
+                VStack(spacing: compact ? 0 : 8) {
+                    Image(systemName: "video.slash")
+                        .font(.system(size: compact ? 15 : 24, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.72))
+
+                    if !compact {
+                        Text(String(localized: "No video available"))
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.72))
+                            .multilineTextAlignment(.center)
+                    }
+                }
+                .padding(compact ? 4 : 16)
+            }
+            .compatGlass(in: .rect(cornerRadius: compact ? 6 : 12))
+            .overlay {
+                if !compact {
+                    WindowDragHandle()
+                }
+            }
+        }
     }
 
     private var detailPaneContainer: some View {
@@ -626,12 +654,16 @@ struct MiniPlayerWindow: View {
 
     // MARK: - Hover & State Helpers
 
+    private var isVideoModeActive: Bool {
+        self.playerService.showVideoInMiniPlayer && self.playerService.currentTrack != nil
+    }
+
     private var isShowingVideo: Bool {
         self.playerService.shouldHostVideoInMiniPlayer && !self.playerService.isPlayingOfflineTrack
     }
 
     private var canToggleVideo: Bool {
-        self.playerService.currentTrackHasVideo && !self.playerService.isPlayingOfflineTrack
+        self.playerService.currentTrack != nil
     }
 
     private var hasAvailableLyrics: Bool {
