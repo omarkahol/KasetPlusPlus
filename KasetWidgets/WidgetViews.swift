@@ -259,6 +259,7 @@ private struct ArtworkBackdropView: View {
         if let artwork {
             Image(nsImage: artwork)
                 .resizable()
+                .widgetAccentedRenderingMode(.fullColor)
                 .scaledToFill()
         } else {
             LinearGradient(
@@ -287,6 +288,7 @@ private struct ArtworkThumbnailView: View {
             if let artwork {
                 Image(nsImage: artwork)
                     .resizable()
+                    .widgetAccentedRenderingMode(.fullColor)
                     .scaledToFill()
             } else {
                 ZStack {
