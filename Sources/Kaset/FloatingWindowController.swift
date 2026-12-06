@@ -99,6 +99,42 @@ final class FloatingWindowLifecycle {
             )
         )
     }
+
+    /// Clamps `frame` so it stays fully within `visibleFrame`.
+    static func clampedFrame(_ frame: NSRect, to visibleFrame: NSRect) -> NSRect {
+        guard !visibleFrame.isEmpty else { return frame }
+        let width = min(frame.width, visibleFrame.width)
+        let height = min(frame.height, visibleFrame.height)
+        let maxX = max(visibleFrame.minX, visibleFrame.maxX - width)
+        let maxY = max(visibleFrame.minY, visibleFrame.maxY - height)
+        let originX = min(max(frame.origin.x, visibleFrame.minX), maxX)
+        let originY = min(max(frame.origin.y, visibleFrame.minY), maxY)
+        return NSRect(x: originX, y: originY, width: width, height: height)
+    }
+
+    /// Returns the `visibleFrame` of the screen that best matches `frame` (largest intersection),
+    /// falling back to `window?.screen`, `NSScreen.main`, or `NSScreen.screens.first`.
+    static func targetVisibleFrame(for frame: NSRect, window: NSWindow? = nil) -> NSRect? {
+        let bestScreen = NSScreen.screens.max { lhs, rhs in
+            let lhsIntersection = lhs.visibleFrame.intersection(frame)
+            let rhsIntersection = rhs.visibleFrame.intersection(frame)
+            let lhsArea = lhsIntersection.isNull ? 0 : lhsIntersection.width * lhsIntersection.height
+            let rhsArea = rhsIntersection.isNull ? 0 : rhsIntersection.width * rhsIntersection.height
+            return lhsArea < rhsArea
+        }
+        if let bestScreen, !bestScreen.visibleFrame.intersection(frame).isNull {
+            return bestScreen.visibleFrame
+        }
+        return (window?.screen ?? NSScreen.main ?? NSScreen.screens.first)?.visibleFrame
+    }
+
+    /// Clamps `frame` to the best matching screen's `visibleFrame`, if any screen is available.
+    static func clampWindowFrame(_ frame: NSRect, for window: NSWindow? = nil) -> NSRect {
+        guard let visibleFrame = targetVisibleFrame(for: frame, window: window) else {
+            return frame
+        }
+        return Self.clampedFrame(frame, to: visibleFrame)
+    }
 }
 
 // MARK: - YouTubeVideoWindowResizeGuard
@@ -197,5 +233,74 @@ final class YouTubeVideoWindowResizeGuard: NSObject, NSWindowDelegate {
         )
         let clampedFrame = sender.frameRect(forContentRect: NSRect(origin: .zero, size: clampedContent))
         return clampedFrame.size
+    }
+}
+
+// MARK: - MiniPlayerResizeGuard
+
+/// Window delegate that enforces freeform min/max content bounds for the floating
+/// mini player and notifies when a user-initiated live resize finishes.
+///
+/// Clamping every proposed frame in `windowWillResize(_:to:)` — before geometry is
+/// applied — prevents degenerate content rects that can trigger the macOS 26
+/// `NSHostingView` safe-area corner-inset crash during live resize.
+@MainActor
+final class MiniPlayerResizeGuard: NSObject, NSWindowDelegate {
+    private let minContentSize: NSSize
+    private let maxContentSize: NSSize
+    private let onLiveResizeEnd: @MainActor (NSWindow) -> Void
+
+    init(
+        minContentSize: NSSize,
+        maxContentSize: NSSize,
+        onLiveResizeEnd: @escaping @MainActor (NSWindow) -> Void = { _ in }
+    ) {
+        self.minContentSize = minContentSize
+        self.maxContentSize = maxContentSize
+        self.onLiveResizeEnd = onLiveResizeEnd
+        super.init()
+    }
+
+    /// Clamps a proposed content size to `[minContentSize, maxContentSize]`.
+    static func clampedContentSize(
+        for proposed: NSSize,
+        minContentSize: NSSize,
+        maxContentSize: NSSize
+    ) -> NSSize {
+        let width = min(max(proposed.width.rounded(), minContentSize.width), maxContentSize.width)
+        let height = min(max(proposed.height.rounded(), minContentSize.height), maxContentSize.height)
+        return NSSize(width: width, height: height)
+    }
+
+    func windowWillUseStandardFrame(_ window: NSWindow, defaultFrame: NSRect) -> NSRect {
+        let visible = window.screen?.visibleFrame ?? defaultFrame
+        let targetContent = Self.clampedContentSize(
+            for: NSSize(width: (visible.width * 0.45).rounded(), height: (visible.height * 0.65).rounded()),
+            minContentSize: self.minContentSize,
+            maxContentSize: self.maxContentSize
+        )
+        var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: targetContent))
+        frame.origin = NSPoint(
+            x: visible.midX - frame.width / 2,
+            y: visible.midY - frame.height / 2
+        )
+        return FloatingWindowLifecycle.clampedFrame(frame, to: visible)
+    }
+
+    func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        guard !sender.styleMask.contains(.fullScreen) else { return frameSize }
+        let proposedFrame = NSRect(origin: .zero, size: frameSize)
+        let proposedContent = sender.contentRect(forFrameRect: proposedFrame).size
+        let clampedContent = Self.clampedContentSize(
+            for: proposedContent,
+            minContentSize: self.minContentSize,
+            maxContentSize: self.maxContentSize
+        )
+        return sender.frameRect(forContentRect: NSRect(origin: .zero, size: clampedContent)).size
+    }
+
+    func windowDidEndLiveResize(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow else { return }
+        self.onLiveResizeEnd(window)
     }
 }

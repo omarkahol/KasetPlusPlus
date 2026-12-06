@@ -661,7 +661,7 @@ extension PlayerService {
         }
     }
 
-    /// Called when the mini player is dismissed.
+    /// Called when the legacy autoplay prompt is dismissed.
     func miniPlayerDismissed() {
         self.showMiniPlayer = false
         if self.state == .loading {

@@ -393,16 +393,37 @@ final class PlayerService: NSObject, PlayerServiceProtocol {
         )
     }
 
-    /// Whether the mini player should be shown (user needs to interact to start playback).
+    /// Whether the legacy WebKit autoplay-blocked prompt should be shown (unrelated to the native mini player window).
     var showMiniPlayer: Bool = false
 
-    /// Whether the native mini player window is open, including when minimized.
+    /// Whether the native floating mini player window is open, including when minimized.
     var isMiniPlayerVisible: Bool = false
 
     var isMiniPlayerMiniaturized: Bool = false
 
     var shouldHostPlaybackInMiniPlayer: Bool {
-        self.isMiniPlayerVisible && !self.isMiniPlayerMiniaturized && !self.showVideo
+        self.isMiniPlayerVisible
+            && !self.isMiniPlayerMiniaturized
+            && !self.showVideo
+            && !self.isPlayingOfflineTrack
+    }
+
+    /// Whether video playback should be displayed inline inside the floating mini player.
+    var showVideoInMiniPlayer: Bool = false {
+        didSet {
+            if self.showVideoInMiniPlayer, self.showVideo {
+                self.showVideo = false
+            }
+        }
+    }
+
+    /// Whether the mini player should mount the video WebView container.
+    var shouldHostVideoInMiniPlayer: Bool {
+        self.isMiniPlayerVisible
+            && !self.isMiniPlayerMiniaturized
+            && self.showVideoInMiniPlayer
+            && self.currentTrackHasVideo
+            && !self.isPlayingOfflineTrack
     }
 
     /// How the native mini player was opened.
@@ -505,10 +526,16 @@ final class PlayerService: NSObject, PlayerServiceProtocol {
     /// Whether the current track has video available.
     var currentTrackHasVideo: Bool = false
 
-    /// Whether video mode is active (user has opened video window).
+    /// Whether video mode is active (user has opened the standalone video window).
     /// Note: We don't auto-close based on currentTrackHasVideo here because
     /// the detection can be unreliable when video mode CSS is active.
-    var showVideo: Bool = false
+    var showVideo: Bool = false {
+        didSet {
+            if self.showVideo, self.showVideoInMiniPlayer {
+                self.showVideoInMiniPlayer = false
+            }
+        }
+    }
 
     /// Whether AirPlay is currently connected (playing to a wireless target).
     var isAirPlayConnected: Bool = false

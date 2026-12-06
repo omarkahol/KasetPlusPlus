@@ -84,6 +84,7 @@ struct KasetApp: App {
     @State private var scrobblingCoordinator: ScrobblingCoordinator
     @State private var nowPlayingTracklistProvider: NowPlayingTracklistProvider
     @State private var syncedLyricsService: SyncedLyricsService
+    @State private var miniPlayerCoordinator: MiniPlayerLifecycleCoordinator
     @State private var equalizerService = EqualizerService.shared
     @State private var settings = SettingsManager.shared
     @State private var podcastsAvailabilityService = PodcastsAvailabilityService()
@@ -226,14 +227,22 @@ struct KasetApp: App {
         _playbackArbiter = State(initialValue: arbiter)
         _sharedClient = State(initialValue: client)
         _sharedYouTubeClient = State(initialValue: youtubeClient)
-        _syncedLyricsService = State(initialValue: SyncedLyricsService(
+        let syncedLyrics = SyncedLyricsService(
             providers: [
                 YTMusicSyncedProvider(client: client),
                 LRCLibProvider(),
             ],
             plainFallbackProviders: [LyricsOvhProvider()],
             usesOfflineSidecarCache: true
-        ))
+        )
+        _syncedLyricsService = State(initialValue: syncedLyrics)
+        let miniPlayerCoordinator = MiniPlayerLifecycleCoordinator(
+            playerService: player,
+            client: client,
+            syncedLyricsService: syncedLyrics,
+            authService: auth
+        )
+        _miniPlayerCoordinator = State(initialValue: miniPlayerCoordinator)
         _notificationService = State(initialValue: NotificationService(playerService: player))
         _accountService = State(initialValue: account)
 
@@ -282,6 +291,7 @@ struct KasetApp: App {
 
         if !UITestConfig.isRunningUnitTests {
             Self.syncAudioPlaybackSettings()
+            miniPlayerCoordinator.startObserving()
             widgetSnapshotService.start()
             _ = ICloudSyncService.shared
             _ = GlobalHotKeyService.shared
@@ -313,201 +323,7 @@ struct KasetApp: App {
     }
 
     var body: some Scene {
-        Window("Kaset++", id: "main") {
-            // Skip UI during unit tests to prevent window spam
-            if UITestConfig.isRunningUnitTests, !UITestConfig.isUITestMode {
-                Color.clear
-                    .frame(width: 1, height: 1)
-            } else {
-                let startupState = self.authService.startupState
-                MainWindow(
-                    navigationSelection: self.$navigationSelection,
-                    youtubeNavigationSelection: self.$youtubeNavigationSelection,
-                    homeRefreshRequestID: self.$homeRefreshRequestID,
-                    didCompleteStartupPlaybackCleanup: self.$didCompleteStartupPlaybackCleanup,
-                    client: self.sharedClient,
-                    youtubeClient: self.sharedYouTubeClient
-                )
-                .id(self.settings.contentLanguage)
-                .tint(self.settings.accentColor)
-                .environment(\.locale, self.settings.contentLanguage.locale)
-                .environment(self.authService)
-                .environment(self.webKitManager)
-                .environment(self.playerService)
-                .environment(self.youtubePlayerService)
-                .environment(self.favoritesManager)
-                .environment(self.sidebarPinnedItemsManager)
-                .environment(self.likeStatusManager)
-                .environment(self.accountService)
-                .environment(self.scrobblingCoordinator)
-                .environment(self.nowPlayingTracklistProvider)
-                .environment(self.syncedLyricsService)
-                .environment(self.equalizerService)
-                .environment(self.podcastsAvailabilityService)
-                .environment(\.searchFocusTrigger, self.$searchFocusTrigger)
-                .environment(\.sidebarNavigationReselectGenerations, self.$sidebarNavigationReselectGenerations)
-                .environment(\.navigationSelection, self.$navigationSelection)
-                .environment(\.showCommandBar, self.$showCommandBar)
-                .environment(\.showWhatsNew, self.$showWhatsNew)
-                .environment(\.usesLegacyMacOS15UI, self.settings.useLegacyMacOS15UI)
-                .background {
-                    MainWindowRegistrationView(
-                        register: { [weak appDelegate = self.appDelegate] window in
-                            appDelegate?.registerMainWindow(window)
-                        },
-                        unregister: { [weak appDelegate = self.appDelegate] window in
-                            appDelegate?.unregisterMainWindow(window)
-                        }
-                    )
-                }
-                .onAppear {
-                    DiagnosticsLogger.app.info("KasetApp: App content appeared")
-                    self.textInputFocusState.startMonitoring()
-                    // Wire up PlayerService to AppDelegate for dock menu and AppleScript actions
-                    // This runs synchronously so AppleScript commands can access playerService immediately
-                    self.appDelegate.playerService = self.playerService
-                    // Drain any cold-launch URLs once `onReceive` below is subscribed.
-                    self.appDelegate.beginOpenURLDelivery()
-                    // Reference notificationService to keep SwiftUI from deallocating it
-                    _ = self.notificationService
-                }
-                .onReceive(NotificationCenter.default.publisher(for: .globalHotKeyOpenCommandBar)) { _ in
-                    self.showCommandBar = true
-                }
-                .onReceive(NotificationCenter.default.publisher(for: .kasetOpenURLs)) { notification in
-                    guard let urls = notification.object as? [URL] else { return }
-                    for url in urls {
-                        self.handleIncomingURL(url)
-                    }
-                }
-                .onContinueUserActivity(CSSearchableItemActionType) { userActivity in
-                    if let videoId = userActivity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
-                       !videoId.isEmpty
-                    {
-                        Task { @MainActor in
-                            await self.playerService.play(videoId: videoId)
-                        }
-                    }
-                }
-                .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { userActivity in
-                    if let url = userActivity.webpageURL {
-                        self.handleIncomingURL(url)
-                    }
-                }
-                .task(id: startupState) {
-                    guard let startupState else { return }
-                    DiagnosticsLogger.app.info("KasetApp: Root task started")
-                    let signOutSequence = self.authService.signOutSequence
-                    // Check if user is already logged in from previous session
-                    guard await self.authService.checkLoginStatusForStartup(
-                              expectedState: startupState
-                          ), !Task.isCancelled,
-                          self.authService.startupState == startupState,
-                          self.authService.signOutSequence == signOutSequence
-                    else { return }
-                    DiagnosticsLogger.app.info("KasetApp: Login status check complete")
-                    if !self.didCompleteStartupPlaybackCleanup {
-                        if self.authService.signOutSequence > 0 {
-                            self.playerService.clearPlaybackForSignOut()
-                            self.youtubePlayerService.stop()
-                        } else if self.authService.state.isLoggedIn {
-                            self.playerService.clearGuestPlaybackForAuthenticatedStartup()
-                        } else {
-                            self.playerService.clearPlaybackForGuestStartup()
-                            self.youtubePlayerService.stop()
-                        }
-                        self.didCompleteStartupPlaybackCleanup = true
-                    }
-                    self.drainPendingIncomingURLsIfReady()
-
-                    // Pre-warm the singleton player webview in the background so the YouTube Music SPA
-                    // is already booted and warm before the user selects their first track.
-                    _ = SingletonPlayerWebView.shared.getWebView(
-                        webKitManager: self.webKitManager,
-                        playerService: self.playerService,
-                        usesCookieFreeDataStore: self.authService.shouldUseCookieFreePlaybackDataStore
-                    )
-
-                    // This task owns account loading for startup, login, and recovery.
-                    self.accountService?.authenticationIdentityDidChange()
-                    await self.accountService?.fetchAccounts()
-
-                    // Refresh Ko-fi supporter status (no-op unless a worker URL
-                    // is configured and an email was verified).
-                    await SupportManager.shared.refreshFromKofi()
-
-                    // Warm up Foundation Models in background (macOS 26+ only)
-                    if !self.settings.useLegacyMacOS15UI, #available(macOS 26.0, *),
-                       !FoundationModelsService.shared.isWarmedUp
-                    {
-                        await FoundationModelsService.shared.warmup()
-                    }
-                }
-                // Claim deep links for this existing window so macOS does not
-                // spawn/tear down a second scene around `kaset://`.
-                .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
-                .onChange(of: self.playerService.state) { _, newState in
-                    switch newState {
-                    case .playing:
-                        self.equalizerService.retryStartIfEnabled()
-                        // One audio source at a time: music starting pauses video.
-                        self.playbackArbiter.musicDidStartPlaying()
-                    case .loading, .buffering:
-                        if !self.playerService.isRestoringPlaybackSession {
-                            self.playbackArbiter.musicDidStartPlaying()
-                        }
-                    case .idle, .paused, .ended, .error:
-                        break
-                    }
-                }
-                .onChange(of: self.youtubePlayerService.surfaceLocation) { _, location in
-                    self.handleYouTubeSurfaceLocationChange(location)
-                }
-                .onChange(of: self.youtubePlayerService.popInRequest) { _, request in
-                    // Pop-in from the floating window: bring the app to the
-                    // video source; YouTubeContentView opens/adopts the
-                    // watch view and consumes the request.
-                    guard request != nil else { return }
-                    self.settings.appSource = .video
-                    self.showMainWindow()
-                }
-                .task {
-                    NowPlayingManager.shared.configureYouTubeRouting(
-                        youtubePlayerService: self.youtubePlayerService,
-                        arbiter: self.playbackArbiter
-                    )
-                    DiscordRichPresenceService.shared.configure(
-                        playerService: self.playerService,
-                        youtubePlayerService: self.youtubePlayerService
-                    )
-                }
-                .onChange(of: self.settings.discordRichPresenceEnabled) { _, _ in
-                    DiscordRichPresenceService.shared.refreshEnablement()
-                }
-                .onChange(of: NetworkMonitor.shared.isConnected) { _, isConnected in
-                    // Auto-retry (issue #19): when connectivity returns, revive a
-                    // video that stalled during the outage instead of leaving it stuck.
-                    if isConnected {
-                        self.youtubePlayerService.handleNetworkRestored()
-                    }
-                }
-                .onChange(of: self.playerService.isMiniPlayerVisible) { _, isVisible in
-                    self.handleMiniPlayerVisibilityChange(isVisible)
-                }
-                .onChange(of: self.playerService.miniPlayerPanel) { _, _ in
-                    MiniPlayerWindowController.shared.syncWindowState()
-                }
-                .onChange(of: self.settings.keepMiniPlayerOnTop) { _, _ in
-                    MiniPlayerWindowController.shared.syncWindowState()
-                }
-                .onChange(of: self.settings.keepYouTubeVideoOnTop) { _, _ in
-                    YouTubeVideoWindowController.shared.syncWindowState()
-                }
-            }
-        }
-        .defaultSize(width: MainWindowLayout.defaultWidth, height: MainWindowLayout.defaultHeight)
-        .windowResizability(.contentMinSize)
-        .handlesExternalEvents(matching: ["*"])
+        self.configuredMainScene()
 
         Settings {
             SettingsView()
@@ -788,6 +604,212 @@ struct KasetApp: App {
 // MARK: - KasetApp Helpers
 
 extension KasetApp {
+    private func configuredMainScene() -> some Scene {
+        self.miniPlayerCoordinator.updateOpenWindowAction(self.openWindow)
+        return Window("Kaset++", id: "main") {
+            // Skip UI during unit tests to prevent window spam
+            if UITestConfig.isRunningUnitTests, !UITestConfig.isUITestMode {
+                Color.clear
+                    .frame(width: 1, height: 1)
+            } else {
+                self.configuredMainWindowContent()
+            }
+        }
+        .defaultSize(width: MainWindowLayout.defaultWidth, height: MainWindowLayout.defaultHeight)
+        .windowResizability(.contentMinSize)
+        .handlesExternalEvents(matching: ["*"])
+    }
+
+    private func configuredMainWindowRoot() -> some View {
+        MainWindow(
+            navigationSelection: self.$navigationSelection,
+            youtubeNavigationSelection: self.$youtubeNavigationSelection,
+            homeRefreshRequestID: self.$homeRefreshRequestID,
+            didCompleteStartupPlaybackCleanup: self.$didCompleteStartupPlaybackCleanup,
+            client: self.sharedClient,
+            youtubeClient: self.sharedYouTubeClient
+        )
+        .id(self.settings.contentLanguage)
+        .tint(self.settings.accentColor)
+        .environment(\.locale, self.settings.contentLanguage.locale)
+        .environment(self.authService)
+        .environment(self.webKitManager)
+        .environment(self.playerService)
+        .environment(self.youtubePlayerService)
+        .environment(self.favoritesManager)
+        .environment(self.sidebarPinnedItemsManager)
+        .environment(self.likeStatusManager)
+        .environment(self.accountService)
+        .environment(self.scrobblingCoordinator)
+        .environment(self.nowPlayingTracklistProvider)
+        .environment(self.syncedLyricsService)
+        .environment(self.equalizerService)
+        .environment(self.podcastsAvailabilityService)
+        .environment(\.searchFocusTrigger, self.$searchFocusTrigger)
+        .environment(\.sidebarNavigationReselectGenerations, self.$sidebarNavigationReselectGenerations)
+        .environment(\.navigationSelection, self.$navigationSelection)
+        .environment(\.showCommandBar, self.$showCommandBar)
+        .environment(\.showWhatsNew, self.$showWhatsNew)
+        .environment(\.usesLegacyMacOS15UI, self.settings.useLegacyMacOS15UI)
+    }
+
+    private func configuredMainWindowContent() -> some View {
+        let startupState = self.authService.startupState
+        return self.configuredMainWindowRoot()
+            .background {
+                MainWindowRegistrationView(
+                    register: { [weak appDelegate = self.appDelegate] window in
+                        appDelegate?.registerMainWindow(window)
+                    },
+                    unregister: { [weak appDelegate = self.appDelegate] window in
+                        appDelegate?.unregisterMainWindow(window)
+                    }
+                )
+            }
+            .onAppear {
+                DiagnosticsLogger.app.info("KasetApp: App content appeared")
+                self.textInputFocusState.startMonitoring()
+                // Wire up PlayerService to AppDelegate for dock menu and AppleScript actions
+                // This runs synchronously so AppleScript commands can access playerService immediately
+                self.appDelegate.playerService = self.playerService
+                // Drain any cold-launch URLs once `onReceive` below is subscribed.
+                self.appDelegate.beginOpenURLDelivery()
+                // Reference notificationService to keep SwiftUI from deallocating it
+                _ = self.notificationService
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .globalHotKeyOpenCommandBar)) { _ in
+                self.showCommandBar = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .kasetOpenURLs)) { notification in
+                guard let urls = notification.object as? [URL] else { return }
+                for url in urls {
+                    self.handleIncomingURL(url)
+                }
+            }
+            .onContinueUserActivity(CSSearchableItemActionType) { userActivity in
+                if let videoId = userActivity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
+                   !videoId.isEmpty
+                {
+                    Task { @MainActor in
+                        await self.playerService.play(videoId: videoId)
+                    }
+                }
+            }
+            .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { userActivity in
+                if let url = userActivity.webpageURL {
+                    self.handleIncomingURL(url)
+                }
+            }
+            .task(id: startupState) {
+                await self.runMainWindowStartupTask()
+            }
+            // Claim deep links for this existing window so macOS does not
+            // spawn/tear down a second scene around `kaset://`.
+            .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+            .onChange(of: self.playerService.state) { _, newState in
+                self.handlePlayerStateChange(newState)
+            }
+            .onChange(of: self.youtubePlayerService.surfaceLocation) { _, location in
+                self.handleYouTubeSurfaceLocationChange(location)
+            }
+            .onChange(of: self.youtubePlayerService.popInRequest) { _, request in
+                // Pop-in from the floating window: bring the app to the
+                // video source; YouTubeContentView opens/adopts the
+                // watch view and consumes the request.
+                guard request != nil else { return }
+                self.settings.appSource = .video
+                self.showMainWindow()
+            }
+            .task {
+                NowPlayingManager.shared.configureYouTubeRouting(
+                    youtubePlayerService: self.youtubePlayerService,
+                    arbiter: self.playbackArbiter
+                )
+                DiscordRichPresenceService.shared.configure(
+                    playerService: self.playerService,
+                    youtubePlayerService: self.youtubePlayerService
+                )
+            }
+            .onChange(of: self.settings.discordRichPresenceEnabled) { _, _ in
+                DiscordRichPresenceService.shared.refreshEnablement()
+            }
+            .onChange(of: NetworkMonitor.shared.isConnected) { _, isConnected in
+                // Auto-retry (issue #19): when connectivity returns, revive a
+                // video that stalled during the outage instead of leaving it stuck.
+                if isConnected {
+                    self.youtubePlayerService.handleNetworkRestored()
+                }
+            }
+            .onChange(of: self.settings.keepYouTubeVideoOnTop) { _, _ in
+                YouTubeVideoWindowController.shared.syncWindowState()
+            }
+    }
+
+    private func handlePlayerStateChange(_ newState: PlayerService.PlaybackState) {
+        switch newState {
+        case .playing:
+            self.equalizerService.retryStartIfEnabled()
+            // One audio source at a time: music starting pauses video.
+            self.playbackArbiter.musicDidStartPlaying()
+        case .loading, .buffering:
+            if !self.playerService.isRestoringPlaybackSession {
+                self.playbackArbiter.musicDidStartPlaying()
+            }
+        case .idle, .paused, .ended, .error:
+            break
+        }
+    }
+
+    private func runMainWindowStartupTask() async {
+        guard let startupState = self.authService.startupState else { return }
+        DiagnosticsLogger.app.info("KasetApp: Root task started")
+        let signOutSequence = self.authService.signOutSequence
+        // Check if user is already logged in from previous session
+        guard await self.authService.checkLoginStatusForStartup(
+                  expectedState: startupState
+              ), !Task.isCancelled,
+              self.authService.startupState == startupState,
+              self.authService.signOutSequence == signOutSequence
+        else { return }
+        DiagnosticsLogger.app.info("KasetApp: Login status check complete")
+        if !self.didCompleteStartupPlaybackCleanup {
+            if self.authService.signOutSequence > 0 {
+                self.playerService.clearPlaybackForSignOut()
+                self.youtubePlayerService.stop()
+            } else if self.authService.state.isLoggedIn {
+                self.playerService.clearGuestPlaybackForAuthenticatedStartup()
+            } else {
+                self.playerService.clearPlaybackForGuestStartup()
+                self.youtubePlayerService.stop()
+            }
+            self.didCompleteStartupPlaybackCleanup = true
+        }
+        self.drainPendingIncomingURLsIfReady()
+
+        // Pre-warm the singleton player webview in the background so the YouTube Music SPA
+        // is already booted and warm before the user selects their first track.
+        _ = SingletonPlayerWebView.shared.getWebView(
+            webKitManager: self.webKitManager,
+            playerService: self.playerService,
+            usesCookieFreeDataStore: self.authService.shouldUseCookieFreePlaybackDataStore
+        )
+
+        // This task owns account loading for startup, login, and recovery.
+        self.accountService?.authenticationIdentityDidChange()
+        await self.accountService?.fetchAccounts()
+
+        // Refresh Ko-fi supporter status (no-op unless a worker URL
+        // is configured and an email was verified).
+        await SupportManager.shared.refreshFromKofi()
+
+        // Warm up Foundation Models in background (macOS 26+ only)
+        if !self.settings.useLegacyMacOS15UI, #available(macOS 26.0, *),
+           !FoundationModelsService.shared.isWarmedUp
+        {
+            await FoundationModelsService.shared.warmup()
+        }
+    }
+
     private func handleYouTubeSurfaceLocationChange(_ location: YouTubePlayerService.SurfaceLocation) {
         // The floating window hosts the video surface whenever it is popped out
         // (or the inline watch view went away).
@@ -795,34 +817,6 @@ extension KasetApp {
             YouTubeVideoWindowController.shared.show(youtubePlayerService: self.youtubePlayerService, authService: self.authService)
         } else {
             YouTubeVideoWindowController.shared.close()
-        }
-    }
-
-    private func handleMiniPlayerVisibilityChange(_ isVisible: Bool) {
-        if isVisible {
-            MiniPlayerWindowController.shared.show(
-                playerService: self.playerService,
-                client: self.sharedClient,
-                syncedLyricsService: self.syncedLyricsService,
-                authService: self.authService
-            )
-            if self.playerService.miniPlayerMode == .switchFromMainWindow {
-                Task { @MainActor in
-                    // Let the AppKit mini-player window order front before hiding
-                    // the main SwiftUI scene. Otherwise AppKit can see a transient
-                    // no-visible-window state and terminate the app.
-                    try? await Task.sleep(for: .milliseconds(100))
-                    guard self.playerService.isMiniPlayerVisible,
-                          self.playerService.miniPlayerMode == .switchFromMainWindow
-                    else { return }
-                    self.hideMainWindow()
-                }
-            }
-        } else {
-            MiniPlayerWindowController.shared.close()
-            if self.playerService.consumeMiniPlayerMainWindowRestoreRequest() {
-                self.showMainWindow()
-            }
         }
     }
 
@@ -846,26 +840,6 @@ extension KasetApp {
     @discardableResult
     private func focusExistingMainWindow() -> Bool {
         MainWindowOpener.focusExistingMainWindow()
-    }
-
-    private static func isAuxiliaryPlayerWindow(_ window: NSWindow) -> Bool {
-        AccessibilityID.isAuxiliaryPlayerWindowIdentifier(window.identifier?.rawValue)
-    }
-
-    /// Hides the main window while keeping playback and auxiliary windows alive.
-    private func hideMainWindow() {
-        for window in NSApplication.shared.windows where window.frameAutosaveName == MainWindowLayout.autosaveName {
-            window.orderOut(nil)
-            return
-        }
-
-        for window in NSApplication.shared.windows where window.canBecomeMain {
-            if Self.isAuxiliaryPlayerWindow(window) {
-                continue
-            }
-            window.orderOut(nil)
-            return
-        }
     }
 
     /// Whether the currently routed player (video or music) is playing.
@@ -1116,5 +1090,118 @@ struct SettingsView: View {
         // Equalizer tab's six-band slider grid + curve preview. Other tabs grow
         // comfortably into the extra space.
         .frame(width: 880, height: 520)
+    }
+}
+
+// MARK: - MiniPlayerLifecycleCoordinator
+
+/// Observes `PlayerService` mini-player state independently of `MainWindow`'s
+/// SwiftUI view lifecycle so the mini player can open, sync, and restore the
+/// main window even when `MainWindow` has been closed with `⌘W`.
+@MainActor
+private final class MiniPlayerLifecycleCoordinator {
+    private let playerService: PlayerService
+    private let client: any YTMusicClientProtocol
+    private let syncedLyricsService: SyncedLyricsService
+    private let authService: AuthService
+    private var openWindowAction: OpenWindowAction?
+    private var lastObservedVisibility = false
+    private var isObserving = false
+
+    init(
+        playerService: PlayerService,
+        client: any YTMusicClientProtocol,
+        syncedLyricsService: SyncedLyricsService,
+        authService: AuthService
+    ) {
+        self.playerService = playerService
+        self.client = client
+        self.syncedLyricsService = syncedLyricsService
+        self.authService = authService
+        self.lastObservedVisibility = playerService.isMiniPlayerVisible
+    }
+
+    func updateOpenWindowAction(_ action: OpenWindowAction) {
+        self.openWindowAction = action
+    }
+
+    func startObserving() {
+        guard !self.isObserving else { return }
+        self.isObserving = true
+        self.observeVisibility()
+        self.observeWindowSync()
+    }
+
+    private func observeVisibility() {
+        withObservationTracking {
+            _ = self.playerService.isMiniPlayerVisible
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                let isVisible = self.playerService.isMiniPlayerVisible
+                if isVisible != self.lastObservedVisibility {
+                    self.lastObservedVisibility = isVisible
+                    self.handleVisibilityChange(isVisible)
+                }
+                self.observeVisibility()
+            }
+        }
+    }
+
+    private func observeWindowSync() {
+        withObservationTracking {
+            _ = self.playerService.miniPlayerPanel
+            _ = SettingsManager.shared.keepMiniPlayerOnTop
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                MiniPlayerWindowController.shared.syncWindowState()
+                self.observeWindowSync()
+            }
+        }
+    }
+
+    private func handleVisibilityChange(_ isVisible: Bool) {
+        if isVisible {
+            MiniPlayerWindowController.shared.show(
+                playerService: self.playerService,
+                client: self.client,
+                syncedLyricsService: self.syncedLyricsService,
+                authService: self.authService
+            )
+            if self.playerService.miniPlayerMode == .switchFromMainWindow {
+                Task { @MainActor [weak self] in
+                    // Let the AppKit mini-player window order front before hiding
+                    // the main SwiftUI scene. Otherwise AppKit can see a transient
+                    // no-visible-window state and terminate the app.
+                    try? await Task.sleep(for: .milliseconds(100))
+                    guard let self,
+                          self.playerService.isMiniPlayerVisible,
+                          self.playerService.miniPlayerMode == .switchFromMainWindow
+                    else { return }
+                    self.hideMainWindow()
+                }
+            }
+        } else {
+            MiniPlayerWindowController.shared.close()
+            if self.playerService.consumeMiniPlayerMainWindowRestoreRequest() {
+                MainWindowOpener.bringMainWindowToFront(openWindow: self.openWindowAction)
+            }
+        }
+    }
+
+    private func hideMainWindow() {
+        for window in NSApplication.shared.windows where window.frameAutosaveName == MainWindowLayout.autosaveName {
+            window.orderOut(nil)
+            return
+        }
+
+        for window in NSApplication.shared.windows where window.canBecomeMain {
+            if AccessibilityID.isAuxiliaryPlayerWindowIdentifier(window.identifier?.rawValue) {
+                continue
+            }
+            window.orderOut(nil)
+            return
+        }
     }
 }

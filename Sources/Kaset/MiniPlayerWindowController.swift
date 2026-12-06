@@ -8,8 +8,13 @@ import SwiftUI
 final class MiniPlayerWindowController {
     static let shared = MiniPlayerWindowController()
 
+    static let minContentSize = NSSize(width: 320, height: 110)
+    static let maxContentSize = NSSize(width: 960, height: 760)
+
     private let lifecycle = FloatingWindowLifecycle(frameAutosaveKey: "KasetMiniPlayerWindow")
     private weak var playerService: PlayerService?
+    private var resizeGuard: MiniPlayerResizeGuard?
+    private var userDefaults: UserDefaults = .standard
 
     private var window: NSWindow? {
         self.lifecycle.window
@@ -18,9 +23,15 @@ final class MiniPlayerWindowController {
     private init() {}
 
     /// Creates an isolated controller without presenting a window or loading playback.
-    static func makeTestInstance(window: NSWindow, playerService: PlayerService) -> MiniPlayerWindowController {
+    static func makeTestInstance(
+        window: NSWindow,
+        playerService: PlayerService,
+        userDefaults: UserDefaults = .standard
+    ) -> MiniPlayerWindowController {
         let controller = MiniPlayerWindowController()
         controller.playerService = playerService
+        controller.userDefaults = userDefaults
+        controller.attachResizeGuard(to: window)
         controller.observeWindow(window, hostingView: nil)
         return controller
     }
@@ -45,7 +56,9 @@ final class MiniPlayerWindowController {
             self.lifecycle.resetClosingState()
             playerService.isMiniPlayerMiniaturized = existingWindow.isMiniaturized
             self.lifecycle.hostingView?.rootView = AnyView(contentView)
-            existingWindow.delegate = nil
+            if self.resizeGuard == nil || existingWindow.delegate !== self.resizeGuard {
+                self.attachResizeGuard(to: existingWindow)
+            }
             Self.hideStandardWindowButtons(existingWindow)
             self.applyWindowLevel(existingWindow)
             self.applySize(for: playerService.miniPlayerPanel, window: existingWindow)
@@ -55,9 +68,10 @@ final class MiniPlayerWindowController {
 
         let hostingView = NSHostingView(rootView: AnyView(contentView))
 
+        let initialSize = self.preferredContentSize(for: playerService.miniPlayerPanel)
         let window = NSWindow(
-            contentRect: Self.contentRect(for: playerService.miniPlayerPanel),
-            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
+            contentRect: NSRect(origin: .zero, size: initialSize),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
@@ -66,18 +80,24 @@ final class MiniPlayerWindowController {
         window.title = "Mini Player"
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
-        window.delegate = nil
         window.isMovableByWindowBackground = true
         window.backgroundColor = .clear
         window.isOpaque = false
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.identifier = NSUserInterfaceItemIdentifier(AccessibilityID.MiniPlayer.container)
+        window.contentMinSize = Self.minContentSize
+        window.contentMaxSize = Self.maxContentSize
         window.setFrameAutosaveName(self.lifecycle.frameAutosaveKey)
+        self.attachResizeGuard(to: window)
         Self.hideStandardWindowButtons(window)
         self.applyWindowLevel(window)
 
         if !window.setFrameUsingName(self.lifecycle.frameAutosaveKey) {
             FloatingWindowLifecycle.positionTopRight(window: window, padding: 32)
+        }
+        let clampedSavedFrame = FloatingWindowLifecycle.clampWindowFrame(window.frame, for: window)
+        if clampedSavedFrame != window.frame {
+            window.setFrame(clampedSavedFrame, display: false)
         }
         self.applySize(for: playerService.miniPlayerPanel, window: window)
 
@@ -115,6 +135,85 @@ final class MiniPlayerWindowController {
         self.window?.orderFrontRegardless()
     }
 
+    /// Default quick-jump content size for each mini player panel preset.
+    static func defaultContentSize(for panel: PlayerService.MiniPlayerPanel) -> NSSize {
+        switch panel {
+        case .compact:
+            NSSize(width: 320, height: 148)
+        case .expanded:
+            NSSize(width: 320, height: 320)
+        case .lyrics:
+            NSSize(width: 320, height: 500)
+        }
+    }
+
+    /// Returns the preferred content size for `panel`, using any saved user-resized
+    /// dimensions (clamped to min/max bounds) or falling back to the quick-jump default.
+    func preferredContentSize(for panel: PlayerService.MiniPlayerPanel) -> NSSize {
+        if let saved = self.savedContentSize(for: panel) {
+            return MiniPlayerResizeGuard.clampedContentSize(
+                for: saved,
+                minContentSize: Self.minContentSize,
+                maxContentSize: Self.maxContentSize
+            )
+        }
+        return Self.defaultContentSize(for: panel)
+    }
+
+    private func attachResizeGuard(to window: NSWindow) {
+        let guardDelegate = MiniPlayerResizeGuard(
+            minContentSize: Self.minContentSize,
+            maxContentSize: Self.maxContentSize
+        ) { [weak self] resizedWindow in
+            self?.handleLiveResizeEnd(resizedWindow)
+        }
+        self.resizeGuard = guardDelegate
+        window.delegate = guardDelegate
+    }
+
+    private func handleLiveResizeEnd(_ window: NSWindow) {
+        guard window === self.window,
+              let panel = self.playerService?.miniPlayerPanel
+        else { return }
+        let contentSize = window.contentRect(forFrameRect: window.frame).size
+        let clamped = MiniPlayerResizeGuard.clampedContentSize(
+            for: contentSize,
+            minContentSize: Self.minContentSize,
+            maxContentSize: Self.maxContentSize
+        )
+        self.saveContentSize(clamped, for: panel)
+        window.saveFrame(usingName: self.lifecycle.frameAutosaveKey)
+    }
+
+    private func saveContentSize(_ size: NSSize, for panel: PlayerService.MiniPlayerPanel) {
+        let key = Self.panelSizeDefaultsKey(for: panel)
+        self.userDefaults.set(
+            ["width": Double(size.width), "height": Double(size.height)],
+            forKey: key
+        )
+    }
+
+    private func savedContentSize(for panel: PlayerService.MiniPlayerPanel) -> NSSize? {
+        let key = Self.panelSizeDefaultsKey(for: panel)
+        guard let dict = self.userDefaults.dictionary(forKey: key),
+              let width = dict["width"] as? Double,
+              let height = dict["height"] as? Double
+        else { return nil }
+        return NSSize(width: width, height: height)
+    }
+
+    private static func panelSizeDefaultsKey(for panel: PlayerService.MiniPlayerPanel) -> String {
+        let suffix = switch panel {
+        case .compact:
+            "compact"
+        case .expanded:
+            "expanded"
+        case .lyrics:
+            "lyrics"
+        }
+        return "KasetMiniPlayerSize.\(suffix)"
+    }
+
     private func observeWindow(_ window: NSWindow, hostingView: NSHostingView<AnyView>?) {
         self.playerService?.isMiniPlayerMiniaturized = window.isMiniaturized
         self.lifecycle.attach(window: window, hostingView: hostingView) { [weak self] in
@@ -141,7 +240,9 @@ final class MiniPlayerWindowController {
         if let window = self.window {
             NotificationCenter.default.removeObserver(self, name: NSWindow.didMiniaturizeNotification, object: window)
             NotificationCenter.default.removeObserver(self, name: NSWindow.didDeminiaturizeNotification, object: window)
+            window.delegate = nil
         }
+        self.resizeGuard = nil
         self.playerService?.isMiniPlayerMiniaturized = false
         self.playerService = nil
     }
@@ -151,29 +252,16 @@ final class MiniPlayerWindowController {
     }
 
     private func applySize(for panel: PlayerService.MiniPlayerPanel, window: NSWindow, animated: Bool = false) {
-        let size = Self.contentRect(for: panel).size
+        let targetContentSize = self.preferredContentSize(for: panel)
+        let targetFrameSize = window.frameRect(forContentRect: NSRect(origin: .zero, size: targetContentSize)).size
         let currentFrame = window.frame
         var nextFrame = currentFrame
-        nextFrame.origin.y += currentFrame.height - size.height
-        nextFrame.size = size
-        let compactSize = Self.contentRect(for: .compact).size
-        let lyricsSize = Self.contentRect(for: .lyrics).size
-        window.minSize = compactSize
-        window.maxSize = lyricsSize
-        window.contentMinSize = compactSize
-        window.contentMaxSize = lyricsSize
+        nextFrame.origin.y += currentFrame.height - targetFrameSize.height
+        nextFrame.size = targetFrameSize
+        nextFrame = FloatingWindowLifecycle.clampWindowFrame(nextFrame, for: window)
+        window.contentMinSize = Self.minContentSize
+        window.contentMaxSize = Self.maxContentSize
         window.setFrame(nextFrame, display: true, animate: animated)
-    }
-
-    private static func contentRect(for panel: PlayerService.MiniPlayerPanel) -> NSRect {
-        switch panel {
-        case .compact:
-            NSRect(x: 0, y: 0, width: 320, height: 184)
-        case .expanded:
-            NSRect(x: 0, y: 0, width: 320, height: 320)
-        case .lyrics:
-            NSRect(x: 0, y: 0, width: 320, height: 500)
-        }
     }
 
     private static func hideStandardWindowButtons(_ window: NSWindow) {
