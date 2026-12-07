@@ -62,6 +62,7 @@ struct LibraryView: View {
     private let libraryItemSize: CGFloat = 160
     private let libraryItemSpacing: CGFloat = 18
     private let libraryItemCardHeight: CGFloat = 222
+    private let filterPillHeight: CGFloat = 32
 
     var body: some View {
         NavigationStack(path: self.$navigationPath) {
@@ -219,42 +220,76 @@ struct LibraryView: View {
 
     private var filterChips: some View {
         HStack(spacing: 8) {
-            ForEach(LibraryFilter.allCases) { filter in
-                self.filterChip(filter)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(LibraryFilter.allCases) { filter in
+                        self.filterChip(filter)
+                    }
+                }
             }
-            Spacer()
 
             if self.selectedFilter == .all || self.selectedFilter == .playlists {
-                Button {
-                    self.presentCreatePlaylistDialog()
-                } label: {
-                    Label(String(localized: "New Playlist"), systemImage: "plus")
-                        .font(.system(size: 13, weight: .medium))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background {
-                            Capsule()
-                                .fill(Color.secondary.opacity(0.15))
-                        }
+                ViewThatFits(in: .horizontal) {
+                    self.headerActionButtons(showsTitles: true)
+                    self.headerActionButtons(showsTitles: false)
                 }
-                .buttonStyle(.plain)
-                .disabled(self.isCreatingPlaylist)
-
-                Button {
-                    self.isImportingSpotifyPlaylist = true
-                } label: {
-                    Label(String(localized: "Import from Spotify"), systemImage: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 13, weight: .medium))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background {
-                            Capsule()
-                                .fill(Color.secondary.opacity(0.15))
-                        }
-                }
-                .buttonStyle(.plain)
             }
         }
+    }
+
+    private func headerActionButtons(showsTitles: Bool) -> some View {
+        HStack(spacing: 8) {
+            self.libraryActionButton(
+                title: String(localized: "New Playlist"),
+                systemImage: "plus",
+                showsTitle: showsTitles,
+                isDisabled: self.isCreatingPlaylist
+            ) {
+                self.presentCreatePlaylistDialog()
+            }
+
+            self.libraryActionButton(
+                title: String(localized: "Import from Spotify"),
+                systemImage: "arrow.triangle.2.circlepath",
+                showsTitle: showsTitles
+            ) {
+                self.isImportingSpotifyPlaylist = true
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func libraryActionButton(
+        title: String,
+        systemImage: String,
+        showsTitle: Bool,
+        isDisabled: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Group {
+                if showsTitle {
+                    Label(title, systemImage: systemImage)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                } else {
+                    Image(systemName: systemImage)
+                }
+            }
+            .font(.system(size: 13, weight: .medium))
+            .padding(.horizontal, showsTitle ? 14 : 10)
+            .frame(height: self.filterPillHeight)
+            .background {
+                Capsule()
+                    .fill(Color.secondary.opacity(0.15))
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize(horizontal: true, vertical: false)
+        .disabled(isDisabled)
+        .accessibilityLabel(title)
+        .help(title)
     }
 
     private func filterChip(_ filter: LibraryFilter) -> some View {
@@ -267,15 +302,19 @@ struct LibraryView: View {
         } label: {
             Text(filter.displayName)
                 .font(.system(size: 13, weight: .medium))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+                .frame(height: self.filterPillHeight)
                 .background {
                     Capsule()
                         .fill(isSelected ? Color.accentColor : Color.secondary.opacity(0.15))
                 }
                 .foregroundStyle(isSelected ? .white : .primary)
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     /// All library items combined and filtered.
