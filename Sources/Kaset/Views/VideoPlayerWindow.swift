@@ -41,6 +41,11 @@ struct VideoWebViewContainer: NSViewRepresentable {
     }
 
     private func attachPlayerWebView(to container: VideoContainerView) {
+        // Guard against updateNSView firing while video mode is being torn down.
+        guard self.playerService.showVideo || self.playerService.shouldHostVideoInMiniPlayer else {
+            return
+        }
+
         let webView = SingletonPlayerWebView.shared.getWebView(
             webKitManager: self.webKitManager,
             playerService: self.playerService,

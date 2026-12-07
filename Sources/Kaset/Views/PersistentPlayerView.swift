@@ -23,6 +23,12 @@ struct PersistentPlayerView: NSViewRepresentable {
         let container = NSView(frame: .zero)
         container.wantsLayer = true
 
+        // Do not steal the singleton WebView or reset displayMode to .hidden while
+        // video mode (standalone or MiniPlayer) is active or transitioning in.
+        guard !self.playerService.showVideo, !self.playerService.shouldHostVideoInMiniPlayer else {
+            return container
+        }
+
         let shouldAutoload = self.videoId != nil
             && self.playerService.shouldAutoloadPendingVideo
             && SingletonPlayerWebView.shared.currentVideoId != self.videoId
@@ -50,6 +56,13 @@ struct PersistentPlayerView: NSViewRepresentable {
     }
 
     func updateNSView(_ container: NSView, context _: Context) {
+        // SwiftUI can call updateNSView on an outgoing PersistentPlayerView in the
+        // same pass that mounts VideoWebViewContainer; skip reparenting so we
+        // don't pull the WebView back out of the video container or revert to .hidden.
+        guard !self.playerService.showVideo, !self.playerService.shouldHostVideoInMiniPlayer else {
+            return
+        }
+
         let shouldAutoload = self.videoId != nil
             && self.playerService.shouldAutoloadPendingVideo
             && SingletonPlayerWebView.shared.currentVideoId != self.videoId

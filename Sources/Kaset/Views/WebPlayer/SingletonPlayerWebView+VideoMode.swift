@@ -133,7 +133,22 @@ extension SingletonPlayerWebView {
         // It appears as a segmented control near the top of the player page
         let clickVideoTabScript = """
             (function() {
-                // Method 1: Internal State Enforcement (Most robust)
+                // Method 1: Click the AV Switcher when present so YT Music's native
+                // handler switches the stream from audio/ATV to video.
+                const switcher = document.querySelector('ytmusic-av-switcher');
+                if (switcher) {
+                    const videoBtn = switcher.querySelector('#video-button');
+                    if (videoBtn) {
+                        if (!videoBtn.hasAttribute('active')) {
+                            videoBtn.click();
+                            console.log('[Kaset] Clicked Video toggle via switcher');
+                            return { clicked: true, method: 'switcher' };
+                        }
+                        return { clicked: true, method: 'alreadyVideoModeSwitcher' };
+                    }
+                }
+
+                // Method 2: Internal State Enforcement fallback
                 const playerPage = document.querySelector('ytmusic-player-page');
                 if (playerPage && typeof playerPage.videoMode !== 'undefined') {
                     if (playerPage.videoMode !== true) {
@@ -145,17 +160,6 @@ extension SingletonPlayerWebView {
                         return { clicked: true, method: 'propertySet' };
                     }
                     return { clicked: true, method: 'alreadyVideoMode' };
-                }
-
-                // Method 2: Click the AV Switcher (Native feel)
-                const switcher = document.querySelector('ytmusic-av-switcher');
-                if (switcher) {
-                    const videoBtn = switcher.querySelector('#video-button');
-                    if (videoBtn && !videoBtn.hasAttribute('active')) {
-                        videoBtn.click();
-                        console.log('[Kaset] Clicked Video toggle via switcher');
-                        return { clicked: true, method: 'switcher' };
-                    }
                 }
 
                 // Method 3: Fallback Button Search
@@ -270,13 +274,16 @@ extension SingletonPlayerWebView {
                     z-index: 2147483640 !important;
                 }
 
-                /* Ensure containers don't clip the video */
+                /* Ensure containers don't clip or offset the video */
                 .kaset-visible {
                     width: 100vw !important;
                     height: 100vh !important;
+                    max-width: none !important;
+                    max-height: none !important;
                     position: fixed !important;
                     top: 0 !important;
                     left: 0 !important;
+                    transform: none !important;
                     overflow: visible !important;
                 }
 
