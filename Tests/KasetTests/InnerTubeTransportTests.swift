@@ -71,7 +71,7 @@ struct InnerTubeTransportTests {
     }
 
     @Test("performRequest throws parseError when response is not a JSON object")
-    func performRequestNonObjectThrowsParseError() async throws {
+    func performRequestNonObjectThrowsParseError() async {
         let session = MockURLProtocol.makeMockSession { request in
             let url = try #require(request.url)
             let response = try Self.makeResponse(url: url, statusCode: 200)
@@ -186,7 +186,7 @@ struct InnerTubeTransportTests {
     }
 
     @Test("request with retry false does not retry on HTTP 500")
-    func requestWithRetryFalseDoesNotRetry() async throws {
+    func requestWithRetryFalseDoesNotRetry() async {
         final class Counter: @unchecked Sendable {
             private let lock = NSLock()
             var count = 0

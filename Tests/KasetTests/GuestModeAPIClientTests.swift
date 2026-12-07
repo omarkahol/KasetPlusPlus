@@ -43,7 +43,7 @@ struct GuestModeAPIClientTests {
 
     @Test("YouTube private requests fail before network when logged out")
     @MainActor
-    func youTubePrivateRequestsFailBeforeNetworkWhenLoggedOut() async throws {
+    func youTubePrivateRequestsFailBeforeNetworkWhenLoggedOut() async {
         let webKitManager = MockWebKitManager()
         let authService = AuthService(webKitManager: webKitManager)
         await authService.checkLoginStatus()
@@ -102,8 +102,7 @@ struct GuestModeAPIClientTests {
             authService: authService,
             webKitManager: webKitManager,
             session: session,
-            apiKeyResolver:
-            resolver
+            apiKeyResolver: resolver
         )
         let response = try await client.search(query: "swift")
 
@@ -113,7 +112,7 @@ struct GuestModeAPIClientTests {
 
     @Test("YouTube Music private requests fail before network when logged out")
     @MainActor
-    func youTubeMusicPrivateRequestsFailBeforeNetworkWhenLoggedOut() async throws {
+    func youTubeMusicPrivateRequestsFailBeforeNetworkWhenLoggedOut() async {
         let webKitManager = WebKitManager.makeTestInstance()
         let authService = AuthService(webKitManager: webKitManager)
         await authService.checkLoginStatus()
@@ -134,8 +133,7 @@ struct GuestModeAPIClientTests {
             authService: authService,
             webKitManager: webKitManager,
             session: session,
-            apiKeyResolver:
-            resolver
+            apiKeyResolver: resolver
         )
 
         await #expect(throws: YTMusicError.self) {
@@ -184,7 +182,7 @@ struct GuestModeAPIClientTests {
 
     @Test("YouTube private requests fail before network in logged-in guest mode")
     @MainActor
-    func youTubePrivateRequestsFailBeforeNetworkInLoggedInGuestMode() async throws {
+    func youTubePrivateRequestsFailBeforeNetworkInLoggedInGuestMode() async {
         let webKitManager = MockWebKitManager()
         let authService = AuthService(webKitManager: webKitManager)
         authService.completeLogin(sapisid: "test-sapisid")
@@ -352,8 +350,7 @@ struct GuestModeAPIClientTests {
             authService: authService,
             webKitManager: webKitManager,
             session: session,
-            apiKeyResolver:
-            resolver
+            apiKeyResolver: resolver
         )
         let response = try await client.search(query: "swift")
 

@@ -166,7 +166,7 @@ struct DiscordRichPresenceTests {
     }
 
     @Test("The payload survives JSON serialization")
-    func payloadIsSerializable() throws {
+    func payloadIsSerializable() {
         let payload = DiscordPresenceActivity.payload(for: Self.snapshot())
 
         #expect(JSONSerialization.isValidJSONObject(payload))

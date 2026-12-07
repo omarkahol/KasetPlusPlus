@@ -291,7 +291,7 @@ extension LibraryMutationSerialTests {
         }
 
         @Test("Failed playlist deletion restores the sidebar pin and library entry")
-        func deletePlaylistRestoresStateOnFailure() async throws {
+        func deletePlaylistRestoresStateOnFailure() async {
             let pinnedPlaylist = TestFixtures.makePlaylist(id: "PL-delete-fails", title: "Sticky Playlist")
             let playlist = TestFixtures.makePlaylist(id: "VLPL-delete-fails", title: "Sticky Playlist")
             self.libraryViewModel.addToLibrary(playlist: playlist)

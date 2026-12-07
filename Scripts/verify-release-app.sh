@@ -108,7 +108,7 @@ else:
     else:
         with widgets_info_path.open("rb") as handle:
             widgets_info = plistlib.load(handle)
-        expected_widget_id = f"{expected_bundle_id}.KasetWidgets"
+        expected_widget_id = f"{expected_bundle_id}.Widgets"
         if widgets_info.get("CFBundleIdentifier") != expected_widget_id:
             errors.append(
                 f"KasetWidgets CFBundleIdentifier must be {expected_widget_id}, "

@@ -733,7 +733,7 @@ struct AccountServiceTests {
         #expect(mockWebKit.switchSessionIdentityCompletedBrandIds == [brand.brandId])
     }
 
-    @Test @MainActor func failedSessionSwitchRevertsToPreviousAccount() async throws {
+    @Test @MainActor func failedSessionSwitchRevertsToPreviousAccount() async {
         let mockWebKit = MockWebKitManager()
         mockWebKit.switchSessionIdentityError = SessionSwitchError.identityNotApplied(expectedBrandId: "x")
         let services = Self.createService(webKitManager: mockWebKit)
@@ -755,7 +755,7 @@ struct AccountServiceTests {
         #expect(services.account.currentBrandId == nil)
     }
 
-    @Test @MainActor func failedSwitchRollsSessionBackToPreviousIdentity() async throws {
+    @Test @MainActor func failedSwitchRollsSessionBackToPreviousIdentity() async {
         // Previous account is a brand WITH a signinURL so a rollback is possible.
         let previous = MockUserAccountData.brandAccountWithSigninURL
         let target = UserAccount.from(
@@ -782,7 +782,7 @@ struct AccountServiceTests {
         #expect(mockWebKit.switchSessionIdentityURLs.dropFirst().first == previous.signinURL)
     }
 
-    @Test @MainActor func failedRollbackClearsVerifiedIdentity() async throws {
+    @Test @MainActor func failedRollbackClearsVerifiedIdentity() async {
         let previous = MockUserAccountData.brandAccountWithSigninURL
         let target = UserAccount.from(
             name: "Other Brand", handle: "@other", brandId: "222222222222222222222",
@@ -811,7 +811,7 @@ struct AccountServiceTests {
         #expect(mockWebKit.switchSessionIdentityExpectedBrandIds == [target.brandId, previous.brandId])
     }
 
-    @Test @MainActor func failedSwitchRollbackUsesFreshPreviousSigninURL() async throws {
+    @Test @MainActor func failedSwitchRollbackUsesFreshPreviousSigninURL() async {
         let stalePrevious = UserAccount.from(
             name: "Previous", handle: "@previous", brandId: "111111111111111111111",
             thumbnailURL: nil, isSelected: true,
@@ -1051,7 +1051,7 @@ struct AccountServiceTests {
         #expect(mockWebKit.switchSessionIdentityCompletedBrandIds == [newer.brandId])
     }
 
-    @Test @MainActor func preSwitchFailureDoesNotRollBackSession() async throws {
+    @Test @MainActor func preSwitchFailureDoesNotRollBackSession() async {
         // A target lacking signinURL throws BEFORE any session navigation, so no
         // rollback should run (the session was never touched).
         let previous = MockUserAccountData.brandAccountWithSigninURL
@@ -1393,7 +1393,7 @@ struct AccountServiceTests {
         #expect(mockWebKit.switchSessionIdentityCallCount == 0)
     }
 
-    @Test @MainActor func guardedAccountSwitchesThrowCancellation() async throws {
+    @Test @MainActor func guardedAccountSwitchesThrowCancellation() async {
         let primary = UserAccount.from(
             name: "Primary", handle: "@primary", brandId: nil,
             thumbnailURL: nil, isSelected: true,
@@ -1443,7 +1443,7 @@ struct AccountServiceTests {
         #expect(FavoritesManager.shared.activeScopeID == services.account.currentFavoritesScopeID)
     }
 
-    @Test @MainActor func guestModeFailedSwitchKeepsGuestScopes() async throws {
+    @Test @MainActor func guestModeFailedSwitchKeepsGuestScopes() async {
         let mockWebKit = MockWebKitManager()
         let services = Self.createService(webKitManager: mockWebKit)
         let primary = UserAccount.from(
@@ -1471,7 +1471,7 @@ struct AccountServiceTests {
         #expect(FavoritesManager.shared.activeScopeID != services.account.currentFavoritesScopeID)
     }
 
-    @Test @MainActor func switchAccountWithoutSigninURLFailsSafely() async throws {
+    @Test @MainActor func switchAccountWithoutSigninURLFailsSafely() async {
         let mockWebKit = MockWebKitManager()
         let services = Self.createService(webKitManager: mockWebKit)
 

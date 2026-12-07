@@ -166,7 +166,7 @@ struct DearrowCacheTests {
     }
 
     @Test("vote maps HTTP 400, 403, 429, and 500 to DearrowVoteError")
-    func voteErrorMapping() async throws {
+    func voteErrorMapping() async {
         let entry = DearrowTitle(title: "Test", original: false, votes: 1, locked: false, uuid: "u1")
 
         struct VoteErrorCase {
