@@ -7,6 +7,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 APP_PATH="$ROOT/.build/app/KasetPlusPlus.app"
 REQUIRE_DEVELOPER_ID=false
+REQUIRE_WIDGETS=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -14,14 +15,19 @@ while [[ $# -gt 0 ]]; do
       REQUIRE_DEVELOPER_ID=true
       shift
       ;;
+    --require-widgets)
+      REQUIRE_WIDGETS=true
+      shift
+      ;;
     --help|-h)
       cat <<USAGE
-Usage: Scripts/verify-release-app.sh [--require-developer-id] [path/to/Kaset.app]
+Usage: Scripts/verify-release-app.sh [--require-developer-id] [--require-widgets] [path/to/Kaset.app]
 
 Checks:
   - Info.plist contains Sparkle's sandboxed installer launcher key
   - sandbox entitlements include Sparkle's installer/status mach lookups
   - Sparkle Installer.xpc is embedded
+  - KasetWidgets.appex is valid when present (and required with --require-widgets or KasetWidgets.xcodeproj)
   - codesign verification succeeds
   - optional Developer ID Application signing identity is used
 USAGE
@@ -54,7 +60,11 @@ codesign -d --entitlements :- "$APP_PATH" >"$ENTITLEMENTS_PLIST" 2>/dev/null || 
 plutil -lint "$ENTITLEMENTS_PLIST" >/dev/null
 codesign -dv --verbose=4 "$APP_PATH" >"$CODESIGN_DETAILS" 2>&1 || fail "Could not read code signature details"
 
-python3 - "$APP_PATH" "$INFO_PLIST" "$ENTITLEMENTS_PLIST" <<'PY'
+if [[ "$REQUIRE_WIDGETS" == false && -d "$ROOT/KasetWidgets.xcodeproj" ]] && command -v xcodebuild &>/dev/null; then
+  REQUIRE_WIDGETS=true
+fi
+
+python3 - "$APP_PATH" "$INFO_PLIST" "$ENTITLEMENTS_PLIST" "$REQUIRE_WIDGETS" <<'PY'
 import plistlib
 import sys
 from pathlib import Path
@@ -62,6 +72,7 @@ from pathlib import Path
 app_path = Path(sys.argv[1])
 info_path = Path(sys.argv[2])
 entitlements_path = Path(sys.argv[3])
+require_widgets = sys.argv[4] == "true"
 
 with info_path.open("rb") as handle:
     info = plistlib.load(handle)
@@ -83,7 +94,13 @@ if not installer_xpc.exists():
 
 widgets_appex = app_path / "Contents/PlugIns/KasetWidgets.appex"
 if not widgets_appex.exists():
-    errors.append(f"KasetWidgets.appex is missing at {widgets_appex}")
+    if require_widgets:
+        errors.append(f"KasetWidgets.appex is missing at {widgets_appex}")
+    else:
+        print(
+            f"WARN: KasetWidgets.appex not found at {widgets_appex}; skipping widget validation.",
+            file=sys.stderr,
+        )
 else:
     widgets_info_path = widgets_appex / "Contents/Info.plist"
     if not widgets_info_path.exists():

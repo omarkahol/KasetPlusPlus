@@ -193,6 +193,9 @@ jobs:
           if [ "${{ steps.import_cert.outputs.signing_mode }}" = "developer-id" ]; then
             VERIFY_ARGS+=(--require-developer-id)
           fi
+          if [ -d "KasetWidgets.xcodeproj" ]; then
+            VERIFY_ARGS+=(--require-widgets)
+          fi
           Scripts/verify-release-app.sh "${VERIFY_ARGS[@]}" .build/app/KasetPlusPlus.app
 
       - name: Cache Homebrew
