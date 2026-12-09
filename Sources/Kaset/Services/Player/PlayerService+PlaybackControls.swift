@@ -100,9 +100,7 @@ extension PlayerService {
 
         let isOffline = SettingsManager.shared.isOfflineModeEnabled || !NetworkMonitor.shared.isConnected
         if isOffline {
-            if DownloadManager.shared.isDownloaded(videoId: videoId),
-               let localAudioURL = DownloadManager.shared.fileURL(for: videoId)
-            {
+            if let localAudioURL = LocalMediaRegistry.shared.playbackFileURL(for: videoId) {
                 let offlineSong = DownloadManager.shared.downloadedSongs.first(where: { $0.videoId == videoId })?.toSong(baseDirectory: DownloadManager.shared.downloadsDirectory) ?? Song(
                     id: videoId,
                     title: "Downloaded Track",
@@ -235,6 +233,12 @@ extension PlayerService {
 
     // MARK: - Native Offline & Direct Stream Playback
 
+    /// Plays one or more locally opened audio files as the active queue.
+    func playLocalSongs(_ songs: [Song]) async {
+        guard !songs.isEmpty else { return }
+        await self.playQueue(songs, startingAt: 0)
+    }
+
     /// Plays a downloaded song locally or direct stream using `NativeAudioPlayer` (AVPlayer).
     func playOfflineTrack(
         song: Song,
@@ -298,8 +302,8 @@ extension PlayerService {
 
         let nextSong = self.queue[currentIndex + 1]
 
-        // 1. If downloaded, preload local file immediately
-        if let fileURL = DownloadManager.shared.fileURL(for: nextSong.videoId) {
+        // 1. If downloaded or local file, preload immediately
+        if let fileURL = LocalMediaRegistry.shared.playbackFileURL(for: nextSong.videoId) {
             NativeAudioPlayer.shared.preloadNext(url: fileURL, videoId: nextSong.videoId)
             self.logger.info("Preloaded next local track for gapless playback: \(nextSong.title)")
             return
@@ -319,9 +323,7 @@ extension PlayerService {
         startsPaused: Bool,
         restoreClock: MusicPlaybackRestoreClock?
     ) {
-        if DownloadManager.shared.isDownloaded(videoId: song.videoId),
-           let localAudioURL = DownloadManager.shared.fileURL(for: song.videoId)
-        {
+        if let localAudioURL = LocalMediaRegistry.shared.playbackFileURL(for: song.videoId) {
             self.playOfflineTrack(
                 song: song,
                 fileURL: localAudioURL,
@@ -465,8 +467,8 @@ extension PlayerService {
             return
         }
 
-        // Instant Local-First: if already downloaded, play immediately via NativeAudioPlayer with zero WebView delay
-        if let localAudioURL = DownloadManager.shared.fileURL(for: song.videoId) {
+        // Instant Local-First: if already downloaded or local file, play immediately via NativeAudioPlayer with zero WebView delay
+        if let localAudioURL = LocalMediaRegistry.shared.playbackFileURL(for: song.videoId) {
             self.playOfflineTrack(
                 song: song,
                 fileURL: localAudioURL,

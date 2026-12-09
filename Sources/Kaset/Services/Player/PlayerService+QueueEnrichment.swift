@@ -229,7 +229,8 @@ extension PlayerService {
     }
 
     static func songNeedsQueueEnrichment(_ song: Song) -> Bool {
-        song.artists.isEmpty
+        guard !LocalMediaRegistry.isLocalVideoId(song.videoId) else { return false }
+        return song.artists.isEmpty
             || song.artists.allSatisfy { $0.name.isEmpty || $0.name == "Unknown Artist" }
             || song.title.isEmpty
             || song.title == "Loading..."

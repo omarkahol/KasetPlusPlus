@@ -852,7 +852,7 @@ struct MainWindow: View { // swiftlint:disable:this type_body_length
                 self.navigationSelection = nil
                 self.selectedSidebarPinnedItem = SidebarPinnedItem(itemType: .album(album))
             }
-        case .artist, .song, .youtubeVideo, .resume, .openApp:
+        case .artist, .song, .youtubeVideo, .resume, .openApp, .localFile:
             break
         }
     }

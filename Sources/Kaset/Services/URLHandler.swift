@@ -43,6 +43,9 @@ enum URLHandler {
 
         /// Opens/focuses the main window without interrupting active playback.
         case openApp
+
+        /// A local audio or video file to play.
+        case localFile(URL)
     }
 
     // MARK: - URL Parsing
@@ -51,6 +54,10 @@ enum URLHandler {
     /// - Parameter url: The URL to parse.
     /// - Returns: The parsed content, or nil if the URL is not recognized.
     static func parse(_ url: URL) -> ParsedContent? {
+        if url.isFileURL {
+            return .localFile(url)
+        }
+
         // Handle custom scheme
         if url.scheme == "kaset" {
             return self.parseKasetURL(url)

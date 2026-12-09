@@ -118,6 +118,44 @@ struct DownloadsView: View {
                 fileURL: self.downloadManager.mediaFileURL(for: item)
             )
         }
+        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+            Self.handleDroppedFileProviders(providers)
+        }
+    }
+
+    private static func handleDroppedFileProviders(_ providers: [NSItemProvider]) -> Bool {
+        let fileProviders = providers.filter { $0.hasItemConformingToTypeIdentifier("public.file-url") }
+        guard !fileProviders.isEmpty else { return false }
+
+        Task {
+            var urls: [URL] = []
+            for provider in fileProviders {
+                if let url = await Self.loadFileURL(from: provider) {
+                    urls.append(url)
+                }
+            }
+            guard !urls.isEmpty else { return }
+            await MainActor.run {
+                NotificationCenter.default.post(name: .kasetOpenURLs, object: urls)
+            }
+        }
+        return true
+    }
+
+    private static func loadFileURL(from provider: NSItemProvider) async -> URL? {
+        await withCheckedContinuation { continuation in
+            provider.loadItem(forTypeIdentifier: "public.file-url", options: nil) { item, _ in
+                if let data = item as? Data,
+                   let url = URL(dataRepresentation: data, relativeTo: nil)
+                {
+                    continuation.resume(returning: url)
+                } else if let url = item as? URL {
+                    continuation.resume(returning: url)
+                } else {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
     }
 
     private var mainContent: some View {
@@ -131,6 +169,15 @@ struct DownloadsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .localizedNavigationTitle("Downloads")
         .toolbar {
+            ToolbarItem(placement: .automatic) {
+                Button {
+                    LocalFileOpenPanel.present()
+                } label: {
+                    Image(systemName: "plus.rectangle.on.folder")
+                }
+                .help(String(localized: "Open Local File..."))
+            }
+
             if !self.scopedSongs.isEmpty {
                 ToolbarItem(placement: .automatic) {
                     Menu {
@@ -179,6 +226,14 @@ struct DownloadsView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 360)
+
+            Button {
+                LocalFileOpenPanel.present()
+            } label: {
+                Label(String(localized: "Open Local File..."), systemImage: "plus.rectangle.on.folder")
+            }
+            .buttonStyle(.borderedProminent)
+            .padding(.top, 4)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding()

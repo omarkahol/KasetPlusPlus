@@ -20,7 +20,7 @@ extension PlayerService {
             self.logger.info("Ignoring like request while signed out")
             return
         }
-        guard let track = currentTrack else { return }
+        guard let track = currentTrack, !LocalMediaRegistry.isLocalVideoId(track.videoId) else { return }
         self.logger.info("Liking current track: \(track.videoId)")
         let activeAccountID = self.songLikeStatusManager.activeAccountID
         let client = self.ytMusicClient
@@ -54,7 +54,7 @@ extension PlayerService {
             self.logger.info("Ignoring dislike request while signed out")
             return
         }
-        guard let track = currentTrack else { return }
+        guard let track = currentTrack, !LocalMediaRegistry.isLocalVideoId(track.videoId) else { return }
         self.logger.info("Disliking current track: \(track.videoId)")
         let activeAccountID = self.songLikeStatusManager.activeAccountID
         let client = self.ytMusicClient

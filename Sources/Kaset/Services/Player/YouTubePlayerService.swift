@@ -609,20 +609,20 @@ final class YouTubePlayerService: YouTubePlayerServiceProtocol {
     }
 
     private func startStreamPlayback(for video: YouTubeVideo, startAt normalizedStartAt: Double?) {
-        guard self.prefersNativeVideoStreaming else {
-            self.fallbackToWebKitWatch(video: video, startAt: normalizedStartAt)
-            return
-        }
-
-        // 0. Instant local-first: play downloaded video files directly via NativeVideoPlayer
-        if let localVideoURL = DownloadManager.shared.fileURL(for: video.videoId) {
-            self.logger.info("Routing local downloaded video through NativeVideoPlayer for: \(video.title)")
+        // 0. Instant local-first: play downloaded or ad-hoc local video files directly via NativeVideoPlayer
+        if let localVideoURL = LocalMediaRegistry.shared.playbackFileURL(for: video.videoId) {
+            self.logger.info("Routing local video through NativeVideoPlayer for: \(video.title)")
             self.isPlayingNativeVideo = true
             NativeVideoPlayer.shared.playbackSpeed = Float(self.playbackSpeed)
             NativeVideoPlayer.shared.play(url: localVideoURL, videoId: video.videoId, startAt: normalizedStartAt)
             NativeVideoPlayer.shared.setVolume(Float(self.volume))
             self.finishPlaybackLoading()
             self.scheduleIdleWebViewReclamationIfNeeded()
+            return
+        }
+
+        guard self.prefersNativeVideoStreaming else {
+            self.fallbackToWebKitWatch(video: video, startAt: normalizedStartAt)
             return
         }
 
@@ -2634,6 +2634,17 @@ extension YouTubePlayerService: NativeVideoPlayerObserver {
 
     func nativeVideoPlayerDidFailPlayback(_: NativeVideoPlayer) {
         guard self.isPlayingNativeVideo, let video = self.currentVideo else { return }
+        if LocalMediaRegistry.isLocalVideoId(video.videoId) {
+            self.logger.warning("NativeVideoPlayer failed for local video \(video.videoId)")
+            let failedURL = LocalMediaRegistry.shared.fileURL(for: video.videoId)
+            self.stop()
+            NotificationCenter.default.post(
+                name: .localMediaPlaybackFailed,
+                object: failedURL,
+                userInfo: ["title": video.title]
+            )
+            return
+        }
         self.logger.warning("NativeVideoPlayer item failed for \(video.videoId), falling back to WebKit")
         DirectVideoStreamResolver.shared.invalidate(videoId: video.videoId)
         let resumeAt = self.interruptionResumeAt(for: video.videoId)

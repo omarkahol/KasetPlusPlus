@@ -116,6 +116,7 @@ struct KasetApp: App {
     /// cleanup complete. These are replayed only after guest cleanup has run so
     /// cleanup cannot erase URL-started playback.
     @State private var pendingIncomingURLs: [URL] = []
+    @State private var pendingLocalFileURLs: [URL] = []
 
     @State private var didCompleteStartupPlaybackCleanup = false
 
@@ -359,6 +360,14 @@ struct KasetApp: App {
                     self.updaterService.checkForUpdates()
                 }
                 .disabled(!self.updaterService.canCheckForUpdates)
+            }
+
+            // Open local audio/video file
+            CommandGroup(after: .newItem) {
+                Button(String(localized: "Open File...")) {
+                    LocalFileOpenPanel.present()
+                }
+                .keyboardShortcut("o", modifiers: .command)
             }
 
             // Playback commands — routed to whichever player is active
@@ -682,9 +691,19 @@ extension KasetApp {
             }
             .onReceive(NotificationCenter.default.publisher(for: .kasetOpenURLs)) { notification in
                 guard let urls = notification.object as? [URL] else { return }
-                for url in urls {
+                let fileURLs = urls.filter(\.isFileURL)
+                let otherURLs = urls.filter { !$0.isFileURL }
+                for url in otherURLs {
                     self.handleIncomingURL(url)
                 }
+                if !fileURLs.isEmpty {
+                    self.handleLocalFileURLs(fileURLs)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .localMediaPlaybackFailed)) { notification in
+                let failedURL = notification.object as? URL
+                let title = notification.userInfo?["title"] as? String
+                self.presentUnsupportedLocalMediaAlert(urls: failedURL.map { [$0] } ?? [], fallbackTitle: title)
             }
             .onContinueUserActivity(CSSearchableItemActionType) { userActivity in
                 if let videoId = userActivity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
@@ -909,6 +928,12 @@ extension KasetApp {
     }
 
     private func drainPendingIncomingURLsIfReady() {
+        if self.didCompleteStartupPlaybackCleanup, !self.pendingLocalFileURLs.isEmpty {
+            let localURLs = self.pendingLocalFileURLs
+            self.pendingLocalFileURLs.removeAll()
+            self.handleLocalFileURLs(localURLs)
+        }
+
         guard !self.authService.state.isInitializing,
               self.didCompleteStartupPlaybackCleanup,
               !self.pendingIncomingURLs.isEmpty
@@ -918,6 +943,71 @@ extension KasetApp {
         self.pendingIncomingURLs.removeAll()
         for url in urls {
             self.handleReadyIncomingURL(url)
+        }
+    }
+
+    private func handleLocalFileURLs(_ urls: [URL]) {
+        guard self.didCompleteStartupPlaybackCleanup else {
+            DiagnosticsLogger.app.info("Startup playback cleanup still running; deferring \(urls.count) local file URL(s)")
+            self.pendingLocalFileURLs.append(contentsOf: urls)
+            return
+        }
+
+        Task { @MainActor in
+            let items = await LocalMediaMetadataLoader.loadAll(urls: urls)
+            var audioSongs: [Song] = []
+            var videos: [YouTubeVideo] = []
+            var unsupportedURLs: [URL] = []
+
+            for item in items {
+                switch item {
+                case let .audio(song, _):
+                    audioSongs.append(song)
+                case let .video(video, _):
+                    videos.append(video)
+                case let .unsupported(url, _):
+                    unsupportedURLs.append(url)
+                }
+            }
+
+            if !audioSongs.isEmpty {
+                self.settings.appSource = .music
+                self.showMainWindow()
+                await self.playerService.playLocalSongs(audioSongs)
+            } else if let firstVideo = videos.first {
+                self.settings.appSource = .video
+                self.showMainWindow()
+                self.youtubePlayerService.play(
+                    video: firstVideo,
+                    usesCookieFreeDataStore: self.authService.shouldUseCookieFreePlaybackDataStore
+                )
+                self.youtubePlayerService.popOutToWindow()
+            }
+
+            if !unsupportedURLs.isEmpty {
+                self.presentUnsupportedLocalMediaAlert(urls: unsupportedURLs, fallbackTitle: nil)
+            }
+        }
+    }
+
+    private func presentUnsupportedLocalMediaAlert(urls: [URL], fallbackTitle: String?) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Unsupported Media Format")
+        let names = urls.map(\.lastPathComponent).joined(separator: ", ")
+        let displayName = names.isEmpty ? (fallbackTitle ?? String(localized: "This file")) : names
+        alert.informativeText = String(
+            localized: "\(displayName) uses a format that cannot be played natively by KasetPlusPlus."
+        )
+        if let firstURL = urls.first {
+            alert.addButton(withTitle: String(localized: "Open in Default App"))
+            alert.addButton(withTitle: String(localized: "OK"))
+            if alert.runModal() == .alertFirstButtonReturn {
+                NSWorkspace.shared.open(firstURL)
+            }
+        } else {
+            alert.addButton(withTitle: String(localized: "OK"))
+            alert.runModal()
         }
     }
 
@@ -1017,6 +1107,9 @@ extension KasetApp {
                 name: .openMusicDestinationFromURL,
                 object: URLHandler.ParsedContent.artist(id: id)
             )
+
+        case let .localFile(url):
+            self.handleLocalFileURLs([url])
         }
     }
 }
