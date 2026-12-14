@@ -57,7 +57,7 @@ struct DownloadsView: View {
     @State private var searchText = ""
     @State private var sortOption: SortOption = .dateAdded
     @State private var viewMode: ViewMode = .songs
-    @State private var navigationPath = NavigationPath()
+    @State var navigationPath = NavigationPath()
     @State private var playingVideoItem: DownloadedSong?
     @State private var hasAttemptedAutoPlaylistSync = false
 
@@ -100,13 +100,13 @@ struct DownloadsView: View {
             if self.scope == .music {
                 NavigationStack(path: self.$navigationPath) {
                     self.mainContent
+                        .safeAreaInset(edge: .bottom, spacing: 0) {
+                            PlayerBar()
+                                .playerBarMusicNavigation(path: self.$navigationPath)
+                        }
                         .navigationDestination(for: DownloadedPlaylistGroup.self) { group in
                             self.playlistDetailView(for: group)
                         }
-                }
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    PlayerBar()
-                        .playerBarMusicNavigation(path: self.$navigationPath)
                 }
             } else {
                 self.mainContent

@@ -37,7 +37,12 @@ extension DownloadsView {
             }
             .padding(.vertical, 20)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationTitle(liveTitle)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            PlayerBar()
+                .playerBarMusicNavigation(path: self.$navigationPath)
+        }
     }
 
     private func playlistDetailHeader(
