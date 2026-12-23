@@ -782,6 +782,54 @@ extension PlayerService {
         }
     }
 
+    /// Synchronously pauses all playback engines and records explicit pause intent
+    /// before macOS sleeps (e.g., closing the MacBook lid) so playback never
+    /// auto-resumes when the system wakes.
+    func pauseForSystemSleep() {
+        let hasActiveOrLoadedPlayback = self.currentTrack != nil
+            || self.pendingPlayVideoId != nil
+            || self.isPlayingOfflineTrack
+            || self.state == .playing
+            || self.state == .loading
+            || self.state == .buffering
+            || self.state == .paused
+        guard hasActiveOrLoadedPlayback else {
+            SingletonPlayerWebView.shared.pause()
+            return
+        }
+
+        // Invalidate any in-flight async play/resume/stream-resolution tasks.
+        _ = self.beginMusicPlaybackIntent()
+        self.clearQueueNavigationRecovery()
+        self.shouldResumeAfterInterruption = false
+        self.isAwaitingPlaybackConfirmation = false
+        self.isExplicitPauseIntentActive = true
+
+        if self.isRestoringPlaybackSession {
+            self.isPendingRestoredLoadDeferred = true
+            self.shouldAutoResumeAfterRestoredLoad = false
+            self.shouldForcePendingRestoredLoad = true
+        }
+
+        if self.isPlayingOfflineTrack {
+            NativeAudioPlayer.shared.pause()
+        }
+        SingletonPlayerWebView.shared.pause()
+
+        switch self.state {
+        case .loading, .playing, .buffering:
+            self.state = .paused
+        case .idle, .paused, .ended, .error:
+            break
+        }
+    }
+
+    /// Re-asserts paused state after macOS wakes from sleep so neither WebKit nor
+    /// native audio engines can spontaneously resume playback on lid open.
+    func enforcePausedAfterSystemWake() {
+        self.pauseForSystemSleep()
+    }
+
     /// Pauses playback.
     func pause() async {
         let intent = self.beginMusicPlaybackIntent()

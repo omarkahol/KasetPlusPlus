@@ -2125,7 +2125,9 @@ extension SingletonPlayerWebView {
         {
             playerService.shouldAutoResumeAfterRestoredLoad
         } else {
-            recoveryPlan.shouldReload && playerService.shouldResumeAfterInterruption
+            recoveryPlan.shouldAutoResume
+                && playerService.shouldResumeAfterInterruption
+                && !playerService.isExplicitPauseIntentActive
         }
         playerService.pendingRestoredSeek = preservedRestoredSeek ?? recoveryPlan.pendingSeek
         playerService.beginRestoredPlaybackLoad(autoResumeAfterSeek: shouldAutoResume)

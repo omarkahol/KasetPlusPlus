@@ -94,23 +94,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    /// Tracks whether audio was playing before system sleep (for resume on wake).
+    /// Tracks whether audio was playing before system sleep (for diagnostics).
     private var wasPlayingBeforeSleep: Bool = false
 
     @objc private func systemWillSleep(_: Notification) {
-        // Remember playback state and pause before sleep
+        self.handleSystemWillSleep()
+    }
+
+    @objc private func systemDidWake(_: Notification) {
+        self.handleSystemDidWake()
+    }
+
+    /// Pauses all playback engines and records explicit pause intent before the Mac sleeps.
+    func handleSystemWillSleep() {
         self.wasPlayingBeforeSleep = self.playerService?.isPlaying ?? false
-        if self.wasPlayingBeforeSleep {
-            DiagnosticsLogger.player.info("System going to sleep, pausing playback")
+        DiagnosticsLogger.player.info(
+            "System going to sleep (wasPlaying: \(self.wasPlayingBeforeSleep)), pausing playback"
+        )
+        if let playerService = self.playerService {
+            playerService.pauseForSystemSleep()
+        } else {
+            NativeAudioPlayer.shared.pause()
             SingletonPlayerWebView.shared.pause()
         }
     }
 
-    @objc private func systemDidWake(_: Notification) {
-        // Optionally resume playback after wake if it was playing before sleep
-        // Note: We don't auto-resume by default as it could be surprising
-        // Just log the wake event for now
-        DiagnosticsLogger.player.info("System woke from sleep, wasPlayingBeforeSleep: \(self.wasPlayingBeforeSleep)")
+    /// Ensures playback stays paused after waking from sleep (e.g., reopening the MacBook lid),
+    /// regardless of whether it was playing or paused before sleep.
+    func handleSystemDidWake() {
+        DiagnosticsLogger.player.info(
+            "System woke from sleep, wasPlayingBeforeSleep: \(self.wasPlayingBeforeSleep) — keeping playback paused"
+        )
+        if let playerService = self.playerService {
+            playerService.enforcePausedAfterSystemWake()
+        } else {
+            NativeAudioPlayer.shared.pause()
+            SingletonPlayerWebView.shared.pause()
+        }
     }
 
     func applicationDidResignActive(_: Notification) {

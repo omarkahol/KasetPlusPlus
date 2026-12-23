@@ -102,10 +102,7 @@ final class NativeAudioPlayer: BaseAVPlayerController {
         self.samplePlayer.onFallbackRequired = { [weak self] url, videoId in
             guard let self, self.isUsingSamplePlayer else { return }
             let keepPlaying = self.shouldBePlaying
-            self.playWithAVPlayer(url: url, videoId: videoId)
-            if !keepPlaying {
-                self.pause()
-            }
+            self.playWithAVPlayer(url: url, videoId: videoId, autoPlay: keepPlaying)
         }
     }
 
@@ -147,7 +144,12 @@ final class NativeAudioPlayer: BaseAVPlayerController {
         }
     }
 
-    private func playWithAVPlayer(url: URL, videoId: String?, initialVolume: Float? = nil) {
+    private func playWithAVPlayer(
+        url: URL,
+        videoId: String?,
+        initialVolume: Float? = nil,
+        autoPlay: Bool = true
+    ) {
         self.teardownActiveAVPlayer()
         self.currentURL = url
         self.currentVideoId = videoId
@@ -170,19 +172,24 @@ final class NativeAudioPlayer: BaseAVPlayerController {
         player.volume = initialVolume ?? self.effectiveVolume
         player.audioOutputDeviceUniqueID = self.preferredAudioOutputDeviceUID
         self.player = player
-        self.shouldBePlaying = true
+        self.shouldBePlaying = autoPlay
 
         self.setupItemObservers(for: playerItem, in: player)
 
-        self.scheduleStartupTimeout(for: playerItem, in: player, url: url, timeoutSeconds: 6) { [weak self] in
-            guard let self else { return }
-            let failedVideoId = self.currentVideoId
-            self.stop()
-            self.onPlaybackFailed?(failedVideoId, URLError(.timedOut))
-        }
+        if autoPlay {
+            self.scheduleStartupTimeout(for: playerItem, in: player, url: url, timeoutSeconds: 6) { [weak self] in
+                guard let self else { return }
+                let failedVideoId = self.currentVideoId
+                self.stop()
+                self.onPlaybackFailed?(failedVideoId, URLError(.timedOut))
+            }
 
-        player.play()
-        self.isPlaying = true
+            player.play()
+            self.isPlaying = true
+        } else {
+            player.pause()
+            self.isPlaying = false
+        }
     }
 
     /// Convenience for local offline files.

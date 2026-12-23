@@ -272,21 +272,31 @@ extension SingletonPlayerWebView {
         """, completionHandler: nil)
     }
 
+    nonisolated static var pauseCommandScript: String {
+        """
+        (function() {
+            window.__kasetAutoplayPending = false;
+            window.__kasetPlaybackSuppressed = true;
+            window.__kasetBlockAutoplay = true;
+            \(WebPlaybackAudioOutput.stopScript)
+            if (typeof document !== 'undefined' && typeof document.getElementById === 'function') {
+                const moviePlayer = document.getElementById('movie_player')
+                    || (typeof document.querySelector === 'function' && document.querySelector('ytmusic-player')?.playerApi);
+                if (moviePlayer && typeof moviePlayer.pauseVideo === 'function') {
+                    try { moviePlayer.pauseVideo(); } catch (_) {}
+                }
+            }
+            const video = document.querySelector('video');
+            if (video && !video.paused) { video.pause(); return 'paused'; }
+            return 'already-paused';
+        })();
+        """
+    }
+
     /// Pause.
     func pause() {
         guard let webView else { return }
-
-        let script = """
-            (function() {
-            window.__kasetAutoplayPending = false;
-            window.__kasetPlaybackSuppressed = true;
-            \(WebPlaybackAudioOutput.stopScript)
-                const video = document.querySelector('video');
-                if (video && !video.paused) { video.pause(); return 'paused'; }
-                return 'already-paused';
-            })();
-        """
-        webView.evaluateJavaScript(script, completionHandler: nil)
+        webView.evaluateJavaScript(Self.pauseCommandScript, completionHandler: nil)
     }
 
     /// Skip to next track.

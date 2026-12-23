@@ -798,11 +798,14 @@ final class PlayerService: NSObject, PlayerServiceProtocol {
         }
     }
 
-    private func handleNativePlaybackFailure(videoId failedVideoId: String?, error: (any Error)?) {
+    func handleNativePlaybackFailure(videoId failedVideoId: String?, error: (any Error)?) {
         guard self.isPlayingOfflineTrack else { return }
         let targetVideoId = failedVideoId ?? self.currentTrack?.videoId
+        let wasPaused = self.isExplicitPauseIntentActive
+            || !self.shouldResumeAfterInterruption
+            || self.state == .paused
         self.logger.warning(
-            "NativeAudioPlayer failed for \(targetVideoId ?? "unknown"): \(error?.localizedDescription ?? "unknown error")"
+            "NativeAudioPlayer failed for \(targetVideoId ?? "unknown") (wasPaused: \(wasPaused)): \(error?.localizedDescription ?? "unknown error")"
         )
         if let targetVideoId {
             DirectStreamResolver.shared.invalidate(videoId: targetVideoId)
@@ -810,6 +813,23 @@ final class PlayerService: NSObject, PlayerServiceProtocol {
         self.isPlayingOfflineTrack = false
         let isOnline = !SettingsManager.shared.isOfflineModeEnabled && NetworkMonitor.shared.isConnected
         if isOnline, let targetVideoId, self.currentTrack?.videoId == targetVideoId {
+            if wasPaused {
+                // Keep paused playback paused: defer WebView recovery until the user
+                // explicitly resumes so sleep/wake or stream expiry never auto-plays.
+                let savedProgress = self.progress
+                self.beginNativeMusicPlaybackOccurrence(videoId: targetVideoId)
+                self.state = .paused
+                self.shouldResumeAfterInterruption = false
+                self.isAwaitingPlaybackConfirmation = false
+                self.isExplicitPauseIntentActive = true
+                self.isKasetInitiatedPlayback = false
+                self.pendingPlayVideoId = targetVideoId
+                self.pendingRestoredSeek = savedProgress > 0 ? savedProgress : nil
+                self.isPendingRestoredLoadDeferred = true
+                self.shouldAutoResumeAfterRestoredLoad = false
+                self.shouldForcePendingRestoredLoad = true
+                return
+            }
             self.beginNativeMusicPlaybackOccurrence(videoId: targetVideoId)
             self.state = .loading
             self.shouldResumeAfterInterruption = true
@@ -820,6 +840,11 @@ final class PlayerService: NSObject, PlayerServiceProtocol {
             if SingletonPlayerWebView.shared.webView != nil {
                 SingletonPlayerWebView.shared.loadVideo(videoId: targetVideoId)
             }
+        } else if wasPaused {
+            self.state = .paused
+            self.shouldResumeAfterInterruption = false
+            self.isAwaitingPlaybackConfirmation = false
+            self.isExplicitPauseIntentActive = true
         } else {
             self.state = .error(error?.localizedDescription ?? String(localized: "Playback failed."))
         }
