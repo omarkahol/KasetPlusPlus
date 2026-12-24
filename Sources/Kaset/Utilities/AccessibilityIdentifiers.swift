@@ -96,6 +96,8 @@ enum AccessibilityID {
 
     enum Lyrics {
         static let fallbackPanel = "lyrics.fallbackPanel"
+        static let translateButton = "lyrics.translateButton"
+        static let latinToggleButton = "lyrics.latinToggleButton"
     }
 
     // MARK: - HomeView

@@ -787,3 +787,6 @@
 "yt-dlp not found." = "لم يتم العثور على yt-dlp";
 "•" = "•";
 "⌘K" = "<unk> ك";
+"Show lyrics in Latin alphabet" = "عرض الكلمات بالأحرف اللاتينية";
+"Show original alphabet" = "عرض الأحرف الأصلية";
+"Translation is temporarily rate-limited. Please try again in a moment." = "الترجمة محدودة مؤقتاً. يرجى المحاولة مرة أخرى بعد قليل.";

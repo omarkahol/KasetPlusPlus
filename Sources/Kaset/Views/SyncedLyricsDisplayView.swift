@@ -7,6 +7,8 @@ struct SyncedLyricsDisplayView: View {
     let currentLineIndex: Int?
     let displayTimeMs: Int?
     var translatedLines: [Int: String] = [:]
+    var latinLines: [Int: String] = [:]
+    var showLatinAlphabet = false
     let onSeek: (Int) -> Void
 
     @State private var currentLineId: UUID?
@@ -28,6 +30,8 @@ struct SyncedLyricsDisplayView: View {
                             line: line,
                             status: status,
                             translatedText: self.translatedLines[lineIndex],
+                            latinText: self.latinLines[lineIndex],
+                            replaceWithLatin: self.showLatinAlphabet,
                             onTap: { self.onSeek(line.timeInMs) }
                         )
                         .id(line.id)
@@ -76,20 +80,29 @@ struct SyncedLineView: View {
     let line: SyncedLyricLine
     let status: SyncedLyrics.LineStatus
     var translatedText: String?
+    var latinText: String?
+    var replaceWithLatin = false
     let onTap: () -> Void
 
     /// Smooth transition
     private let animation = Animation.spring(response: 0.4, dampingFraction: 0.8)
 
+    private var primaryDisplayText: String {
+        if self.replaceWithLatin, let latinText, !latinText.isEmpty {
+            return latinText
+        }
+        return self.line.text.isEmpty ? "♪" : self.line.text
+    }
+
     var body: some View {
         VStack(spacing: 4) {
-            // Original text
-            Text(self.line.text.isEmpty ? "♪" : self.line.text)
+            // Primary text (original script, or Latin transliteration when Latin mode is active)
+            Text(self.primaryDisplayText)
                 .font(.system(size: self.status == .current ? 26 : 20, weight: self.status == .current ? .bold : .medium, design: .default))
                 .foregroundStyle(self.status == .current ? .primary : (self.status == .previous ? .secondary : .tertiary))
 
-            // Romanized text (only if present and differs from original)
-            if let romaji = self.line.romanizedText {
+            // Romanized subtitle (only when not already replacing primary text with Latin)
+            if !self.replaceWithLatin, let romaji = self.line.romanizedText {
                 Text(romaji)
                     .font(.system(size: self.status == .current ? 18 : 14, weight: .regular, design: .default))
                     .italic()

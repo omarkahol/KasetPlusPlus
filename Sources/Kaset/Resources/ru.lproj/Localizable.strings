@@ -787,3 +787,6 @@
 "yt-dlp not found." = "yt-dlp не найден.";
 "•" = "•";
 "⌘K" = "<unk> К";
+"Show lyrics in Latin alphabet" = "Показать текст латиницей";
+"Show original alphabet" = "Показать оригинальный алфавит";
+"Translation is temporarily rate-limited. Please try again in a moment." = "Перевод временно ограничен. Повторите попытку через минуту.";

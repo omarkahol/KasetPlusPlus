@@ -98,6 +98,97 @@ struct ScriptDetectorTests {
     func dominantThai() {
         #expect(ScriptDetector.dominantScript("ขอบคุณ") == .thai)
     }
+
+    @Test("dominantScript detects Cyrillic, Hebrew, Arabic, and Greek")
+    func dominantAdditionalScripts() {
+        #expect(ScriptDetector.dominantScript("Привет мир") == .cyrillic)
+        #expect(ScriptDetector.dominantScript("Привіт світ") == .cyrillic)
+        #expect(ScriptDetector.dominantScript("שלום עולם") == .hebrew)
+        #expect(ScriptDetector.dominantScript("مرحبا بالعالم") == .arabic)
+        #expect(ScriptDetector.dominantScript("Γεια σου κόσμε") == .greek)
+    }
+
+    @Test("containsNonLatinLetters distinguishes non-Latin letters from emojis and music symbols")
+    func containsNonLatinLetters() {
+        #expect(ScriptDetector.containsNonLatinLetters("Hello world ♪ ❤️") == false)
+        #expect(ScriptDetector.containsNonLatinLetters("café résumé") == false)
+        #expect(ScriptDetector.containsNonLatinLetters("Привет мир") == true)
+        #expect(ScriptDetector.containsNonLatinLetters("שלום") == true)
+        #expect(ScriptDetector.containsNonLatinLetters("გამარჯობა") == true)
+    }
+
+    @Test("prefersOnlineVocalizedTransliteration flags Hebrew and Arabic only")
+    func prefersOnlineVocalizedTransliteration() {
+        #expect(ScriptDetector.prefersOnlineVocalizedTransliteration("שלום עולם") == true)
+        #expect(ScriptDetector.prefersOnlineVocalizedTransliteration("مرحبا") == true)
+        #expect(ScriptDetector.prefersOnlineVocalizedTransliteration("Привет мир") == false)
+        #expect(ScriptDetector.prefersOnlineVocalizedTransliteration("Hello world") == false)
+    }
+}
+
+// MARK: - CyrillicRomanizerTests
+
+struct CyrillicRomanizerTests {
+    @Test("Russian phrase romanizes phonetically into readable Latin")
+    func russianPhrase() throws {
+        let result = try #require(CyrillicRomanizer.romanize("Привет мир, я люблю музыку"))
+        #expect(result == "Privet mir, ya lyublyu muzyku")
+    }
+
+    @Test("Ukrainian phrase romanizes cleanly")
+    func ukrainianPhrase() throws {
+        let result = try #require(CyrillicRomanizer.romanize("Привіт світ"))
+        #expect(result == "Privit svit")
+    }
+
+    @Test("Latin tokens and punctuation are preserved in Cyrillic text")
+    func mixedCyrillicAndLatin() throws {
+        let result = try #require(CyrillicRomanizer.romanize("DJ Привет!"))
+        #expect(result == "DJ Privet!")
+    }
+
+    @Test("Empty string returns nil")
+    func emptyReturnsNil() {
+        #expect(CyrillicRomanizer.romanize("") == nil)
+    }
+}
+
+// MARK: - GreekRomanizerTests
+
+struct GreekRomanizerTests {
+    @Test("Modern Greek phrase romanizes cleanly")
+    func greekPhrase() throws {
+        let result = try #require(GreekRomanizer.romanize("Γεια σου κόσμε"))
+        #expect(result == "Geia sou kosme")
+    }
+}
+
+// MARK: - HebrewRomanizerTests
+
+struct HebrewRomanizerTests {
+    @Test("Pointed Hebrew romanizes with vowels")
+    func pointedHebrew() throws {
+        let result = try #require(HebrewRomanizer.romanize("שָׁלוֹם"))
+        #expect(result == "shalom")
+    }
+
+    @Test("Unpointed Hebrew produces clean Latin-only output without diacritic artifacts")
+    func unpointedHebrew() throws {
+        let result = try #require(HebrewRomanizer.romanize("שלום עולם"))
+        #expect(!result.isEmpty)
+        #expect(ScriptDetector.isLatinOnly(result) == true)
+    }
+}
+
+// MARK: - ArabicRomanizerTests
+
+struct ArabicRomanizerTests {
+    @Test("Arabic text produces clean Latin-only output")
+    func arabicText() throws {
+        let result = try #require(ArabicRomanizer.romanize("مرحبا بالعالم"))
+        #expect(!result.isEmpty)
+        #expect(ScriptDetector.isLatinOnly(result) == true)
+    }
 }
 
 // MARK: - KoreanRomanizerTests
@@ -330,6 +421,23 @@ struct RomanizationServiceTests {
         let lyrics = SyncedLyrics(lines: lines, source: "Test")
         let service = RomanizationService()
         #expect(service.romanizeAll(lyrics).isEmpty)
+    }
+
+    @Test("Cyrillic, Hebrew, and Georgian (ICU fallback) romanize to Latin")
+    func additionalScriptsRomanize() throws {
+        let service = RomanizationService()
+        #expect(service.romanize("Привет мир") == "Privet mir")
+        let hebrew = try #require(service.romanize("שָׁלוֹם"))
+        #expect(hebrew == "shalom")
+        let georgian = try #require(service.romanize("გამარჯობა"))
+        #expect(ScriptDetector.isLatinOnly(georgian) == true)
+    }
+
+    @Test("onlineOverride takes precedence over offline fallback romanization")
+    func onlineOverridePrecedence() {
+        let service = RomanizationService()
+        let result = service.romanize("שלום עולם", onlineOverride: "shalom olam")
+        #expect(result == "shalom olam")
     }
 }
 

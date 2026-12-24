@@ -5,7 +5,7 @@ import NaturalLanguage
 
 /// Writing systems that can be detected in lyrics text.
 enum Script {
-    case latin, japanese, korean, chinese, thai, bengali, hindi, unknown
+    case latin, japanese, korean, chinese, thai, bengali, hindi, cyrillic, hebrew, arabic, greek, unknown
 }
 
 // MARK: - ScriptDetector
@@ -124,6 +124,55 @@ enum ScriptDetector {
         text.unicodeScalars.contains { $0.value >= 0x0900 && $0.value <= 0x097F }
     }
 
+    /// Returns true if the text contains Cyrillic characters (Russian, Ukrainian, Serbian, etc.).
+    static func hasCyrillic(_ text: String) -> Bool {
+        text.unicodeScalars.contains {
+            ($0.value >= 0x0400 && $0.value <= 0x04FF) || ($0.value >= 0x0500 && $0.value <= 0x052F)
+        }
+    }
+
+    /// Returns true if the text contains Hebrew characters.
+    static func hasHebrew(_ text: String) -> Bool {
+        text.unicodeScalars.contains { $0.value >= 0x0590 && $0.value <= 0x05FF }
+    }
+
+    /// Returns true if the text contains Arabic characters.
+    static func hasArabic(_ text: String) -> Bool {
+        text.unicodeScalars.contains {
+            ($0.value >= 0x0600 && $0.value <= 0x06FF) || ($0.value >= 0x0750 && $0.value <= 0x077F)
+        }
+    }
+
+    /// Returns true if the text contains Greek characters.
+    static func hasGreek(_ text: String) -> Bool {
+        text.unicodeScalars.contains {
+            ($0.value >= 0x0370 && $0.value <= 0x03FF) || ($0.value >= 0x1F00 && $0.value <= 0x1FFF)
+        }
+    }
+
+    /// Returns true if the text contains at least one non-Latin alphabetic letter
+    /// (ignoring emojis, variation selectors, music symbols, and punctuation).
+    static func containsNonLatinLetters(_ text: String) -> Bool {
+        for scalar in text.unicodeScalars {
+            guard scalar.properties.isAlphabetic else { continue }
+            let v = scalar.value
+            let isLatinLetter =
+                (v >= 0x0041 && v <= 0x007A)
+                    || (v >= 0x00C0 && v <= 0x024F)
+                    || (v >= 0x1E00 && v <= 0x1EFF)
+            if !isLatinLetter {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Returns true when the text uses an unvocalized abjad script (Hebrew or Arabic)
+    /// that benefits from online vocalized phonetic transliteration when available.
+    static func prefersOnlineVocalizedTransliteration(_ text: String) -> Bool {
+        self.hasHebrew(text) || self.hasArabic(text)
+    }
+
     /// Returns true if all characters are Basic Latin or Latin Extended.
     static func isLatinOnly(_ text: String) -> Bool {
         for scalar in text.unicodeScalars {
@@ -170,6 +219,18 @@ enum ScriptDetector {
         }
         if self.hasHindi(text) {
             return .hindi
+        }
+        if self.hasCyrillic(text) {
+            return .cyrillic
+        }
+        if self.hasHebrew(text) {
+            return .hebrew
+        }
+        if self.hasArabic(text) {
+            return .arabic
+        }
+        if self.hasGreek(text) {
+            return .greek
         }
         if self.isLatinOnly(text) {
             return .latin

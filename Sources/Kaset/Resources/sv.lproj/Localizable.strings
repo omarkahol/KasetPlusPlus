@@ -787,3 +787,6 @@
 "yt-dlp not found." = "yt-dlp hittades inte.";
 "•" = "•";
 "⌘K" = "<unk> K";
+"Show lyrics in Latin alphabet" = "Visa text med latinska bokstäver";
+"Show original alphabet" = "Visa originalalfabet";
+"Translation is temporarily rate-limited. Please try again in a moment." = "Översättningen är tillfälligt begränsad. Försök igen om en stund.";

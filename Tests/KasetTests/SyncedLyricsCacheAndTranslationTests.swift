@@ -228,4 +228,300 @@ struct SyncedLyricsCacheAndTranslationTests {
         #expect(service.translationError == "Translation failed")
         #expect(service.isTranslating == false)
     }
+
+    @Test("Deduplicates repeated lines before calling translator and maps back to all indices")
+    func deduplicatesRepeatedLines() async {
+        let service = LyricsTranslationService(maxCacheEntries: 5)
+        var receivedInput: [String] = []
+
+        await service.translateLines(
+            ["Chorus", "Verse 1", "", "Chorus", "Chorus"],
+            videoId: "dedup1",
+            targetLanguage: "en"
+        ) { lines, _ in
+            receivedInput = lines
+            return lines.map { "[\($0)]" }
+        }
+
+        #expect(receivedInput == ["Chorus", "Verse 1"])
+        #expect(service.translatedLine(for: "dedup1", lineIndex: 0, targetLanguage: "en") == "[Chorus]")
+        #expect(service.translatedLine(for: "dedup1", lineIndex: 1, targetLanguage: "en") == "[Verse 1]")
+        #expect(service.translatedLine(for: "dedup1", lineIndex: 2, targetLanguage: "en") == nil)
+        #expect(service.translatedLine(for: "dedup1", lineIndex: 3, targetLanguage: "en") == "[Chorus]")
+        #expect(service.translatedLine(for: "dedup1", lineIndex: 4, targetLanguage: "en") == "[Chorus]")
+    }
+
+    @Test("Parses both dj=1 dictionary and legacy array Google Translate responses including transliteration")
+    func parsesGoogleTranslatePayloads() throws {
+        let dj1JSON = Data(
+            """
+            {
+              "sentences": [
+                {"trans": "Hello world\\n", "orig": "שלום עולם\\n"},
+                {"trans": "I love music", "orig": "אני אוהב מוזיקה"},
+                {"src_translit": "shalom olam\\nani ohev muzika"}
+              ]
+            }
+            """.utf8
+        )
+        let dj1Payload = try LyricsTranslationService.parseGoogleTranslatePayload(dj1JSON)
+        #expect(dj1Payload.translatedText == "Hello world\nI love music")
+        #expect(dj1Payload.sourceTransliteration == "shalom olam\nani ohev muzika")
+
+        let legacyJSON = Data(
+            """
+            [[["Hello world\\n","שלום עולם\\n"],["I love music","אני אוהב מוזיקה"],[null,null,null,"shalom olam\\nani ohev muzika"]]]
+            """.utf8
+        )
+        let legacyPayload = try LyricsTranslationService.parseGoogleTranslatePayload(legacyJSON)
+        #expect(legacyPayload.translatedText == "Hello world\nI love music")
+        #expect(legacyPayload.sourceTransliteration == "shalom olam\nani ohev muzika")
+        #expect(try LyricsTranslationService.parseGoogleTranslateResponse(legacyJSON) == "Hello world\nI love music")
+    }
+
+    @Test("Online translation uses single POST request with dj=1, deduplicates lines, and caches transliteration")
+    func onlineTranslationSinglePostBatch() async {
+        let requests = LockedRequestBox()
+        let session = Self.makeMockSession { request in
+            requests.append(request)
+            let body = Data(
+                """
+                {
+                  "sentences": [
+                    {"trans": "Hello world\\n", "orig": "שלום עולם\\n"},
+                    {"trans": "I love music", "orig": "אני אוהב מוזיקה"},
+                    {"src_translit": "shalom olam\\nani ohev muzika"}
+                  ]
+                }
+                """.utf8
+            )
+            let response = try Self.makeHTTPResponse(for: request, statusCode: 200)
+            return (response, body)
+        }
+
+        let service = LyricsTranslationService(maxCacheEntries: 5, sleep: { _ in })
+        let outcome = await service.translateLinesOnline(
+            ["שלום עולם", "אני אוהב מוזיקה", "שלום עולם"],
+            videoId: "hebrew1",
+            targetLanguage: "en",
+            session: session
+        )
+
+        #expect(outcome == .succeeded)
+        #expect(requests.count == 1)
+        let first = requests.first
+        #expect(first?.httpMethod == "POST")
+        #expect(first?.url?.query?.contains("dj=1") == true)
+        #expect(service.translatedLine(for: "hebrew1", lineIndex: 0, targetLanguage: "en") == "Hello world")
+        #expect(service.translatedLine(for: "hebrew1", lineIndex: 1, targetLanguage: "en") == "I love music")
+        #expect(service.translatedLine(for: "hebrew1", lineIndex: 2, targetLanguage: "en") == "Hello world")
+        #expect(service.cachedTransliteration(for: "שלום עולם") == "shalom olam")
+        #expect(service.cachedTransliteration(for: "אני אוהב מוזיקה") == "ani ohev muzika")
+    }
+
+    @Test("Online translation bounds requests on newline mismatch instead of per-line request storm")
+    func onlineTranslationBoundedSplitOnMismatch() async {
+        let requests = LockedRequestBox()
+        let session = Self.makeMockSession { request in
+            requests.append(request)
+            // Always return a single line regardless of input count to simulate newline merging.
+            let body = Data(#"{"sentences":[{"trans":"merged line"}]}"#.utf8)
+            let response = try Self.makeHTTPResponse(for: request, statusCode: 200)
+            return (response, body)
+        }
+
+        let service = LyricsTranslationService(maxCacheEntries: 5, sleep: { _ in })
+        let twentyLines = (1 ... 20).map { "Line \($0)" }
+        let outcome = await service.translateLinesOnline(
+            twentyLines,
+            videoId: "mismatch1",
+            targetLanguage: "en",
+            session: session
+        )
+
+        #expect(outcome == .succeeded)
+        // Must never explode to 21 per-line requests; bounded by maxRequestsPerBatch (8).
+        #expect(requests.count <= 8)
+    }
+
+    @Test("HTTP 429 retries once with backoff, enters cooldown, and signals on-device fallback")
+    func onlineTranslationRateLimitAndCooldown() async {
+        let requests = LockedRequestBox()
+        let sleepCalls = LockedCounter()
+        let currentDate = Date(timeIntervalSince1970: 2_000_000)
+
+        let session = Self.makeMockSession { request in
+            requests.append(request)
+            let response = try Self.makeHTTPResponse(for: request, statusCode: 429, headers: ["Retry-After": "1"])
+            return (response, Data())
+        }
+
+        let service = LyricsTranslationService(
+            maxCacheEntries: 5,
+            now: { currentDate },
+            sleep: { _ in sleepCalls.increment() }
+        )
+
+        let firstOutcome = await service.translateLinesOnline(
+            ["Привет мир"],
+            videoId: "ru1",
+            targetLanguage: "en",
+            session: session,
+            allowOnDeviceFallback: true
+        )
+
+        #expect(firstOutcome == .fallbackToOnDevice)
+        #expect(requests.count == 2) // initial attempt + 1 backoff retry
+        #expect(sleepCalls.count == 1)
+        #expect(service.isOnlineRateLimited == true)
+        #expect(service.translationError == nil) // suppressed when falling back to on-device
+
+        // Subsequent call during cooldown skips network immediately.
+        let secondOutcome = await service.translateLinesOnline(
+            ["Другая строка"],
+            videoId: "ru2",
+            targetLanguage: "en",
+            session: session,
+            allowOnDeviceFallback: true
+        )
+        #expect(secondOutcome == .fallbackToOnDevice)
+        #expect(requests.count == 2)
+    }
+
+    @Test("fetchOnlineTransliterations fetches vocalized Latin in a single POST and caches results")
+    func fetchOnlineTransliterationsBatched() async {
+        let requests = LockedRequestBox()
+        let session = Self.makeMockSession { request in
+            requests.append(request)
+            let body = Data(
+                """
+                {
+                  "sentences": [
+                    {"src_translit": "shalom olam\\nani ohev muzika"}
+                  ]
+                }
+                """.utf8
+            )
+            let response = try Self.makeHTTPResponse(for: request, statusCode: 200)
+            return (response, body)
+        }
+
+        let service = LyricsTranslationService(maxCacheEntries: 5, sleep: { _ in })
+        let first = await service.fetchOnlineTransliterations(
+            for: ["שלום עולם", "אני אוהב מוזיקה", "שלום עולם"],
+            session: session
+        )
+        #expect(requests.count == 1)
+        #expect(first["שלום עולם"] == "shalom olam")
+        #expect(first["אני אוהב מוזיקה"] == "ani ohev muzika")
+
+        // Second call uses cache without hitting network.
+        let second = await service.fetchOnlineTransliterations(
+            for: ["שלום עולם"],
+            session: session
+        )
+        #expect(requests.count == 1)
+        #expect(second["שלום עולם"] == "shalom olam")
+    }
+
+    private static func makeHTTPResponse(
+        for request: URLRequest,
+        statusCode: Int,
+        headers: [String: String]? = nil
+    ) throws -> HTTPURLResponse {
+        guard let url = request.url ?? URL(string: "https://translate.googleapis.com"),
+              let response = HTTPURLResponse(
+                  url: url,
+                  statusCode: statusCode,
+                  httpVersion: nil,
+                  headerFields: headers
+              )
+        else {
+            throw URLError(.badServerResponse)
+        }
+        return response
+    }
+
+    private static func makeMockSession(
+        handler: @escaping @Sendable (URLRequest) throws -> (HTTPURLResponse, Data)
+    ) -> URLSession {
+        let token = UUID().uuidString
+        TranslationMockURLProtocol.register(token: token, handler: handler)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [TranslationMockURLProtocol.self]
+        config.httpAdditionalHeaders = ["X-Test-Token": token]
+        return URLSession(configuration: config)
+    }
+}
+
+// MARK: - LockedRequestBox
+
+private final class LockedRequestBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var requests: [URLRequest] = []
+
+    var count: Int {
+        self.lock.withLock { self.requests.count }
+    }
+
+    var first: URLRequest? {
+        self.lock.withLock { self.requests.first }
+    }
+
+    func append(_ request: URLRequest) {
+        self.lock.withLock { self.requests.append(request) }
+    }
+}
+
+// MARK: - TranslationMockURLProtocol
+
+private final class TranslationMockURLProtocol: URLProtocol {
+    private final class HandlerStore: @unchecked Sendable {
+        private let lock = NSLock()
+        private var handlers: [String: @Sendable (URLRequest) throws -> (HTTPURLResponse, Data)] = [:]
+
+        func set(_ handler: @escaping @Sendable (URLRequest) throws -> (HTTPURLResponse, Data), for token: String) {
+            self.lock.withLock { self.handlers[token] = handler }
+        }
+
+        func get(for token: String) -> (@Sendable (URLRequest) throws -> (HTTPURLResponse, Data))? {
+            self.lock.withLock { self.handlers[token] }
+        }
+    }
+
+    private static let store = HandlerStore()
+
+    static func register(
+        token: String,
+        handler: @escaping @Sendable (URLRequest) throws -> (HTTPURLResponse, Data)
+    ) {
+        self.store.set(handler, for: token)
+    }
+
+    override static func canInit(with request: URLRequest) -> Bool {
+        request.value(forHTTPHeaderField: "X-Test-Token") != nil
+    }
+
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
+    override func startLoading() {
+        guard let token = self.request.value(forHTTPHeaderField: "X-Test-Token"),
+              let handler = Self.store.get(for: token)
+        else {
+            self.client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        do {
+            let (response, data) = try handler(self.request)
+            self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            self.client?.urlProtocol(self, didLoad: data)
+            self.client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            self.client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+
+    override func stopLoading() {}
 }

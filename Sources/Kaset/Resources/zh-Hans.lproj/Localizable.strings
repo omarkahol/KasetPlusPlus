@@ -787,3 +787,6 @@
 "yt-dlp not found." = "找不到 yt-dlp 。";
 "•" = "•";
 "⌘K" = "秒";
+"Show lyrics in Latin alphabet" = "以拉丁字母显示歌词";
+"Show original alphabet" = "显示原始文字";
+"Translation is temporarily rate-limited. Please try again in a moment." = "翻译请求暂时受限，请稍后再试。";
