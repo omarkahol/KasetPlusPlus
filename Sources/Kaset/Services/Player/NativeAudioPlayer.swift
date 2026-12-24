@@ -439,10 +439,29 @@ final class NativeAudioPlayer: BaseAVPlayerController {
     // MARK: - Audio Spectrum Tap
 
     private func attachSpectrumTap(to playerItem: AVPlayerItem) {
-        guard playerItem.audioMix == nil, let audioTrack = playerItem.tracks.first(where: { $0.assetTrack?.mediaType == .audio })?.assetTrack else {
+        guard playerItem.audioMix == nil,
+              let audioTrack = playerItem.tracks.first(where: { $0.assetTrack?.mediaType == .audio })?.assetTrack,
+              let tap = SpectrumTapFactory.makeTap()
+        else {
             return
         }
 
+        let inputParams = AVMutableAudioMixInputParameters(track: audioTrack)
+        inputParams.audioTapProcessor = tap
+        let audioMix = AVMutableAudioMix()
+        audioMix.inputParameters = [inputParams]
+        playerItem.audioMix = audioMix
+    }
+}
+
+// MARK: - SpectrumTapFactory
+
+/// Non-isolated factory for `MTAudioProcessingTap` callbacks.
+/// Keeping the C callbacks outside `@MainActor`-isolated `NativeAudioPlayer`
+/// prevents Swift 6 from inserting main-queue executor assertions that crash
+/// when MediaToolbox invokes `prepare`, `process`, or `finalize` on audio threads.
+private enum SpectrumTapFactory {
+    static func makeTap() -> MTAudioProcessingTap? {
         let context = SpectrumTapContext()
         let clientInfo = Unmanaged.passRetained(context).toOpaque()
         var callbacks = MTAudioProcessingTapCallbacks(
@@ -530,14 +549,9 @@ final class NativeAudioPlayer: BaseAVPlayerController {
         )
         guard status == noErr, let tap = tapOut else {
             Unmanaged<SpectrumTapContext>.fromOpaque(clientInfo).release()
-            return
+            return nil
         }
-
-        let inputParams = AVMutableAudioMixInputParameters(track: audioTrack)
-        inputParams.audioTapProcessor = tap
-        let audioMix = AVMutableAudioMix()
-        audioMix.inputParameters = [inputParams]
-        playerItem.audioMix = audioMix
+        return tap
     }
 }
 
