@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 import Observation
 #if canImport(Translation)
     import Translation
@@ -47,6 +48,8 @@ final class LyricsTranslationService {
     private static let maxChunkCharacters = 4000
     private static let maxRequestsPerBatch = 8
     private static let maxSplitDepth = 3
+    private static let maxLanguageGroups = 4
+    private static let latinLanguageConfidenceThreshold = 0.5
     private static let defaultRateLimitCooldown: TimeInterval = 60
     private static let defaultRetryDelaySeconds: TimeInterval = 1.5
     private static let maxRetryDelaySeconds: TimeInterval = 5.0
@@ -446,19 +449,79 @@ final class LyricsTranslationService {
         return mapping
     }
 
+    /// Groups deduplicated lyric lines by script/language so multilingual songs
+    /// (e.g., Hebrew + Spanish, Russian + French, Japanese + English) translate
+    /// every language instead of letting `sl=auto` pick only one dominant language.
+    static func groupLinesByLanguage(_ sourceTexts: [String]) -> [[(index: Int, text: String)]] {
+        guard !sourceTexts.isEmpty else { return [] }
+
+        var buckets: [String: [(index: Int, text: String)]] = [:]
+        var bucketOrder: [String] = []
+        let recognizer = NLLanguageRecognizer()
+
+        for (index, text) in sourceTexts.enumerated() {
+            let key = Self.languageBucketKey(for: text, using: recognizer)
+            if buckets[key] == nil {
+                bucketOrder.append(key)
+            }
+            buckets[key, default: []].append((index: index, text: text))
+        }
+
+        // Merge short/ambiguous Latin lines into the largest confident Latin bucket if one exists.
+        if let ambiguous = buckets.removeValue(forKey: "latin:ambiguous") {
+            bucketOrder.removeAll { $0 == "latin:ambiguous" }
+            let dominantLatinKey = bucketOrder
+                .filter { $0.hasPrefix("latin:") }
+                .max { (buckets[$0]?.count ?? 0) < (buckets[$1]?.count ?? 0) }
+            if let dominantLatinKey {
+                buckets[dominantLatinKey, default: []].append(contentsOf: ambiguous)
+            } else {
+                bucketOrder.append("latin:ambiguous")
+                buckets["latin:ambiguous"] = ambiguous
+            }
+        }
+
+        // Cap distinct groups to avoid fragmenting noisy lines into too many requests.
+        if bucketOrder.count > Self.maxLanguageGroups {
+            let sortedBySize = bucketOrder.sorted { (buckets[$0]?.count ?? 0) > (buckets[$1]?.count ?? 0) }
+            let keptKeys = Set(sortedBySize.prefix(Self.maxLanguageGroups))
+            let overflowTarget = sortedBySize.first { $0.hasPrefix("latin:") } ?? sortedBySize[0]
+            for key in bucketOrder where !keptKeys.contains(key) {
+                if let dropped = buckets.removeValue(forKey: key) {
+                    buckets[overflowTarget, default: []].append(contentsOf: dropped)
+                }
+            }
+            bucketOrder.removeAll { !keptKeys.contains($0) }
+        }
+
+        return bucketOrder.compactMap { key in
+            buckets[key]?.sorted { $0.index < $1.index }
+        }
+    }
+
+    private static func languageBucketKey(for text: String, using recognizer: NLLanguageRecognizer) -> String {
+        let script = ScriptDetector.dominantScript(text)
+        if script != .latin {
+            return "script:\(script)"
+        }
+
+        recognizer.reset()
+        recognizer.processString(text)
+        let topHypothesis = recognizer.languageHypotheses(withMaximum: 1).first
+        if let topHypothesis, topHypothesis.value >= Self.latinLanguageConfidenceThreshold {
+            return "latin:\(topHypothesis.key.rawValue)"
+        }
+        return "latin:ambiguous"
+    }
+
     private static func fetchGoogleTranslations(
         sourceTexts: [String],
         targetLanguage: String,
         session: URLSession,
         sleep: @escaping @Sendable (Duration) async throws -> Void
     ) async throws -> BatchTranslationResult {
-        let chunks = Self.chunkLines(
-            sourceTexts,
-            maxLines: Self.maxChunkLines,
-            maxCharacters: Self.maxChunkCharacters
-        )
-        var results: [String] = []
-        results.reserveCapacity(sourceTexts.count)
+        let languageGroups = Self.groupLinesByLanguage(sourceTexts)
+        var results = Array(repeating: "", count: sourceTexts.count)
         var transliterations: [String: String] = [:]
         var remainingBudget = Self.maxRequestsPerBatch
         let context = GoogleTranslateRequestContext(
@@ -467,21 +530,32 @@ final class LyricsTranslationService {
             sleep: sleep
         )
 
-        for chunk in chunks {
-            guard remainingBudget > 0 else {
-                results.append(contentsOf: Array(repeating: "", count: chunk.count))
-                continue
-            }
-            remainingBudget -= 1
-            let chunkResult = try await Self.translateChunkWithBoundedSplit(
-                chunk,
-                context: context,
-                depth: 0,
-                remainingBudget: &remainingBudget
+        for group in languageGroups {
+            let groupTexts = group.map(\.text)
+            let chunks = Self.chunkLines(
+                groupTexts,
+                maxLines: Self.maxChunkLines,
+                maxCharacters: Self.maxChunkCharacters
             )
-            results.append(contentsOf: chunkResult.translations)
-            for (source, latin) in chunkResult.transliterations {
-                transliterations[source] = latin
+            var groupOffset = 0
+            for chunk in chunks {
+                let chunkSlice = group[groupOffset ..< (groupOffset + chunk.count)]
+                groupOffset += chunk.count
+
+                guard remainingBudget > 0 else { continue }
+                remainingBudget -= 1
+                let chunkResult = try await Self.translateChunkWithBoundedSplit(
+                    chunk,
+                    context: context,
+                    depth: 0,
+                    remainingBudget: &remainingBudget
+                )
+                for (entry, translated) in zip(chunkSlice, chunkResult.translations) {
+                    results[entry.index] = translated
+                }
+                for (source, latin) in chunkResult.transliterations {
+                    transliterations[source] = latin
+                }
             }
         }
 

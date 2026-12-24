@@ -424,6 +424,54 @@ struct SyncedLyricsCacheAndTranslationTests {
         #expect(second["שלום עולם"] == "shalom olam")
     }
 
+    @Test("Multilingual lyrics are grouped by language/script so every language translates independently")
+    func multilingualLyricsGroupAndTranslateAllLanguages() async {
+        let lines = [
+            "שלום עולם",
+            "Привет мир",
+            "Hola mundo, me encanta la música",
+            "אני אוהב מוזיקה",
+        ]
+        let groups = LyricsTranslationService.groupLinesByLanguage(lines)
+        #expect(groups.count == 3)
+        // Hebrew lines stay grouped together with their original indices [0, 3]
+        #expect(groups.contains { $0.map(\.index) == [0, 3] })
+        // Cyrillic line in its own group [1]
+        #expect(groups.contains { $0.map(\.index) == [1] })
+        // Spanish line in its own group [2]
+        #expect(groups.contains { $0.map(\.index) == [2] })
+
+        let requests = LockedRequestBox()
+        let session = Self.makeMockSession { request in
+            requests.append(request)
+            let bodyText = request.httpBody.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            let responseJSON = if bodyText.contains("%D7%A9%D7%9C%D7%95%D7%9D") {
+                #"{"sentences":[{"trans":"Hello world\n"},{"trans":"I love music"}]}"#
+            } else if bodyText.contains("%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82") {
+                #"{"sentences":[{"trans":"Hi world"}]}"#
+            } else {
+                #"{"sentences":[{"trans":"Hello world, I love music"}]}"#
+            }
+            let response = try Self.makeHTTPResponse(for: request, statusCode: 200)
+            return (response, Data(responseJSON.utf8))
+        }
+
+        let service = LyricsTranslationService(maxCacheEntries: 5, sleep: { _ in })
+        let outcome = await service.translateLinesOnline(
+            lines,
+            videoId: "multi1",
+            targetLanguage: "en",
+            session: session
+        )
+
+        #expect(outcome == .succeeded)
+        #expect(requests.count == 3)
+        #expect(service.translatedLine(for: "multi1", lineIndex: 0, targetLanguage: "en") == "Hello world")
+        #expect(service.translatedLine(for: "multi1", lineIndex: 1, targetLanguage: "en") == "Hi world")
+        #expect(service.translatedLine(for: "multi1", lineIndex: 2, targetLanguage: "en") == "Hello world, I love music")
+        #expect(service.translatedLine(for: "multi1", lineIndex: 3, targetLanguage: "en") == "I love music")
+    }
+
     private static func makeHTTPResponse(
         for request: URLRequest,
         statusCode: Int,
