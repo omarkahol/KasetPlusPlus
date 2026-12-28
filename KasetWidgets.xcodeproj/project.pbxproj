@@ -1,0 +1,235 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000010000000000000001 /* KasetWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000010000000000000001 /* KasetWidgetsBundle.swift */; };
+		A10000020000000000000002 /* KasetNowPlayingWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000002 /* KasetNowPlayingWidget.swift */; };
+		A10000030000000000000003 /* WidgetSnapshotReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000030000000000000003 /* WidgetSnapshotReader.swift */; };
+		A10000040000000000000004 /* WidgetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000040000000000000004 /* WidgetViews.swift */; };
+		A10000050000000000000005 /* KasetWidgetShared in Frameworks */ = {isa = PBXBuildFile; productRef = A60000010000000000000001 /* KasetWidgetShared */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A20000010000000000000001 /* KasetWidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KasetWidgetsBundle.swift; sourceTree = "<group>"; };
+		A20000020000000000000002 /* KasetNowPlayingWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KasetNowPlayingWidget.swift; sourceTree = "<group>"; };
+		A20000030000000000000003 /* WidgetSnapshotReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshotReader.swift; sourceTree = "<group>"; };
+		A20000040000000000000004 /* WidgetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetViews.swift; sourceTree = "<group>"; };
+		A20000050000000000000005 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A20000060000000000000006 /* KasetWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = KasetWidgets.entitlements; sourceTree = "<group>"; };
+		A20000070000000000000007 /* KasetWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KasetWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A30000010000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000050000000000000005 /* KasetWidgetShared in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A40000010000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				A40000020000000000000002 /* KasetWidgets */,
+				A40000030000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A40000020000000000000002 /* KasetWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				A20000010000000000000001 /* KasetWidgetsBundle.swift */,
+				A20000020000000000000002 /* KasetNowPlayingWidget.swift */,
+				A20000030000000000000003 /* WidgetSnapshotReader.swift */,
+				A20000040000000000000004 /* WidgetViews.swift */,
+				A20000050000000000000005 /* Info.plist */,
+				A20000060000000000000006 /* KasetWidgets.entitlements */,
+			);
+			path = KasetWidgets;
+			sourceTree = "<group>";
+		};
+		A40000030000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A20000070000000000000007 /* KasetWidgets.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A50000010000000000000001 /* KasetWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A70000020000000000000002 /* Build configuration list for PBXNativeTarget "KasetWidgets" */;
+			buildPhases = (
+				A80000010000000000000001 /* Sources */,
+				A30000010000000000000001 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = KasetWidgets;
+			packageProductDependencies = (
+				A60000010000000000000001 /* KasetWidgetShared */,
+			);
+			productName = KasetWidgets;
+			productReference = A20000070000000000000007 /* KasetWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A90000010000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = A70000010000000000000001 /* Build configuration list for PBXProject "KasetWidgets" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A40000010000000000000001;
+			packageReferences = (
+				AA0000010000000000000001 /* XCLocalSwiftPackageReference "." */,
+			);
+			productRefGroup = A40000030000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A50000010000000000000001 /* KasetWidgets */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A80000010000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000010000000000000001 /* KasetWidgetsBundle.swift in Sources */,
+				A10000020000000000000002 /* KasetNowPlayingWidget.swift in Sources */,
+				A10000030000000000000003 /* WidgetSnapshotReader.swift in Sources */,
+				A10000040000000000000004 /* WidgetViews.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		AB0000010000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.4;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		AB0000020000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.4;
+				SDKROOT = macosx;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		AB0000030000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = KasetWidgets/KasetWidgets.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				INFOPLIST_FILE = KasetWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.sertacozercan.KasetPlus.Widgets;
+				PRODUCT_NAME = KasetWidgets;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Debug;
+		};
+		AB0000040000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = KasetWidgets/KasetWidgets.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				INFOPLIST_FILE = KasetWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.sertacozercan.KasetPlus.Widgets;
+				PRODUCT_NAME = KasetWidgets;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A70000010000000000000001 /* Build configuration list for PBXProject "KasetWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AB0000010000000000000001 /* Debug */,
+				AB0000020000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A70000020000000000000002 /* Build configuration list for PBXNativeTarget "KasetWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AB0000030000000000000003 /* Debug */,
+				AB0000040000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		AA0000010000000000000001 /* XCLocalSwiftPackageReference "." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = .;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A60000010000000000000001 /* KasetWidgetShared */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA0000010000000000000001 /* XCLocalSwiftPackageReference "." */;
+			productName = KasetWidgetShared;
+		};
+/* End XCSwiftPackageProductDependency section */
+
+	};
+	rootObject = A90000010000000000000001 /* Project object */;
+}

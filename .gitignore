@@ -15,6 +15,7 @@ __pycache__/
 # Xcode (auto-generated from Package.swift)
 *.xcodeproj/
 !KasetUITests.xcodeproj/
+!KasetWidgets.xcodeproj/
 *.xcworkspace/
 *.xcuserdata/
 xcuserdata/
